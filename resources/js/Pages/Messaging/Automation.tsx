@@ -28,11 +28,13 @@ interface Props {
     autoReplies: AutoReply[];
     events: AutoEvent[];
     rules: { expiry_reminder_days: number[]; expired_followup_days: number[]; hour: number; notify_class_changes: boolean };
+    /** The WhatsApp assistant: a menu of buttons and a membership bought from the chat (off until switched on). */
+    assistant: boolean;
 }
 
 const days = (text: string) => Array.from(new Set(text.split(/[^0-9]+/).filter(Boolean).map(Number))).filter((n) => n > 0).slice(0, 5);
 
-export default function Automation({ autoReplies, events, rules }: Props) {
+export default function Automation({ autoReplies, events, rules, assistant }: Props) {
     const can = useCan();
     const [reply, setReply] = useState<AutoReply | 'new' | null>(null);
     const form = useForm({
@@ -40,6 +42,7 @@ export default function Automation({ autoReplies, events, rules }: Props) {
         expiry_reminder_days: rules.expiry_reminder_days ?? [],
         expired_followup_days: rules.expired_followup_days ?? [],
         hour: rules.hour,
+        assistant,
     });
     const [expiryText, setExpiryText] = useState((rules.expiry_reminder_days ?? []).join('، '));
     const [followText, setFollowText] = useState((rules.expired_followup_days ?? []).join('، '));
@@ -51,6 +54,17 @@ export default function Automation({ autoReplies, events, rules }: Props) {
     return (
         <ClubLayout title="الرسائل التلقائية">
             <PageHeader title="الرسائل التلقائية" subtitle="ما يُرسل تلقائيًا من بيانات الجيم ومتى، والردود الآلية على الرسائل الواردة" />
+
+            <Card className="mb-6 border-[#bbf7d0] bg-[#f0fdf4]">
+                <form onSubmit={save} className="space-y-3">
+                    <CardHeader
+                        title="المساعد التلقائي في واتساب"
+                        subtitle="يرد على كل رسالة بقائمة أزرار: الاشتراك أو التجديد، الباقات والأسعار، جدول الحصص، الموقع وأوقات العمل، والتحدث مع موظفة. تختار العميلة باقتها وتدفع من رابط في المحادثة، ويتفعّل اشتراكها بعد الدفع. يسكت تلقائيًا 12 ساعة في أي محادثة يرد فيها أحد الفريق."
+                        actions={<Button type="submit" size="sm" loading={form.processing}>حفظ</Button>}
+                    />
+                    <Toggle checked={form.data.assistant} onChange={(v) => form.setData('assistant', v)} label="تشغيل المساعد" hint="أوقفي «رسالة الترحيب» و«الرد التلقائي» في تطبيق WhatsApp Business حتى لا يصل للعميلة ردّان." />
+                </form>
+            </Card>
 
             <Card className="mb-6">
                 <form onSubmit={save}>

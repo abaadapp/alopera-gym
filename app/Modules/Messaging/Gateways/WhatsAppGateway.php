@@ -16,6 +16,13 @@ interface WhatsAppGateway
 
     public function sendText(TenantIntegration $integration, string $to, string $body): GatewayResult;
 
+    /**
+     * Buttons, a list or a link button (WhatsApp's «interactive» message), within the 24-hour window.
+     *
+     * @param  array<string, mixed>  $interactive  WhatsApp's interactive object (type button | list | cta_url)
+     */
+    public function sendInteractive(TenantIntegration $integration, string $to, array $interactive): GatewayResult;
+
     /** Send a file already uploaded to WhatsApp (uploadMedia's id). */
     public function sendMedia(TenantIntegration $integration, string $to, string $kind, string $mediaId, ?string $caption, ?string $filename): GatewayResult;
 

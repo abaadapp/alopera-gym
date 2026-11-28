@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Messaging\Models\AutoReply;
 use App\Modules\Messaging\Models\MessageTemplate;
 use App\Modules\Messaging\Services\TemplateCatalog;
+use App\Modules\Messaging\Services\WhatsAppAssistant;
 use App\Modules\Messaging\Services\WhatsAppAutomation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -62,6 +63,7 @@ class TemplateController extends Controller
                 'hour' => WhatsAppAutomation::hour($tenant),
                 'notify_class_changes' => $tenant->setting('notify_class_changes'),
             ],
+            'assistant' => WhatsAppAssistant::enabled($tenant),
         ]);
     }
 
@@ -77,6 +79,7 @@ class TemplateController extends Controller
             'expired_followup_days' => ['array', 'max:5'],
             'expired_followup_days.*' => ['integer', 'between:1,180'],
             'hour' => ['required', 'integer', 'between:0,23'],
+            'assistant' => ['boolean'],
         ]);
 
         $before = ['off' => $tenant->setting('whatsapp_automation.off', []), 'enabled' => $tenant->setting('whatsapp_automation.enabled', []), 'hour' => WhatsAppAutomation::hour($tenant),
@@ -105,7 +108,7 @@ class TemplateController extends Controller
             'whatsapp_automation' => ['off' => $after['off'], 'enabled' => $after['enabled'], 'enabled_since' => $since, 'hour' => $after['hour']],
             'expiry_reminder_days' => $after['expiry_reminder_days'],
             'expired_followup_days' => $after['expired_followup_days'],
-        ]);
+        ] + ($request->has('assistant') ? ['whatsapp_assistant' => ['enabled' => (bool) $data['assistant']]] : []));
         $tenant->save();
         $audit->logChanges('whatsapp.automation_changed', $tenant, $before, $after);
 

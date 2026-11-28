@@ -149,6 +149,13 @@ final class InboundProcessor
             $this->conversations->recorded($conversation, $message);
             app(StaffAlerts::class)->inbox($conversation->refresh());
 
+            // A tap on one of the assistant's buttons or list rows: its id says what was chosen.
+            if (($incoming['type'] ?? '') === 'interactive') {
+                $choice = (string) (Arr::get($incoming, 'interactive.button_reply.id') ?? Arr::get($incoming, 'interactive.list_reply.id', ''));
+                app(WhatsAppAssistant::class)->handle($conversation, (string) $message->body, $choice !== '' ? $choice : null);
+
+                return;
+            }
             if ($message->type !== 'text' || ($incoming['type'] ?? 'text') !== 'text') {
                 return;
             }
@@ -170,10 +177,16 @@ final class InboundProcessor
             }
 
             $rule = AutoReply::where('is_active', true)->get()->first(fn (AutoReply $r) => $r->matches($text));
-            if ($rule) {
+            // Her name for a membership she is buying from the chat comes before any keyword.
+            $naming = ($conversation->assistant['step'] ?? null) === 'name';
+            if ($rule && ! $naming) {
                 $rule->increment('hits');
                 $this->whatsapp->reply($conversation, $rule->reply);
+
+                return;
             }
+            // Anything else: the assistant's menu, when the owner switched it on and no person is answering.
+            app(WhatsAppAssistant::class)->handle($conversation, $text, null);
         });
     }
 
@@ -190,6 +203,8 @@ final class InboundProcessor
                 $conversation = $this->conversations->forPhone((string) ($echo['to'] ?? ''), null, Conversation::OPEN);
                 $message = $this->store($conversation, $echo, 'outbound', Message::SOURCE_BUSINESS_APP, Message::SENT, $providerId);
                 $this->conversations->recorded($conversation, $message);
+                // Answered from the phone: the assistant leaves the chat to her.
+                WhatsAppAssistant::pause($conversation);
             });
             $count++;
         }
