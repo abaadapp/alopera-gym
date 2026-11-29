@@ -26,6 +26,13 @@ final class LogGateway implements WhatsAppGateway
         return GatewayResult::sent('log.'.Str::uuid());
     }
 
+    public function sendInteractive(TenantIntegration $integration, string $to, array $interactive): GatewayResult
+    {
+        Log::info('[whatsapp:log] interactive', ['to' => self::mask($to), 'type' => $interactive['type'] ?? null, 'tenant' => $integration->tenant_id]);
+
+        return GatewayResult::sent('log.'.Str::uuid());
+    }
+
     public function sendMedia(TenantIntegration $integration, string $to, string $kind, string $mediaId, ?string $caption, ?string $filename): GatewayResult
     {
         Log::info('[whatsapp:log] media', ['to' => self::mask($to), 'kind' => $kind, 'tenant' => $integration->tenant_id]);

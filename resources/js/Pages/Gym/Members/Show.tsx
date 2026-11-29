@@ -592,7 +592,7 @@ function PaymentLinkCard({ link, member }: { link: NonNullable<Props['paymentLin
         <Card className="mb-6 border-[#bfdbfe] bg-[#eff6ff]">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                    <p className="flex items-center gap-2 text-[15px] font-bold text-ink"><Link2 className="size-4" />{link.channel === 'link' ? 'رابط دفع أُرسل للعضوة' : 'اشتراك من الموقع لم يُدفع بعد'}</p>
+                    <p className="flex items-center gap-2 text-[15px] font-bold text-ink"><Link2 className="size-4" />{({ link: 'رابط دفع أُرسل للعضوة', whatsapp: 'اشتراك من واتساب لم يُدفع بعد' } as Record<string, string>)[link.channel] ?? 'اشتراك من الموقع لم يُدفع بعد'}</p>
                     <p className="mt-1 text-[13px] text-[#374151]">
                         {link.plan} · <span className="num">{money(link.amount, currency)}</span> · {date(link.created_at)}. لم يُبَع شيء بعد: تُصدر الفاتورة وتُفعَّل العضوية تلقائيًا عند الدفع.
                     </p>

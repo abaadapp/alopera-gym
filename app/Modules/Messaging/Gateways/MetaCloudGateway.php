@@ -62,6 +62,17 @@ final class MetaCloudGateway implements WhatsAppGateway
         ]);
     }
 
+    public function sendInteractive(TenantIntegration $integration, string $to, array $interactive): GatewayResult
+    {
+        return $this->post($integration, [
+            'messaging_product' => 'whatsapp',
+            'recipient_type' => 'individual',
+            'to' => $to,
+            'type' => 'interactive',
+            'interactive' => $interactive,
+        ]);
+    }
+
     public function sendMedia(TenantIntegration $integration, string $to, string $kind, string $mediaId, ?string $caption, ?string $filename): GatewayResult
     {
         $object = ['id' => $mediaId];

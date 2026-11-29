@@ -308,6 +308,37 @@ final class WhatsAppService
         ]);
 
         $this->sent($conversation, $message, $staff);
+        // A person answered from the panel: the assistant leaves the chat to them.
+        if ($staff) {
+            WhatsAppAssistant::pause($conversation);
+        }
+
+        return $message;
+    }
+
+    /**
+     * The assistant's buttons, list or link button, in answer to the customer (within the 24-hour window). $summary is
+     * what the inbox shows of it (the text and the choices offered).
+     *
+     * @param  array<string, mixed>  $interactive
+     */
+    public function replyInteractive(Conversation $conversation, array $interactive, string $summary): Message
+    {
+        $open = $conversation->serviceWindowOpen();
+        $message = Message::create([
+            'conversation_id' => $conversation->id,
+            'member_id' => $conversation->member_id,
+            'direction' => 'outbound',
+            'source' => Message::SOURCE_AUTOMATION,
+            'type' => 'interactive',
+            'to_phone' => $conversation->phone,
+            'body' => $summary,
+            'template_params' => $interactive,
+            'status' => $open ? Message::QUEUED : Message::FAILED,
+            'error_code' => $open ? null : 'window_closed',
+            'error_message' => $open ? null : 'انتهت نافذة الـ24 ساعة؛ استخدم قالبًا معتمدًا.',
+        ]);
+        $this->sent($conversation, $message, false);
 
         return $message;
     }
@@ -461,6 +492,9 @@ final class WhatsAppService
             );
         } elseif ($message->type === 'media') {
             $result = $this->deliverMedia($integration, $message);
+        } elseif ($message->type === 'interactive' && is_array($message->template_params)) {
+            // The assistant's buttons, list or link button: the interactive object is kept in template_params.
+            $result = $this->gateway->sendInteractive($integration, (string) $message->to_phone, $message->template_params);
         } else {
             $result = $this->gateway->sendText($integration, (string) $message->to_phone, (string) $message->body);
         }

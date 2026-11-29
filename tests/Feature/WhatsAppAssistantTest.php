@@ -1,0 +1,169 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Tenant;
+use App\Models\TenantIntegration;
+use App\Modules\Gym\Models\Member;
+use App\Modules\Gym\Models\MembershipCheckout;
+use App\Modules\Messaging\Models\Conversation;
+use App\Modules\Messaging\Models\Message;
+use App\Modules\Messaging\Services\WhatsAppService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Testing\TestResponse;
+use Tests\Concerns\BuildsClubs;
+use Tests\TestCase;
+
+/**
+ * The WhatsApp assistant (owner's decision, 2026-11-28): her language, a menu of buttons, a plan chosen from the
+ * system's plans, and a payment link that sells it once paid — quiet while a person answers the chat.
+ */
+class WhatsAppAssistantTest extends TestCase
+{
+    use BuildsClubs, RefreshDatabase;
+
+    private const PHONE = '96891110000';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['services.whatsapp.app_secret' => 'app-secret']);
+        Http::fake(['*' => Http::response(['messages' => [['id' => 'wamid.OUT']]], 200)]);
+    }
+
+    private function assistantClub(bool $on = true): Tenant
+    {
+        $club = $this->club('Alopera');
+        $this->asTenant($club, function () {
+            TenantIntegration::create([
+                'provider' => 'whatsapp', 'is_enabled' => true, 'public_identifier' => 'PNID-1',
+                'credentials' => ['phone_number_id' => 'PNID-1', 'access_token' => 'EAAG-test'], 'settings' => ['vendor' => 'meta', 'waba_id' => 'WABA-1'],
+            ]);
+            TenantIntegration::create([
+                'provider' => 'paymob', 'is_enabled' => true, 'mode' => 'test',
+                'credentials' => ['secret_key' => 'sk', 'public_key' => 'pk', 'hmac_secret' => 'h', 'integration_ids' => '111'],
+            ]);
+        });
+        $club->forceFill(['settings' => array_replace($club->settings ?? [], ['whatsapp_assistant' => ['enabled' => $on]])])->save();
+
+        return $club;
+    }
+
+    /** @param array<string, mixed> $message */
+    private function receive(array $message, string $from = self::PHONE): TestResponse
+    {
+        static $n = 0;
+        $payload = ['object' => 'whatsapp_business_account', 'entry' => [['id' => 'WABA-1', 'changes' => [['field' => 'messages', 'value' => [
+            'messaging_product' => 'whatsapp', 'metadata' => ['phone_number_id' => 'PNID-1'],
+            'contacts' => [['wa_id' => $from, 'profile' => ['name' => 'Sara']]],
+            'messages' => [['from' => $from, 'id' => 'wamid.IN'.(++$n), 'timestamp' => (string) now()->timestamp] + $message],
+        ]]]]]];
+        $body = json_encode($payload);
+
+        return $this->call('POST', route('webhooks.whatsapp'), [], [], [], ['HTTP_X_HUB_SIGNATURE_256' => 'sha256='.hash_hmac('sha256', $body, 'app-secret'), 'CONTENT_TYPE' => 'application/json'], $body)->assertOk();
+    }
+
+    private function say(string $text): TestResponse
+    {
+        return $this->receive(['type' => 'text', 'text' => ['body' => $text]]);
+    }
+
+    private function tap(string $id, string $title = 'x', string $kind = 'button_reply'): TestResponse
+    {
+        return $this->receive(['type' => 'interactive', 'interactive' => ['type' => $kind, $kind => ['id' => $id, 'title' => $title]]]);
+    }
+
+    /** @return array<string, mixed> the last interactive object the assistant sent */
+    private function lastSent(Tenant $club): array
+    {
+        $message = $this->asTenant($club, fn () => Message::where('direction', 'outbound')->latest('id')->firstOrFail());
+
+        return ['type' => $message->type, 'body' => $message->body, 'interactive' => $message->template_params];
+    }
+
+    public function test_a_new_customer_chooses_her_language_a_plan_writes_her_name_and_gets_the_payment_link(): void
+    {
+        $club = $this->assistantClub();
+        $plan = $this->plan($club, ['name' => 'الشهرية', 'price' => 25, 'is_public' => true]);
+
+        $this->say('السلام عليكم');
+        $sent = $this->lastSent($club);
+        $this->assertSame('button', $sent['interactive']['type']);
+        $this->assertSame(['a:lang:ar', 'a:lang:en'], array_column(array_column($sent['interactive']['action']['buttons'], 'reply'), 'id'));
+
+        $this->tap('a:lang:ar', 'عربي');
+        $this->assertSame('list', $this->lastSent($club)['interactive']['type']);
+
+        $this->tap('a:subscribe', 'الاشتراك أو التجديد', 'list_reply');
+        $rows = $this->lastSent($club)['interactive']['action']['sections'][0]['rows'];
+        $this->assertSame('a:plan:'.$plan->id, $rows[0]['id']);
+        $this->assertSame('الشهرية', $rows[0]['title']);
+
+        $this->tap('a:plan:'.$plan->id, 'الشهرية', 'list_reply');
+        $this->assertContains('a:buy:'.$plan->id, array_column(array_column($this->lastSent($club)['interactive']['action']['buttons'], 'reply'), 'id'));
+
+        $this->tap('a:buy:'.$plan->id, 'اشتركي الآن');
+        $this->assertSame('text', $this->lastSent($club)['type'], 'asks for her name');
+
+        $this->say('سارة الهنائية');
+        $sent = $this->lastSent($club);
+        $this->assertSame('cta_url', $sent['interactive']['type']);
+        $this->assertStringContainsString('/pay/checkout/', $sent['interactive']['action']['parameters']['url']);
+        $this->asTenant($club, function () {
+            $member = Member::where('phone', self::PHONE)->sole();
+            $this->assertSame('سارة الهنائية', $member->full_name);
+            $this->assertSame('whatsapp', $member->source);
+            $checkout = MembershipCheckout::sole();
+            $this->assertSame('whatsapp', $checkout->channel);
+            $this->assertSame($member->id, $checkout->member_id);
+            $this->assertNotNull($checkout->token);
+        });
+    }
+
+    public function test_a_member_renews_straight_to_the_payment_link_in_her_language(): void
+    {
+        $club = $this->assistantClub();
+        $plan = $this->plan($club, ['name' => 'الشهرية', 'name_en' => 'Monthly', 'price' => 25, 'is_public' => true]);
+        $member = $this->member($club, ['phone' => self::PHONE]);
+        $this->activeMembership($club, $member, $plan);
+
+        $this->say('hi');
+        $this->tap('a:lang:en', 'English');
+        $this->assertStringContainsString('How can we help', $this->lastSent($club)['body']);
+        $this->tap('a:buy:'.$plan->id, 'Subscribe now');
+
+        $sent = $this->lastSent($club);
+        $this->assertSame('cta_url', $sent['interactive']['type']);
+        $this->assertSame('Pay now', $sent['interactive']['action']['parameters']['display_text']);
+        $this->assertStringContainsString('Monthly', $sent['body']);
+        $this->asTenant($club, fn () => $this->assertSame('renewal', MembershipCheckout::sole()->kind));
+    }
+
+    public function test_it_is_quiet_when_off_while_a_person_answers_and_after_she_asks_for_the_team(): void
+    {
+        $off = $this->assistantClub(false);
+        $this->say('مرحبا');
+        $this->assertSame(0, $this->asTenant($off, fn () => Message::where('direction', 'outbound')->count()));
+    }
+
+    public function test_a_persons_reply_or_talk_to_the_team_keeps_it_quiet(): void
+    {
+        $club = $this->assistantClub();
+        $this->say('مرحبا');
+        $this->tap('a:lang:ar', 'عربي');
+        $this->tap('a:human', 'التحدث مع موظفة', 'list_reply');
+        $count = $this->asTenant($club, fn () => Message::where('direction', 'outbound')->count());
+        $this->say('متى تفتحون؟');
+        $this->assertSame($count, $this->asTenant($club, fn () => Message::where('direction', 'outbound')->count()), 'quiet: a person will answer');
+
+        // Staff answering from the panel quiets it too.
+        $this->asTenant($club, fn () => Conversation::query()->update(['assistant_paused_until' => null]));
+        $this->actingAs($this->owner($club));
+        $this->asTenant($club, fn () => app(WhatsAppService::class)->reply(Conversation::sole(), 'أهلًا، نفتح 6 صباحًا'));
+        auth()->logout();
+        $count = $this->asTenant($club, fn () => Message::where('direction', 'outbound')->count());
+        $this->say('شكرًا');
+        $this->assertSame($count, $this->asTenant($club, fn () => Message::where('direction', 'outbound')->count()));
+    }
+}

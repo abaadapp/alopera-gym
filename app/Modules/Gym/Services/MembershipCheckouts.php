@@ -93,7 +93,8 @@ final class MembershipCheckouts
                 'member_id' => $member->id, 'membership_plan_id' => $plan->id, 'kind' => $kind, 'channel' => $channel,
                 'coupon_code' => $coupon, 'invoice_id' => $draft->id, 'status' => MembershipCheckout::OPEN,
                 'options' => $options ?: null,
-                'token' => $channel === 'link' ? Str::random(48) : null,
+                // Its own address for a link reception sends and one the WhatsApp assistant sends.
+                'token' => in_array($channel, ['link', 'whatsapp'], true) ? Str::random(48) : null,
                 'created_by' => Auth::guard('web')->id(),
             ]);
             $this->audit->log('membership.checkout_opened', $checkout, ['plan' => $plan->id, 'kind' => $kind, 'channel' => $channel, 'total' => $draft->total]);

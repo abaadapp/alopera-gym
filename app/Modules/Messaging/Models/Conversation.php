@@ -41,6 +41,8 @@ class Conversation extends Model
             'assigned_at' => 'datetime',
             'closed_at' => 'datetime',
             'is_demo' => 'boolean',
+            'assistant' => 'array',
+            'assistant_paused_until' => 'datetime',
         ];
     }
 
