@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
-import { CircleAlert, CircleCheck, Clock, ExternalLink, Eye, History, Loader2, Mail, MoreHorizontal, MousePointerClick, RotateCcw, Save, Send, SlidersHorizontal } from 'lucide-react';
+import { BadgeDollarSign, CircleAlert, CircleCheck, Clock, ExternalLink, Eye, History, Loader2, Mail, MoreHorizontal, MousePointerClick, RotateCcw, Save, Send, SlidersHorizontal } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
 import SectionTabs from '@/Components/SectionTabs';
 import { Badge, Button, Card, Modal, PageHeader, Tabs } from '@/Components/ui';
@@ -10,6 +10,7 @@ import { BuilderContext, sectionLabel, type BuilderContextValue } from '@/Compon
 import { ContactPanel, MenuPanel, PagesPanel, SeoPanel, ThemePanel } from '@/Components/SiteBuilder/DocPanels';
 import EnglishPanel from '@/Components/SiteBuilder/EnglishPanel';
 import HistoryModal from '@/Components/SiteBuilder/HistoryModal';
+import PricesModal from '@/Components/SiteBuilder/PricesModal';
 import MediaLibrary from '@/Components/SiteBuilder/MediaLibrary';
 import PreviewPanel from '@/Components/SiteBuilder/PreviewPanel';
 import SectionEditor from '@/Components/SiteBuilder/SectionEditor';
@@ -67,6 +68,7 @@ export default function WebsiteBuilder(props: BuilderProps) {
     const [media, setMedia] = useState(props.media);
     const [errors, setErrors] = useState<BuilderError[]>([]);
     const [busy, setBusy] = useState<Busy>(null);
+    const [pricesOpen, setPricesOpen] = useState(false);
     const [tab, setTab] = useState<Tab>('sections');
     // The visual editor opens on its guide (nothing chosen yet); the forms, on the first section.
     const [selected, setSelected] = useState<string | null>(() => (storedMode() === 'visual' ? null : (props.doc.sections[0]?.id ?? null)));
@@ -430,6 +432,7 @@ export default function WebsiteBuilder(props: BuilderProps) {
                                     <Mail className="size-4" />رسائل جديدة <span className="num">({unread})</span>
                                 </Link>
                             )}
+                            {props.prices && <Button variant="outline" icon={<BadgeDollarSign />} onClick={() => setPricesOpen(true)}>الأسعار والباقات</Button>}
                             <Button variant="outline" icon={<SlidersHorizontal />} onClick={() => setMode('settings')}>كل الإعدادات</Button>
                             <Button variant="outline" href={siteUrl} external icon={<ExternalLink />}>فتح الموقع</Button>
                             <Button icon={<Send />} loading={busy === 'publish'} disabled={!canPublish || busy === 'publish' || busy === 'discard'} onClick={() => setConfirmPublish(true)}>نشر على الموقع</Button>
@@ -438,6 +441,7 @@ export default function WebsiteBuilder(props: BuilderProps) {
                                 <DropdownItem destructive onClick={() => setConfirmDiscard(true)}><RotateCcw />التراجع عن كل التعديلات غير المنشورة</DropdownItem>
                             </Dropdown>
                         </div>
+                        {props.prices && <PricesModal open={pricesOpen} onClose={() => setPricesOpen(false)} prices={props.prices} />}
                         <SectionTabs className="-mt-1" />
                         {errorBox}
                         <VisualEditor
