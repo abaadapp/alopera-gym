@@ -3,6 +3,7 @@
 namespace App\Modules\Payroll\Services;
 
 use App\Core\Audit\AuditLogger;
+use App\Core\Notifications\StaffNotifier;
 use App\Core\Support\BusinessRuleException;
 use App\Core\Support\Files\SafeFiles;
 use App\Core\Support\Money;
@@ -335,6 +336,8 @@ final class PayrollService
             if ($byTransfer) {
                 // Held for this transfer, so no other payout takes them; paid only when it is approved.
                 PayrollItem::whereIn('id', $items->pluck('id'))->update(['payroll_payout_id' => $payout->id]);
+                app(StaffNotifier::class)->notify('payroll.approve', 'payout-pending:'.$payout->id, 'payroll',
+                    "صرف رواتب {$run->label()} بتحويل بنكي ({$payout->number}، {$total}) ينتظر ".($receipt ? 'الاعتماد' : 'إيصال التحويل ثم الاعتماد').'.', route('club.payroll.payouts'));
                 $this->audit->log('payroll.payout_requested', $run, ['payout' => $payout->number, 'lines' => $items->count(), 'total' => $total, 'account' => $account->name, 'receipt' => (bool) $receipt]);
 
                 return ['payout' => $payout, 'paid' => $items->count(), 'pending' => true];
@@ -385,6 +388,7 @@ final class PayrollService
             app(AccountFunds::class)->covers($account, $payout->total);
 
             $this->settle($run, $payout, $items, $account);
+            app(StaffNotifier::class)->resolve('payout-pending:'.$payout->id);
             $payout->forceFill(['status' => PayrollPayout::APPROVED, 'approved_by' => Auth::guard('web')->id(), 'approved_at' => now()])->save();
             $this->audit->log('payroll.paid', $run, ['payout' => $payout->number, 'lines' => $items->count(), 'total' => $payout->total, 'account' => $account->name, 'approved' => true]);
 
@@ -451,6 +455,7 @@ final class PayrollService
             }
 
             $lines = PayrollItem::where('payroll_payout_id', $payout->id)->update(['paid_at' => null, 'payroll_payout_id' => null, 'paid_snapshot' => null]);
+            app(StaffNotifier::class)->resolve('payout-pending:'.$payout->id);
             $payout->forceFill(['voided_at' => now(), 'voided_by' => Auth::guard('web')->id(), 'void_reason' => $reason])->save();
             if ($run->status === PayrollRun::PAID) {
                 $run->forceFill(['status' => PayrollRun::APPROVED])->save();

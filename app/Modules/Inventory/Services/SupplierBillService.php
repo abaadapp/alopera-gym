@@ -3,6 +3,7 @@
 namespace App\Modules\Inventory\Services;
 
 use App\Core\Audit\AuditLogger;
+use App\Core\Notifications\StaffNotifier;
 use App\Core\Support\BusinessRuleException;
 use App\Core\Support\Files\SafeFiles;
 use App\Core\Support\Money;
@@ -162,6 +163,8 @@ final class SupplierBillService
                     'approved_by' => $byTransfer ? null : Auth::guard('web')->id(), 'approved_at' => $byTransfer ? null : now(),
                 ]);
                 if ($byTransfer) {
+                    app(StaffNotifier::class)->notify('purchases.approve', 'supplier-payment-pending:'.$payment->id, 'supplier',
+                        'دفعة للمورد '.$bill->supplier->name.' بتحويل بنكي ('.$payment->number.'، '.$amount.') تنتظر '.($receipt ? 'الاعتماد' : 'إيصال التحويل ثم الاعتماد').'.', route('club.purchases.bills.show', $bill->id));
                     $this->audit->log('supplier_payment.requested', $payment, ['bill' => $bill->number, 'amount' => $amount, 'account' => $account->name, 'receipt' => (bool) $receipt]);
 
                     return $payment;
@@ -221,6 +224,7 @@ final class SupplierBillService
             }
             app(AccountFunds::class)->covers($account, $payment->amount);
             $this->settle($bill, $payment, $account);
+            app(StaffNotifier::class)->resolve('supplier-payment-pending:'.$payment->id);
             $payment->forceFill(['status' => SupplierPayment::APPROVED, 'approved_by' => Auth::guard('web')->id(), 'approved_at' => now()])->save();
             $this->audit->log('supplier_payment.made', $payment, ['bill' => $bill->number, 'amount' => $payment->amount, 'account' => $account->name, 'approved' => true]);
 
@@ -253,6 +257,7 @@ final class SupplierBillService
             if ($entry && $entry->reversed_at === null) {
                 $this->ledger->reverse($entry, 'عكس سداد '.$payment->number.': '.$reason, ['source_type' => 'supplier_payment', 'source_id' => $payment->id, 'event' => 'reverse']);
             }
+            app(StaffNotifier::class)->resolve('supplier-payment-pending:'.$payment->id);
             $payment->forceFill(['reversed_at' => now(), 'reversed_by' => Auth::guard('web')->id(), 'reverse_reason' => $reason])->save();
             if ($payment->isApproved()) { // a transfer never approved was never taken off the bill
                 $bill->forceFill(['paid_total' => Money::max(0, Money::sub($bill->paid_total, $payment->amount))])->save();
