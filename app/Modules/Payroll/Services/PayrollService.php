@@ -13,8 +13,12 @@ use App\Modules\Accounting\Services\AccountingPeriods;
 use App\Modules\Accounting\Services\ChartOfAccounts;
 use App\Modules\Accounting\Services\Ledger;
 use App\Modules\Finance\Models\CashShift;
+use App\Modules\Finance\Models\Invoice;
+use App\Modules\Finance\Models\InvoiceItem;
+use App\Modules\Gym\Models\PtSubscription;
 use App\Modules\Gym\Models\StaffAttendance;
 use App\Modules\Payroll\Models\Employee;
+use App\Modules\Payroll\Models\PayrollCommission;
 use App\Modules\Payroll\Models\PayrollItem;
 use App\Modules\Payroll\Models\PayrollPayout;
 use App\Modules\Payroll\Models\PayrollRun;
@@ -28,7 +32,9 @@ use Illuminate\Support\Facades\DB;
  * The payroll cycle:
  *
  *   open a month   active staff and their salaries are copied into lines (a later raise leaves this run alone)
- *   draft          overtime and deductions are entered; net = basic + allowances + overtime − deductions (3 dp)
+ *   draft          overtime, bonuses and deductions are entered; commission is her rate of the training and
+ *                  nutrition packages sold to her and paid in the month (each package once, ever);
+ *                  net = basic + allowances + overtime + commission + bonuses − deductions (3 dp)
  *   approve        posts once: Dr salaries & wages (earnings), Cr salary deductions, Cr salaries payable (net);
  *                  the run is locked from then on
  *   pay            any lines, from a cash or bank account: Dr salaries payable, Cr that account. Lines are
@@ -55,7 +61,7 @@ final class PayrollService
         $employees = Employee::with('jobTitle')->where('status', 'active')
             ->where(fn ($q) => $q->whereNull('hired_at')->orWhere('hired_at', '<=', $end->toDateString()))
             ->orderBy('name')->get()
-            ->filter(fn (Employee $e) => Money::cmp($e->basic_salary, 0) > 0 || Money::cmp($e->allowancesTotal(), 0) > 0);
+            ->filter(fn (Employee $e) => Money::cmp($e->basic_salary, 0) > 0 || Money::cmp($e->allowancesTotal(), 0) > 0 || $e->earnsCommission());
 
         if ($employees->isEmpty()) {
             throw new BusinessRuleException('payroll.no_staff', 'لا يوجد موظفون على رأس العمل برواتب مسجّلة. أضف الرواتب في ملفات الموظفين أولًا.', 'month');
@@ -90,7 +96,7 @@ final class PayrollService
 
             foreach ($employees as $employee) {
                 $allowances = $employee->allowancesTotal();
-                $run->items()->create([
+                $item = $run->items()->create([
                     'employee_id' => $employee->id,
                     'employee_name' => $employee->name,
                     'job_title' => $employee->jobTitle?->name,
@@ -102,6 +108,7 @@ final class PayrollService
                     'attendance_days' => $attendance[$employee->id]['days'] ?? null,
                     'attendance_hours' => $attendance[$employee->id]['hours'] ?? null,
                 ]);
+                $this->attachCommissions($item, $employee, $period);
             }
 
             $this->recalculate($run);
@@ -111,7 +118,7 @@ final class PayrollService
         });
     }
 
-    /** @param  array{overtime_hours?: mixed, overtime?: mixed, allowances?: mixed, deductions?: mixed, deduction_notes?: string|null, notes?: string|null}  $data */
+    /** @param  array{overtime_hours?: mixed, overtime?: mixed, allowances?: mixed, bonuses?: mixed, bonus_notes?: string|null, deductions?: mixed, deduction_notes?: string|null, notes?: string|null}  $data */
     public function updateItem(PayrollItem $item, array $data): PayrollItem
     {
         return DB::transaction(function () use ($item, $data) {
@@ -124,6 +131,8 @@ final class PayrollService
                 'overtime_hours' => $amount('overtime_hours'),
                 'overtime' => Money::normalize($amount('overtime')),
                 'allowances' => Money::normalize($amount('allowances')),
+                'bonuses' => Money::normalize($amount('bonuses')),
+                'bonus_notes' => array_key_exists('bonus_notes', $data) ? $data['bonus_notes'] : $item->bonus_notes,
                 'deductions' => Money::normalize($amount('deductions')),
                 'deduction_notes' => array_key_exists('deduction_notes', $data) ? $data['deduction_notes'] : $item->deduction_notes,
                 'notes' => array_key_exists('notes', $data) ? $data['notes'] : $item->notes,
@@ -135,6 +144,73 @@ final class PayrollService
 
             return $item;
         });
+    }
+
+    /**
+     * Work the draft's commissions out again: a package paid since the run was opened, or a rate corrected in her
+     * file, shows in her line. Lines whose employee earns none are left as they are.
+     */
+    public function refreshCommissions(PayrollRun $run): PayrollRun
+    {
+        return DB::transaction(function () use ($run) {
+            $run = $this->lockDraft($run->id);
+            $items = PayrollItem::with('employee')->where('payroll_run_id', $run->id)->lockForUpdate()->get();
+            foreach ($items as $item) {
+                if ($item->employee) {
+                    $this->attachCommissions($item, $item->employee, $run->period);
+                }
+            }
+            $this->recalculate($run);
+            $this->audit->log('payroll.commissions_refreshed', $run, ['commission' => Money::add('0', ...$items->map(fn (PayrollItem $i) => $i->commission)->all())]);
+
+            return $run->refresh();
+        });
+    }
+
+    /**
+     * Her share of each training or nutrition package sold to her (its coach) and paid in full in the run's month,
+     * at her rate for that service, on what the invoice charged for it. A package already in another line, of this
+     * run or an earlier one, is not counted again.
+     */
+    private function attachCommissions(PayrollItem $item, Employee $employee, CarbonImmutable $period): void
+    {
+        $item->commissions()->delete();
+        $total = '0';
+        if ($employee->earnsCommission()) {
+            $from = $period->copy()->startOfMonth()->startOfDay();
+            $to = $period->copy()->endOfMonth()->endOfDay();
+            $subscriptions = PtSubscription::with(['package' => fn ($q) => $q->withTrashed(), 'member:id,full_name', 'invoice:id,number,status,paid_at'])
+                ->where('trainer_id', $employee->trainer_id)
+                ->whereHas('invoice', fn ($q) => $q->where('status', Invoice::PAID)->whereBetween('paid_at', [$from, $to]))
+                ->whereNotIn('id', PayrollCommission::where('payroll_item_id', '!=', $item->id)->select('pt_subscription_id'))
+                ->orderBy('id')->get();
+            $charged = InvoiceItem::where('itemable_type', 'pt_subscription')->whereIn('itemable_id', $subscriptions->pluck('id'))
+                ->get()->groupBy('itemable_id')->map(fn ($lines) => Money::add('0', ...$lines->pluck('line_total')->all()));
+
+            foreach ($subscriptions as $subscription) {
+                $service = $subscription->package?->service === 'nutrition' ? 'nutrition' : 'training';
+                $rate = $employee->commissionRate($service);
+                $base = $charged[$subscription->id] ?? $subscription->price;
+                if ((float) $rate <= 0 || Money::cmp($base, 0) <= 0) {
+                    continue;
+                }
+                $amount = Money::percent($base, (float) $rate);
+                $item->commissions()->create([
+                    'pt_subscription_id' => $subscription->id,
+                    'invoice_id' => $subscription->invoice_id,
+                    'service' => $service,
+                    'description' => trim(($subscription->package?->name ?? 'باقة').' — '.($subscription->member?->full_name ?? ''), ' —'),
+                    'paid_on' => $subscription->invoice->paid_at->toDateString(),
+                    'base' => $base,
+                    'rate' => $rate,
+                    'amount' => $amount,
+                ]);
+                $total = Money::add($total, $amount);
+            }
+        }
+        $item->commission = $total;
+        $item->net = Money::sub($item->earnings(), $item->deductions);
+        $item->save();
     }
 
     public function removeItem(PayrollItem $item): void
@@ -327,7 +403,7 @@ final class PayrollService
 
     private function guardDeductions(PayrollItem $item): void
     {
-        foreach (['overtime', 'allowances', 'deductions'] as $field) {
+        foreach (['overtime', 'allowances', 'bonuses', 'deductions'] as $field) {
             if (Money::cmp($item->{$field}, 0) < 0) {
                 throw new BusinessRuleException('payroll.negative', 'المبالغ لا تكون سالبة.', $field);
             }

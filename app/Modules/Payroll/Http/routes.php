@@ -48,6 +48,7 @@ Route::prefix('payroll')->name('payroll.')->whereNumber(['run', 'item'])->middle
     Route::post('/', [PayrollRunController::class, 'store'])->middleware('can:payroll.prepare')->name('store');
     Route::put('/items/{item}', [PayrollRunController::class, 'updateItem'])->middleware('can:payroll.edit')->name('items.update');
     Route::delete('/items/{item}', [PayrollRunController::class, 'destroyItem'])->middleware('can:payroll.edit')->name('items.destroy');
+    Route::post('/{run}/commissions', [PayrollRunController::class, 'refreshCommissions'])->middleware('can:payroll.edit')->name('commissions');
     Route::delete('/{run}', [PayrollRunController::class, 'destroy'])->middleware('can:payroll.edit')->name('destroy');
     Route::post('/{run}/approve', [PayrollRunController::class, 'approve'])->middleware('can:payroll.approve')->name('approve');
     Route::post('/{run}/pay', [PayrollRunController::class, 'pay'])->middleware(['can:payroll.pay', 'throttle:20,1'])->name('pay');

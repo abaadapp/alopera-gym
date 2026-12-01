@@ -46,6 +46,8 @@ export default function EmployeeForm({ employee, jobTitles, branches, trainers, 
         notes: employee?.notes ?? '',
         basic_salary: employee?.basic_salary ?? '0',
         allowances: (employee?.allowances ?? []) as Allowance[],
+        training_commission: employee?.training_commission ?? '0',
+        nutrition_commission: employee?.nutrition_commission ?? '0',
         payment_method: employee?.payment_method ?? 'bank',
         bank_name: employee?.bank_name ?? '',
         iban: employee?.iban ?? '',
@@ -208,6 +210,14 @@ export default function EmployeeForm({ employee, jobTitles, branches, trainers, 
                             ))}
                             <Button type="button" size="sm" variant="outline" icon={<Plus className="size-3.5" />} onClick={() => form.setData('allowances', [...form.data.allowances, { name: '', amount: '' }])}>إضافة بدل</Button>
                             {form.errors.allowances && <p className="text-xs text-red-600">{form.errors.allowances}</p>}
+                        </div>
+                    </div>
+                    <div className="mt-4">
+                        <p className="mb-1 text-[13px] font-medium text-ink">العمولة</p>
+                        <p className="mb-2 text-[12px] text-muted">نسبة من كل باقة تدريب شخصي أو تغذية تُباع لها وتُدفع، تُضاف لراتب الشهر تلقائيًا. تحتاج ربط الموظفة بـ«ملف المدرب» أعلاه.</p>
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                            <Field label="عمولة التدريب الشخصي (%)" error={form.errors.training_commission}><Input dir="ltr" inputMode="decimal" placeholder="0" value={form.data.training_commission} onChange={(e) => form.setData('training_commission', e.target.value)} /></Field>
+                            <Field label="عمولة التغذية (%)" error={form.errors.nutrition_commission}><Input dir="ltr" inputMode="decimal" placeholder="0" value={form.data.nutrition_commission} onChange={(e) => form.setData('nutrition_commission', e.target.value)} /></Field>
                         </div>
                     </div>
                     {form.data.payment_method === 'bank' && (

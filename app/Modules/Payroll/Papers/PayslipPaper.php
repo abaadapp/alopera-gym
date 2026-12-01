@@ -7,6 +7,7 @@ use App\Core\Papers\PaperFormat as F;
 use App\Core\Support\Money;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Modules\Payroll\Models\PayrollCommission;
 use App\Modules\Payroll\Models\PayrollItem;
 use App\Modules\Payroll\Models\PayrollRun;
 use Illuminate\Database\Eloquent\Model;
@@ -63,6 +64,12 @@ final class PayslipPaper extends PaperBuilder
         }
         if (Money::cmp($item->overtime, 0) > 0) {
             $rows[] = ['name' => 'العمل الإضافي', 'notes' => [(float) $item->overtime_hours > 0 ? F::qty($item->overtime_hours).' ساعة' : null], 'total' => F::amount($item->overtime)];
+        }
+        foreach ($item->commissions as $commission) {
+            $rows[] = ['name' => 'عمولة '.PayrollCommission::SERVICES[$commission->service], 'notes' => [$commission->description.' · '.F::qty($commission->rate).'٪ من '.F::amount($commission->base)], 'total' => F::amount($commission->amount)];
+        }
+        if (Money::cmp($item->bonuses, 0) > 0) {
+            $rows[] = ['name' => 'مكافأة', 'notes' => [$item->bonus_notes], 'total' => F::amount($item->bonuses)];
         }
         if (Money::cmp($item->deductions, 0) > 0) {
             $rows[] = ['name' => 'الخصومات', 'notes' => [$item->deduction_notes], 'total' => F::minus($item->deductions)];

@@ -44,7 +44,7 @@ final class PayrollSheetPaper extends PaperBuilder
         array_push($columns,
             ['key' => 'basic', 'label' => 'الأساسي', 'align' => 'amt', 'width' => 12],
             ['key' => 'allowances', 'label' => 'البدلات', 'align' => 'amt', 'width' => 11],
-            ['key' => 'overtime', 'label' => 'الإضافي', 'align' => 'amt', 'width' => 11],
+            ['key' => 'overtime', 'label' => 'إضافي وعمولات', 'align' => 'amt', 'width' => 11],
             ['key' => 'deductions', 'label' => 'الخصومات', 'align' => 'amt', 'width' => 11],
             ['key' => 'net', 'label' => 'الصافي', 'align' => 'amt', 'width' => 13],
         );
@@ -76,11 +76,11 @@ final class PayrollSheetPaper extends PaperBuilder
                     'days' => $i->attendance_days !== null ? (string) $i->attendance_days : '—',
                     'basic' => F::amount($i->basic),
                     'allowances' => F::amount($i->allowances),
-                    'overtime' => Money::cmp($i->overtime, 0) > 0 ? F::amount($i->overtime) : '—',
+                    'overtime' => Money::cmp($extra = Money::add($i->overtime, $i->commission, $i->bonuses), 0) > 0 ? F::amount($extra) : '—',
                     'deductions' => Money::cmp($i->deductions, 0) > 0 ? F::amount($i->deductions) : '—',
                     'net' => F::amount($i->net),
                 ])->all(),
-                'sum' => ['name' => 'الإجمالي', 'days' => '', 'basic' => $sum('basic'), 'allowances' => $sum('allowances'), 'overtime' => $sum('overtime'), 'deductions' => $sum('deductions'), 'net' => $sum('net')],
+                'sum' => ['name' => 'الإجمالي', 'days' => '', 'basic' => $sum('basic'), 'allowances' => $sum('allowances'), 'overtime' => F::amount(Money::add('0', ...$run->items->map(fn ($i) => Money::add($i->overtime, $i->commission, $i->bonuses))->all())), 'deductions' => $sum('deductions'), 'net' => $sum('net')],
                 'empty' => 'لا موظفين في المسيرة',
             ],
             'totals' => [
@@ -104,7 +104,7 @@ final class PayrollSheetPaper extends PaperBuilder
         array_push($columns,
             ['key' => 'basic', 'label' => 'الأساسي', 'align' => 'amt', 'width' => 12],
             ['key' => 'allowances', 'label' => 'البدلات', 'align' => 'amt', 'width' => 11],
-            ['key' => 'overtime', 'label' => 'الإضافي', 'align' => 'amt', 'width' => 11],
+            ['key' => 'overtime', 'label' => 'إضافي وعمولات', 'align' => 'amt', 'width' => 11],
             ['key' => 'deductions', 'label' => 'الخصومات', 'align' => 'amt', 'width' => 11],
             ['key' => 'net', 'label' => 'الصافي', 'align' => 'amt', 'width' => 13],
         );

@@ -11,7 +11,7 @@ export type EmployeeRow = {
     id: number; name: string; phone: string | null; email: string | null; hired_at: string | null; status: string;
     job_title_id: number | null; job_title: string | null; branch_id: number | null; branch: string | null;
     user_id: number | null; user: { name: string; email: string; role: string | null; is_active: boolean } | null; trainer: string | null;
-    basic_salary: string | null; allowances: Allowance[] | null; monthly: string | null; payment_method: string | null; bank_name: string | null; iban: string | null; account_number: string | null;
+    basic_salary: string | null; allowances: Allowance[] | null; training_commission?: string | null; nutrition_commission?: string | null; monthly: string | null; payment_method: string | null; bank_name: string | null; iban: string | null; account_number: string | null;
 };
 export type Can = { create: boolean; manage: boolean; access: boolean; salaries: boolean; compensation: boolean; payslips: boolean; attendance: boolean; attendance_manage: boolean; audit: boolean };
 

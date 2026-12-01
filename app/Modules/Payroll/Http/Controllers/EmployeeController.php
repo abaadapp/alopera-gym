@@ -392,6 +392,8 @@ class EmployeeController extends Controller
                 'allowances' => ['nullable', 'array', 'max:10'],
                 'allowances.*.name' => ['required', 'string', 'max:60'],
                 'allowances.*.amount' => ['required', 'numeric', 'min:0', 'max:99999999'],
+                'training_commission' => ['nullable', 'numeric', 'min:0', 'max:100'],
+                'nutrition_commission' => ['nullable', 'numeric', 'min:0', 'max:100'],
                 'payment_method' => ['required', Rule::in(['bank', 'cash'])],
                 'bank_name' => ['nullable', 'string', 'max:120'],
                 'iban' => ['nullable', 'string', 'max:34'],
@@ -402,6 +404,9 @@ class EmployeeController extends Controller
         $data = $request->validate($rules, [], ['trainer_id' => 'ملف المدرب', 'basic_salary' => 'الراتب الأساسي', 'name' => 'الاسم']);
         if ($money) {
             $data['basic_salary'] = Money::normalize($data['basic_salary']);
+            foreach (['training_commission', 'nutrition_commission'] as $rate) {
+                $data[$rate] = round((float) ($data[$rate] ?? 0), 2);
+            }
             $data['allowances'] = array_values(array_map(fn ($a) => ['name' => $a['name'], 'amount' => Money::normalize($a['amount'])], $data['allowances'] ?? []));
         }
 
@@ -654,6 +659,8 @@ class EmployeeController extends Controller
             // Confidential: null unless payroll.salaries (or payroll.compensation, which must see what it changes).
             'basic_salary' => $confidential ? $e->basic_salary : null,
             'allowances' => $confidential ? ($e->allowances ?? []) : null,
+            'training_commission' => $confidential ? $e->training_commission : null,
+            'nutrition_commission' => $confidential ? $e->nutrition_commission : null,
             'monthly' => $confidential ? Money::add($e->basic_salary, $e->allowancesTotal()) : null,
             'payment_method' => $confidential ? $e->payment_method : null,
             'bank_name' => $confidential ? $e->bank_name : null,

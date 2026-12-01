@@ -12,6 +12,7 @@ use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Rules\OpenPeriod;
 use App\Modules\Accounting\Services\AccountingPeriods;
 use App\Modules\Accounting\Services\FinanceReports;
+use App\Modules\Payroll\Models\PayrollCommission;
 use App\Modules\Payroll\Models\PayrollItem;
 use App\Modules\Payroll\Models\PayrollPayout;
 use App\Modules\Payroll\Models\PayrollRun;
@@ -63,6 +64,8 @@ class PayrollRunController extends Controller
             'overtime_hours' => ['nullable', 'numeric', 'min:0', 'max:999'],
             'overtime' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'allowances' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'bonuses' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'bonus_notes' => ['nullable', 'string', 'max:255'],
             'deductions' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'deduction_notes' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:255'],
@@ -71,6 +74,13 @@ class PayrollRunController extends Controller
         $this->payroll->updateItem($item, $data);
 
         return back()->with('success', "حُدّث سطر {$item->employee_name}.");
+    }
+
+    public function refreshCommissions(PayrollRun $run): RedirectResponse
+    {
+        $run = $this->payroll->refreshCommissions($run);
+
+        return back()->with('success', 'حُسبت العمولات من جديد: '.Money::normalize($run->items()->sum('commission')).' للمسيرة كلها.');
     }
 
     public function destroyItem(Request $request, PayrollItem $item): RedirectResponse
@@ -117,12 +127,12 @@ class PayrollRunController extends Controller
         // Salaries leave the system: who took them, when, in what form, of which month (the run, not its figures).
         $audit->log('payroll.exported', $run, ['format' => $format, 'rows' => $count, 'period' => $run->period->format('Y-m')]);
         $rows = $run->items()->orderBy('employee_name')->orderBy('id')->get()->map(fn (PayrollItem $i) => [
-            $i->employee_name, $i->job_title, $i->attendance_days, $i->basic, $i->allowances, $i->overtime_hours, $i->overtime, $i->deductions, $i->deduction_notes, $i->net,
+            $i->employee_name, $i->job_title, $i->attendance_days, $i->basic, $i->allowances, $i->overtime_hours, $i->overtime, $i->commission, $i->bonuses, $i->deductions, $i->deduction_notes, $i->net,
             $i->paid_at ? 'مصروف '.$i->paid_at->toDateString() : 'غير مصروف',
         ]);
 
-        return TableExporter::download("payroll-{$run->period->format('Y-m')}", ['الموظف', 'المسمى', 'أيام الحضور', 'الأساسي', 'البدلات', 'ساعات إضافية', 'الإضافي', 'الخصومات', 'سبب الخصم', 'الصافي', 'الصرف'], $rows, $format,
-            [2 => TableExporter::NUMBER, 3 => TableExporter::MONEY, 4 => TableExporter::MONEY, 5 => TableExporter::NUMBER, 6 => TableExporter::MONEY, 7 => TableExporter::MONEY, 9 => TableExporter::MONEY]);
+        return TableExporter::download("payroll-{$run->period->format('Y-m')}", ['الموظف', 'المسمى', 'أيام الحضور', 'الأساسي', 'البدلات', 'ساعات إضافية', 'الإضافي', 'العمولات', 'المكافآت', 'الخصومات', 'سبب الخصم', 'الصافي', 'الصرف'], $rows, $format,
+            [2 => TableExporter::NUMBER, 3 => TableExporter::MONEY, 4 => TableExporter::MONEY, 5 => TableExporter::NUMBER, 6 => TableExporter::MONEY, 7 => TableExporter::MONEY, 8 => TableExporter::MONEY, 9 => TableExporter::MONEY, 11 => TableExporter::MONEY]);
     }
 
     /** صرف الرواتب: approved runs with what is still owed, payouts made, and the accounts to pay from. */
@@ -208,7 +218,7 @@ class PayrollRunController extends Controller
 
     private function detail(PayrollRun $r): array
     {
-        $items = $r->items()->with('payout:id,number,paid_on')->orderBy('employee_name')->get();
+        $items = $r->items()->with(['payout:id,number,paid_on', 'commissions'])->orderBy('employee_name')->get();
 
         return $this->summary($r) + [
             'approved_at' => $r->approved_at?->toDateString(),
@@ -224,7 +234,13 @@ class PayrollRunController extends Controller
         return [
             'id' => $i->id, 'employee_id' => $i->employee_id, 'name' => $i->employee_name, 'job_title' => $i->job_title,
             'basic' => $i->basic, 'allowances' => $i->allowances, 'allowance_lines' => $i->allowance_lines ?? [],
-            'overtime_hours' => $i->overtime_hours, 'overtime' => $i->overtime, 'deductions' => $i->deductions, 'deduction_notes' => $i->deduction_notes,
+            'overtime_hours' => $i->overtime_hours, 'overtime' => $i->overtime,
+            'commission' => $i->commission, 'bonuses' => $i->bonuses, 'bonus_notes' => $i->bonus_notes,
+            'commissions' => $i->commissions->map(fn (PayrollCommission $c) => [
+                'id' => $c->id, 'service' => $c->service, 'service_label' => PayrollCommission::SERVICES[$c->service] ?? $c->service, 'description' => $c->description,
+                'paid_on' => $c->paid_on->toDateString(), 'base' => $c->base, 'rate' => $c->rate, 'amount' => $c->amount, 'invoice_id' => $c->invoice_id,
+            ])->values(),
+            'deductions' => $i->deductions, 'deduction_notes' => $i->deduction_notes,
             'earnings' => $i->earnings(), 'net' => $i->net, 'notes' => $i->notes,
             'attendance_days' => $i->attendance_days, 'attendance_hours' => $i->attendance_hours, 'payment_method' => $i->payment_method,
             'paid_at' => $i->paid_at?->toDateString(), 'payout' => $i->payout ? ['number' => $i->payout->number, 'paid_on' => $i->payout->paid_on->toDateString()] : null,

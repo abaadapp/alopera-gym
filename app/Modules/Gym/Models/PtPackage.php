@@ -17,7 +17,7 @@ class PtPackage extends Model
 
     protected $guarded = ['id', 'tenant_id'];
 
-    protected $attributes = ['is_active' => true, 'is_public' => true, 'session_minutes' => 60, 'validity_days' => 60];
+    protected $attributes = ['is_active' => true, 'is_public' => true, 'session_minutes' => 60, 'validity_days' => 60, 'service' => 'training'];
 
     protected function casts(): array
     {
