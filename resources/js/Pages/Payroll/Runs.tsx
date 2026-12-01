@@ -80,6 +80,8 @@ export default function PayrollRuns({ runs, run, months, can }: Props) {
                                 </div>
                             </Card>
 
+                            <RunSteps run={run} />
+
                             <div className="grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                                 <StatCard label="المستحقات" value={m(run.gross)} hint="أساسي + بدلات + إضافي + عمولات + مكافآت" icon={<Banknote />} tone="blue" />
                                 <StatCard label="العمولات" value={m(String(commissionTotal))} hint="تدريب شخصي وتغذية" icon={<Percent />} tone="violet" />
@@ -193,9 +195,30 @@ function EditItem({ item, onClose }: { item: Item; onClose: () => void }) {
                     <Field label="سبب المكافأة" error={form.errors.bonus_notes}><Input value={form.data.bonus_notes} onChange={(e) => form.setData('bonus_notes', e.target.value)} placeholder="تميّز، هدف مبيعات…" /></Field>
                     <Field label="الخصومات" error={form.errors.deductions}><Input type="number" step="0.001" min="0" dir="ltr" value={form.data.deductions} onChange={(e) => form.setData('deductions', e.target.value)} /></Field>
                 </div>
-                <Field label="سبب الخصم" error={form.errors.deduction_notes}><Input value={form.data.deduction_notes} onChange={(e) => form.setData('deduction_notes', e.target.value)} placeholder="غياب، تأخير، سلفة…" /></Field>
+                <Field label="سبب الخصم" error={form.errors.deduction_notes}>
+                    <Input value={form.data.deduction_notes} onChange={(e) => form.setData('deduction_notes', e.target.value)} placeholder="غياب، تأخير، سلفة…" />
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                        {['غياب', 'تأخير', 'سلفة', 'جزاء'].map((r) => (
+                            <button key={r} type="button" onClick={() => form.setData('deduction_notes', form.data.deduction_notes ? `${form.data.deduction_notes}، ${r}` : r)} className="rounded-full border border-line px-2.5 py-0.5 text-[12px] hover:bg-canvas">{r}</button>
+                        ))}
+                    </div>
+                </Field>
                 <Field label="ملاحظة" error={form.errors.notes}><Input value={form.data.notes} onChange={(e) => form.setData('notes', e.target.value)} /></Field>
-                <div className={cn('rounded-xl p-3 text-sm font-semibold', net < 0 ? 'bg-red-50 text-red-700' : 'bg-[#f2f2f0]')}>الصافي: <span className="num">{money(net, currency)}</span></div>
+                <div className={cn('rounded-xl p-3 text-[13px]', net < 0 ? 'bg-red-50 text-red-700' : 'bg-[#f2f2f0]')}>
+                    <dl className="space-y-1">
+                        {([
+                            ['الراتب الأساسي', item.basic],
+                            ['البدلات', form.data.allowances],
+                            ['العمل الإضافي', form.data.overtime],
+                            ['العمولات', item.commission],
+                            ['المكافأة', form.data.bonuses],
+                        ] as [string, string][]).filter(([, v]) => Number(v || 0) !== 0).map(([label, v]) => (
+                            <div key={label} className="flex justify-between"><dt className="text-muted">{label}</dt><dd className="num">+ {money(Number(v || 0), currency)}</dd></div>
+                        ))}
+                        {Number(form.data.deductions || 0) > 0 && <div className="flex justify-between text-amber-800"><dt>الخصومات</dt><dd className="num">− {money(Number(form.data.deductions), currency)}</dd></div>}
+                        <div className="flex justify-between border-t border-black/10 pt-1.5 text-sm font-semibold"><dt>صافي الراتب</dt><dd className="num">{money(net, currency)}</dd></div>
+                    </dl>
+                </div>
             </form>
         </Modal>
     );
@@ -226,5 +249,30 @@ function CommissionDetails({ item, onClose }: { item: Item; onClose: () => void 
                 </table>
             </div>
         </Modal>
+    );
+}
+
+/** Where this month's salaries are, in four plain steps: prepare, approve, pay, done. */
+function RunSteps({ run }: { run: RunDetail }) {
+    const waitingProof = run.items.some((i) => !i.paid_at && i.payout);
+    const current = run.status === 'draft' ? 0 : run.status === 'paid' ? 3 : 2;
+    const steps = [
+        ['تجهيز', 'راجعي الأساسي والبدلات والعمولات، وأضيفي الإضافي والمكافآت والخصومات'],
+        ['اعتماد', 'تُسجَّل الرواتب مستحقة في الحسابات، ولا تتغير بعدها'],
+        ['صرف', waitingProof ? 'تحويلات بنكية تنتظر الإيصال أو الاعتماد في «صرف الرواتب»' : 'نقدًا فورًا، أو تحويل بنكي: طلب ← إيصال ← اعتماد'],
+        ['تم', 'صُرفت رواتب الشهر كلها'],
+    ];
+    return (
+        <ol className="grid gap-2 sm:grid-cols-4">
+            {steps.map(([title, hint], i) => (
+                <li key={title} className={cn('rounded-xl border p-3', i < current ? 'border-emerald-200 bg-emerald-50/60' : i === current ? 'border-[#111] bg-white' : 'border-line bg-white opacity-70')}>
+                    <p className="flex items-center gap-2 text-[13px] font-semibold">
+                        <span className={cn('grid size-5 place-items-center rounded-full text-[11px] num', i < current ? 'bg-emerald-600 text-white' : i === current ? 'bg-[#111] text-white' : 'bg-[#ececec]')}>{i < current ? '✓' : i + 1}</span>
+                        {title}
+                    </p>
+                    <p className="mt-1 text-[12px] leading-5 text-muted">{hint}</p>
+                </li>
+            ))}
+        </ol>
     );
 }
