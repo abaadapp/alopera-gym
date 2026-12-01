@@ -448,16 +448,28 @@ final class MembershipService
         return $membership;
     }
 
-    public function freeze(Membership $membership, ?int $days, ?string $reason = null, ?CarbonImmutable $today = null): Membership
+    /**
+     * Freeze an active membership from today, or from a later day she chose (owner's decision, 2026-12-01): a freeze
+     * that starts later is kept on the membership, which stays active until that day (runDailyTransitions starts it).
+     * With days, it ends by itself after them; the end date moves forward by the days actually frozen.
+     */
+    public function freeze(Membership $membership, ?int $days, ?string $reason = null, ?CarbonImmutable $today = null, ?CarbonImmutable $startsOn = null): Membership
     {
         $today ??= CarbonImmutable::today();
+        $startsOn = $startsOn && $startsOn->gt($today) ? $startsOn->startOfDay() : $today;
 
-        return DB::transaction(function () use ($membership, $days, $reason, $today) {
+        return DB::transaction(function () use ($membership, $days, $reason, $today, $startsOn) {
             $membership = Membership::whereKey($membership->id)->lockForUpdate()->firstOrFail();
             $rules = $membership->plan_snapshot;
 
             if ($membership->status !== Membership::ACTIVE) {
                 throw new BusinessRuleException('freeze.inactive', 'يمكن تجميد عضوية نشطة فقط.');
+            }
+            if ($membership->openFreeze()->exists()) {
+                throw new BusinessRuleException('freeze.scheduled', 'لهذه العضوية تجميد مجدول بالفعل؛ ألغه أولًا لتحديد موعد آخر.', 'starts_on');
+            }
+            if ($startsOn->gt($today) && $startsOn->gt($membership->ends_on)) {
+                throw new BusinessRuleException('freeze.after_end', 'تاريخ بداية التجميد بعد انتهاء العضوية ('.$membership->ends_on->toDateString().').', 'starts_on');
             }
             if (! ($rules['freeze_allowed'] ?? false)) {
                 throw new BusinessRuleException('freeze.not_allowed', 'هذه الباقة لا تسمح بالتجميد.');
@@ -477,11 +489,18 @@ final class MembershipService
             $days ??= $left;
 
             $membership->freezes()->create([
-                'starts_on' => $today,
-                'planned_end_on' => $days ? $today->addDays($days) : null,
+                'starts_on' => $startsOn,
+                'planned_end_on' => $days ? $startsOn->addDays($days) : null,
                 'reason' => $reason,
                 'created_by' => Auth::guard('web')->id(),
             ]);
+
+            if ($startsOn->gt($today)) {
+                $membership->forceFill(['freezes_count' => $membership->freezes_count + 1])->save();
+                $this->event($membership, 'freeze_scheduled', ['days' => $days, 'reason' => $reason, 'starts_on' => $startsOn->toDateString()]);
+
+                return $membership;
+            }
 
             $membership->forceFill([
                 'status' => Membership::FROZEN,
@@ -497,6 +516,41 @@ final class MembershipService
             MembershipFrozen::dispatch($membership);
 
             return $membership;
+        });
+    }
+
+    /** A freeze set for a later day, called off before it began: nothing was frozen, and it is not counted. */
+    public function cancelScheduledFreeze(Membership $membership): Membership
+    {
+        return DB::transaction(function () use ($membership) {
+            $membership = Membership::whereKey($membership->id)->lockForUpdate()->firstOrFail();
+            $freeze = $membership->openFreeze()->first();
+            if ($membership->status !== Membership::ACTIVE || ! $freeze) {
+                throw new BusinessRuleException('freeze.none_scheduled', 'لا يوجد تجميد مجدول لهذه العضوية.');
+            }
+            $freeze->delete();
+            $membership->forceFill(['freezes_count' => max(0, $membership->freezes_count - 1)])->save();
+            $this->event($membership, 'freeze_cancelled', ['starts_on' => $freeze->starts_on->toDateString()]);
+
+            return $membership;
+        });
+    }
+
+    /** A freeze set for a later day begins: the membership is frozen from then, as if frozen on that day. */
+    private function startScheduledFreeze(Membership $membership, CarbonImmutable $today): bool
+    {
+        return DB::transaction(function () use ($membership, $today) {
+            $membership = Membership::whereKey($membership->id)->lockForUpdate()->first();
+            $freeze = $membership?->openFreeze()->first();
+            if (! $membership || $membership->status !== Membership::ACTIVE || ! $freeze || $freeze->starts_on->gt($today)) {
+                return false;
+            }
+            $membership->forceFill(['status' => Membership::FROZEN])->save();
+            $this->settleBookingsAfterCommit($membership);
+            $this->event($membership, 'frozen', ['days' => $freeze->planned_end_on ? (int) $freeze->starts_on->diffInDays($freeze->planned_end_on) : null, 'reason' => $freeze->reason, 'scheduled' => true]);
+            MembershipFrozen::dispatch($membership);
+
+            return true;
         });
     }
 
@@ -638,8 +692,15 @@ final class MembershipService
     public function runDailyTransitions(?CarbonImmutable $today = null): array
     {
         $today ??= CarbonImmutable::today();
-        $counts = ['started' => 0, 'resumed' => 0, 'expired' => 0];
+        $counts = ['started' => 0, 'resumed' => 0, 'expired' => 0, 'frozen' => 0];
         // By id, not by offset: each row leaves the filter as it is handled, and paging by offset skipped every other page.
+
+        // Freezes set for a later day begin on it (before the resumes below: one already over resumes the same run).
+        Membership::where('status', Membership::ACTIVE)
+            ->whereHas('openFreeze', fn ($q) => $q->where('starts_on', '<=', $today))
+            ->eachById(function (Membership $m) use ($today, &$counts) {
+                $counts['frozen'] += (int) $this->startScheduledFreeze($m, $today);
+            });
 
         Membership::where('status', Membership::FROZEN)
             ->whereHas('openFreeze', fn ($q) => $q->whereNotNull('planned_end_on')->where('planned_end_on', '<=', $today))

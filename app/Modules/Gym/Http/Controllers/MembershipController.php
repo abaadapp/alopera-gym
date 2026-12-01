@@ -28,6 +28,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -196,12 +197,29 @@ class MembershipController extends Controller
     public function freeze(Request $request, Membership $membership): RedirectResponse
     {
         $data = $request->validate([
+            'starts_on' => ['nullable', 'date', 'after_or_equal:today'],
+            'ends_on' => ['nullable', 'date', 'after:starts_on', 'after:today'],
             'days' => ['nullable', 'integer', 'min:1', 'max:365'],
             'reason' => ['nullable', 'string', 'max:255'],
-        ]);
-        $this->service->freeze($membership, $data['days'] ?? null, $data['reason'] ?? null);
+        ], [], ['starts_on' => 'بداية التجميد', 'ends_on' => 'نهاية التجميد', 'days' => 'أيام التجميد']);
+        $start = CarbonImmutable::parse($data['starts_on'] ?? today()->toDateString())->startOfDay();
+        // An end date is the days between: frozen from the start up to the day before she is back.
+        $days = isset($data['ends_on']) ? (int) $start->diffInDays(CarbonImmutable::parse($data['ends_on'])->startOfDay()) : ($data['days'] ?? null);
+        if ($days !== null && $days > 365) {
+            throw ValidationException::withMessages(['ends_on' => 'مدة التجميد أطول من سنة.']);
+        }
+        $m = $this->service->freeze($membership, $days, $data['reason'] ?? null, null, $start);
 
-        return back()->with('success', 'تم تجميد العضوية.');
+        return back()->with('success', $m->status === Membership::FROZEN
+            ? 'تم تجميد العضوية'.($days ? " لمدة {$days} يومًا؛ تُستأنف تلقائيًا ويُمدَّد انتهاؤها." : '؛ تُستأنف يدويًا ويُمدَّد انتهاؤها بعدد الأيام.')
+            : 'جُدول التجميد من '.$start->toDateString().'؛ تبقى العضوية نشطة حتى ذلك اليوم.');
+    }
+
+    public function cancelFreeze(Membership $membership): RedirectResponse
+    {
+        $this->service->cancelScheduledFreeze($membership);
+
+        return back()->with('success', 'أُلغي التجميد المجدول.');
     }
 
     public function resume(Membership $membership): RedirectResponse

@@ -58,6 +58,7 @@ final class GymPresenter
             'freezes_count' => $m->freezes_count,
             'freeze_allowed' => (bool) ($m->plan_snapshot['freeze_allowed'] ?? false),
             'max_freeze_days' => (int) ($m->plan_snapshot['max_freeze_days'] ?? 0),
+            'max_freezes' => (int) ($m->plan_snapshot['max_freezes'] ?? 0),
             // What this period gives, as it was sold (a period sold before the rule keeps both).
             'opens_door_any_day' => $m->opensDoorAnyDay(),
             'books_classes' => $m->booksClasses(),

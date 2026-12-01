@@ -12,7 +12,7 @@ import { BackLink, Badge, Button, Card, CardHeader, ChoiceCard, ConfirmAction, E
 import SendInvoiceWhatsApp from '@/Components/Messaging/SendInvoiceWhatsApp';
 import { Dropdown, DropdownItem, DropdownSeparator } from '@/Components/ui/Dropdown';
 import { useCan, useCurrency } from '@/hooks/useShared';
-import { date, money, whatsappUrl, dayCount } from '@/lib/format';
+import { date, money, whatsappUrl, dayCount, isoDate } from '@/lib/format';
 import { bookingStatus, checkinReason, invoiceStatus, invoiceType, label, memberStatus, membershipKind, membershipStatus, messageStatus, paymentMethod, paymentStatus } from '@/lib/labels';
 import type { Option } from '@/types';
 import { SOURCES } from './Form';
@@ -40,12 +40,25 @@ interface MembershipItem {
     freezes_count: number;
     freeze_allowed: boolean;
     max_freeze_days: number;
+    max_freezes?: number;
+    freezes?: FreezeItem[];
     invoice_id: number | null;
     /** False when the invoice is another branch's and this user is tied to a branch. */
     invoice_reachable: boolean;
     cancel_reason: string | null;
     activated_at: string | null;
     created_at: string | null;
+}
+
+interface FreezeItem {
+    id: number;
+    starts_on: string;
+    planned_end_on: string | null;
+    ended_on: string | null;
+    days: number | null;
+    reason: string | null;
+    by: string | null;
+    state: 'scheduled' | 'running' | 'ended';
 }
 
 interface PlanItem {
@@ -127,6 +140,8 @@ const EVENT_LABELS: Record<string, string> = {
     activated: 'تفعيل بعد تأكيد الدفع',
     started: 'بدء الفترة',
     frozen: 'تجميد',
+    freeze_scheduled: 'جدولة تجميد',
+    freeze_cancelled: 'إلغاء تجميد مجدول',
     resumed: 'استئناف',
     cancelled: 'إلغاء',
     expired: 'انتهاء',
@@ -423,9 +438,14 @@ function MembershipsTab({ memberships, events, plans, member, onSell }: Props & 
 
                             <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
                                 {m.freezes_count > 0 && <span>تجميد: <span className="num">{m.freezes_count}</span> مرة / <span className="num">{m.freeze_days_used}</span> يوم</span>}
+                                {m.freeze_allowed && (m.max_freeze_days > 0 || (m.max_freezes ?? 0) > 0) && (
+                                    <span>المسموح: {(m.max_freezes ?? 0) > 0 ? <><span className="num">{m.max_freezes}</span> مرات</> : 'مرات غير محدودة'}{m.max_freeze_days > 0 && <> · <span className="num">{m.max_freeze_days}</span> يوم</>}</span>
+                                )}
                                 {m.activated_at && <span>فُعّلت {m.activated_at}</span>}
                                 {m.cancel_reason && <span className="text-red-600">سبب الإلغاء: {m.cancel_reason === 'upgraded' ? 'تغيير الباقة' : m.cancel_reason === 'invoice_voided' ? 'إلغاء الفاتورة' : m.cancel_reason}</span>}
                             </div>
+
+                            {(m.freezes?.length ?? 0) > 0 && <FreezeHistory membership={m} />}
 
                             <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
                                 {m.invoice_id && m.invoice_reachable && can('invoices.view') && (
@@ -433,7 +453,7 @@ function MembershipsTab({ memberships, events, plans, member, onSell }: Props & 
                                         {m.status === 'pending' ? 'تحصيل الدفعة' : 'الفاتورة'}
                                     </Button>
                                 )}
-                                {m.status === 'active' && m.freeze_allowed && can('memberships.freeze') && (
+                                {m.status === 'active' && m.freeze_allowed && can('memberships.freeze') && !m.freezes?.some((f) => f.state === 'scheduled') && (
                                     <Button size="sm" variant="outline" icon={<Snowflake className="size-4" />} onClick={() => setFreezeFor(m)}>تجميد</Button>
                                 )}
                                 {m.status === 'frozen' && can('memberships.freeze') && (
@@ -487,9 +507,46 @@ function MembershipsTab({ memberships, events, plans, member, onSell }: Props & 
     );
 }
 
+function FreezeHistory({ membership }: { membership: MembershipItem }) {
+    const can = useCan();
+    const stateLabel: Record<FreezeItem['state'], [string, 'blue' | 'amber' | 'gray']> = { scheduled: ['مجدول', 'blue'], running: ['جارٍ الآن', 'amber'], ended: ['انتهى', 'gray'] };
+    return (
+        <div className="mt-4 rounded-xl border border-line">
+            <p className="border-b border-line px-3 py-2 text-[13px] font-semibold">سجل التجميد</p>
+            <ul className="divide-y divide-line">
+                {membership.freezes!.map((f) => {
+                    const [text, tone] = stateLabel[f.state];
+                    const end = f.ended_on ?? f.planned_end_on;
+                    return (
+                        <li key={f.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-[13px]">
+                            <div className="min-w-0">
+                                <p className="font-medium">
+                                    من <span className="num">{date(f.starts_on)}</span>{end ? <> إلى <span className="num">{date(end)}</span></> : ' حتى الاستئناف'}
+                                    {f.days !== null && f.state === 'ended' && <span className="text-muted"> · <span className="num">{dayCount(f.days)}</span> أُضيفت للعضوية</span>}
+                                </p>
+                                <p className="text-[12px] text-muted">{[f.reason, f.by && `بواسطة ${f.by}`].filter(Boolean).join(' · ') || '—'}</p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <Badge tone={tone}>{text}</Badge>
+                                {f.state === 'scheduled' && can('memberships.freeze') && (
+                                    <ConfirmAction url={route('club.memberships.freeze.cancel', membership.id)} title="إلغاء التجميد المجدول" message="لن يبدأ هذا التجميد، ولا يُحسب من مرات التجميد." confirmLabel="إلغاء التجميد" variant="ghost" size="sm">إلغاء</ConfirmAction>
+                                )}
+                            </div>
+                        </li>
+                    );
+                })}
+            </ul>
+        </div>
+    );
+}
+
 function FreezeModal({ membership, onClose }: { membership: MembershipItem | null; onClose: () => void }) {
-    const form = useForm({ days: '', reason: '' });
+    const today = isoDate();
+    const form = useForm({ starts_on: today, ends_on: '', reason: '' });
     const left = membership && membership.max_freeze_days > 0 ? membership.max_freeze_days - membership.freeze_days_used : null;
+    const days = form.data.ends_on && form.data.starts_on ? Math.round((Date.parse(form.data.ends_on) - Date.parse(form.data.starts_on)) / 86400000) : null;
+    const newEnd = membership && days && days > 0 ? new Date(Date.parse(membership.ends_on) + days * 86400000).toISOString().slice(0, 10) : null;
+    const errors = form.errors as Record<string, string>;
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -502,16 +559,27 @@ function FreezeModal({ membership, onClose }: { membership: MembershipItem | nul
             open={membership !== null}
             onClose={onClose}
             title="تجميد العضوية" size="compact"
-            footer={<><Button variant="outline" onClick={onClose}>إلغاء</Button><Button onClick={submit} loading={form.processing}>تجميد</Button></>}
+            footer={<><Button variant="outline" onClick={onClose}>إلغاء</Button><Button onClick={submit} loading={form.processing}>{form.data.starts_on > today ? 'جدولة التجميد' : 'تجميد'}</Button></>}
         >
             <form onSubmit={submit} className="space-y-4">
-                <p className="text-sm text-muted">تُلغى الحجوزات القادمة وتُستعاد حصصها، ويُمدَّد تاريخ الانتهاء عند الاستئناف بعدد الأيام الفعلية.</p>
-                <Field label="عدد أيام التجميد" error={form.errors.days} hint={left !== null ? `المتاح: ${dayCount(left)}` : 'اتركه فارغًا ليبقى التجميد حتى الاستئناف اليدوي'}>
-                    <Input type="number" min={1} max={left ?? 365} value={form.data.days} onChange={(e) => form.setData('days', e.target.value)} />
-                </Field>
-                <Field label="السبب" error={form.errors.reason}>
+                <div className="grid gap-4 sm:grid-cols-2">
+                    <Field label="من تاريخ" error={errors.starts_on} hint={form.data.starts_on > today ? 'تبقى نشطة حتى هذا اليوم' : 'يبدأ اليوم'}>
+                        <Input type="date" min={today} max={membership?.ends_on} value={form.data.starts_on} onChange={(e) => form.setData('starts_on', e.target.value)} />
+                    </Field>
+                    <Field label="تعود في تاريخ" error={errors.ends_on ?? errors.days} hint={left !== null ? `المتاح: ${dayCount(left)}` : 'اتركه فارغًا ليبقى حتى الاستئناف'}>
+                        <Input type="date" min={form.data.starts_on || today} value={form.data.ends_on} onChange={(e) => form.setData('ends_on', e.target.value)} />
+                    </Field>
+                </div>
+                {days !== null && days > 0 && (
+                    <div className="rounded-xl bg-[#f2f2f0] p-3 text-[13px]">
+                        تجميد <b className="num">{dayCount(days)}</b>{newEnd && <> · ينتهي الاشتراك في <b className="num">{date(newEnd)}</b> بدل <span className="num">{date(membership!.ends_on)}</span></>}
+                        {left !== null && days > left && <p className="mt-1 text-red-600">أكثر من المتاح ({dayCount(left)}).</p>}
+                    </div>
+                )}
+                <Field label="السبب" error={errors.reason}>
                     <Input value={form.data.reason} onChange={(e) => form.setData('reason', e.target.value)} placeholder="سفر، ظرف صحي…" />
                 </Field>
+                <p className="text-[12px] text-muted">تُلغى الحجوزات خلال التجميد وتُستعاد حصصها. يُمدَّد تاريخ الانتهاء تلقائيًا بعدد أيام التجميد الفعلية، ويمكن الاستئناف مبكرًا في أي وقت.</p>
             </form>
         </Modal>
     );
