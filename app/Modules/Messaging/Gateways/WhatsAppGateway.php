@@ -12,7 +12,8 @@ use App\Models\TenantIntegration;
 interface WhatsAppGateway
 {
     /** @param list<string> $params body variables in order ({{1}}, {{2}}…) */
-    public function sendTemplate(TenantIntegration $integration, string $to, string $template, string $language, array $params): GatewayResult;
+    /** @param  array{type: string, id?: string, link?: string, filename?: string}|array{}  $header  a document (or image) in the template's header */
+    public function sendTemplate(TenantIntegration $integration, string $to, string $template, string $language, array $params, array $header = []): GatewayResult;
 
     public function sendText(TenantIntegration $integration, string $to, string $body): GatewayResult;
 

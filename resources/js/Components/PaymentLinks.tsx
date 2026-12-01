@@ -1,9 +1,10 @@
 import { router, useForm } from '@inertiajs/react';
-import { Copy, ExternalLink, Link2, MessageCircle } from 'lucide-react';
+import { Copy, ExternalLink, Link2, MessageCircle, Send } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
-import { Badge, Button, Card, CardHeader, EmptyState, Field, Input, Modal, Notice, Select } from '@/Components/ui';
+import { Badge, Button, Card, CardHeader, ConfirmAction, EmptyState, Field, Input, Modal, Notice, Select } from '@/Components/ui';
 import { clientKey } from '@/Components/Inventory/parts';
+import { useCan } from '@/hooks/useShared';
 
 export interface PaymentLinkRow {
     /** Unique in a list: the invoice's current link (l…) or an earlier one (h…). */
@@ -126,6 +127,7 @@ export function CreatePaymentLink({ data }: { data: PaymentLinksData }) {
 
 /** The links made and where each stands (waiting, at the bank, under review, paid, expired, cancelled), with the invoice's paid and left; copy, WhatsApp or cancel a waiting one, open its invoice. */
 export function PaymentLinksLog({ data, subtitle = 'آخر 50 رابطًا. الحالة من الفاتورة كما سُجّلت: «مدفوع» بعد إشعار Paymob الموقّع فقط.' }: { data: PaymentLinksData; subtitle?: string }) {
+    const can = useCan();
     return (
         <Card padded={false}>
             <div className="p-5 pb-0"><CardHeader title="سجل روابط الدفع" subtitle={subtitle} /></div>
@@ -167,7 +169,8 @@ export function PaymentLinksLog({ data, subtitle = 'آخر 50 رابطًا. ال
                                     <td>
                                         <div className="flex flex-wrap gap-1.5">
                                             {r.status === 'pending' && r.url && <Button variant="outline" size="sm" onClick={() => copy(r.url!)} icon={<Copy />}>نسخ</Button>}
-                                            {r.status === 'pending' && r.whatsapp && <Button variant="outline" size="sm" href={r.whatsapp} external icon={<MessageCircle />}>واتساب</Button>}
+                                            {r.status === 'pending' && r.live && can('whatsapp.send') && <ConfirmAction url={route('club.payment-links.send', r.id)} title="إرسال من رقم النادي" message="يُرسل الرابط إلى واتساب العضوة من رقم النادي مباشرة، ويُتابَع الدفع تلقائيًا." confirmLabel="إرسال" variant="primary" size="sm" icon={<Send className="size-3.5" />}>إرسال من رقم النادي</ConfirmAction>}
+                                            {r.status === 'pending' && r.whatsapp && <Button variant="outline" size="sm" href={r.whatsapp} external icon={<MessageCircle />}>من جوالي</Button>}
                                             {data.can_open_invoice && <Button variant="ghost" size="sm" href={route('club.invoices.show', r.invoice_id)} icon={<ExternalLink />}>الفاتورة</Button>}
                                             {/* A part paid: not cancelled (owner's decision). */}
                                             {r.status === 'pending' && r.url && data.can_cancel && Number(r.paid ?? 0) === 0 && <CancelLinkButton row={r} />}

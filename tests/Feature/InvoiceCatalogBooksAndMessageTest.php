@@ -123,14 +123,14 @@ class InvoiceCatalogBooksAndMessageTest extends TestCase
     /** @return list<string> the template of each invoice message the member was sent (not skipped) */
     private function sent(Tenant $club, Invoice $invoice): array
     {
-        return $this->asTenant($club, fn () => Message::where('related_type', 'invoice')->where('related_id', $invoice->id)->where('status', '!=', Message::SKIPPED)
+        return $this->asTenant($club, fn () => Message::where('related_type', 'invoice')->where('related_id', $invoice->id)->where('status', '!=', Message::SKIPPED)->where('template_key', '!=', 'invoice_paid')
             ->whereIn('template_key', ['invoice_issued', 'invoice_issued_membership'])->pluck('template_key')->all());
     }
 
     /** @return list<array{0: string, 1: string}> the payment and activation notices of a member: template, status */
     private function notices(Tenant $club, Member $member): array
     {
-        return $this->asTenant($club, fn () => Message::where('member_id', $member->id)->whereIn('template_key', ['payment_received', 'membership_activated'])
+        return $this->asTenant($club, fn () => Message::where('member_id', $member->id)->whereIn('template_key', ['invoice_paid', 'payment_received', 'membership_activated'])
             ->orderBy('id')->get()->map(fn (Message $m) => [$m->template_key, $m->status])->all());
     }
 
@@ -216,12 +216,12 @@ class InvoiceCatalogBooksAndMessageTest extends TestCase
 
         $invoice = $this->mixed($club, $owner, $member, $c);
         $this->assertSame([], $this->sent($club, $invoice), 'nothing owed: no invoice message, in either wording');
-        $this->assertSame([['payment_received', Message::SENT], ['membership_activated', Message::SENT]], $this->notices($club, $member));
+        $this->assertSame([['invoice_paid', Message::SENT], ['membership_activated', Message::SENT]], $this->notices($club, $member));
 
         // Announced again (a retried job, the same event): still nothing, the notices once.
         $this->asTenant($club, fn () => app(MemberNotifier::class)->invoiceIssued($member, $invoice->fresh()));
         $this->assertSame([], $this->sent($club, $invoice));
-        $this->assertSame([['payment_received', Message::SENT], ['membership_activated', Message::SENT]], $this->notices($club, $member));
+        $this->assertSame([['invoice_paid', Message::SENT], ['membership_activated', Message::SENT]], $this->notices($club, $member));
 
         // The customer's page has nothing waiting on payment.
         $this->get(route('site.invoice', ['club' => $club->slug, 'token' => $invoice->public_token]))->assertOk()->assertInertia(fn ($p) => $p->where('starts_when_paid', false));
@@ -236,12 +236,12 @@ class InvoiceCatalogBooksAndMessageTest extends TestCase
 
         $member = $this->member($club, ['phone' => '96891234567']);
         $this->assertSame([], $this->sent($club, $this->mixed($club, $owner, $member, $c)));
-        $this->assertSame([['payment_received', Message::SENT], ['membership_activated', Message::SENT]], $this->notices($club, $member));
+        $this->assertSame([['invoice_paid', Message::SENT], ['membership_activated', Message::SENT]], $this->notices($club, $member));
 
         // No consent to service messages: nothing sent.
         $quiet = $this->member($club, ['phone' => '96891234568']);
         $this->asTenant($club, fn () => $quiet->forceFill(['whatsapp_opt_in' => false])->save());
         $this->assertSame([], $this->sent($club, $this->mixed($club, $owner, $quiet, $c)));
-        $this->assertSame([['payment_received', Message::SKIPPED], ['membership_activated', Message::SKIPPED]], $this->notices($club, $quiet));
+        $this->assertSame([['invoice_paid', Message::SKIPPED], ['membership_activated', Message::SKIPPED]], $this->notices($club, $quiet));
     }
 }

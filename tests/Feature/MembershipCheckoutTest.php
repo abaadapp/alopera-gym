@@ -129,7 +129,7 @@ class MembershipCheckoutTest extends TestCase
             $this->assertSame($membership->id, $checkout->membership_id);
 
             $keys = Message::where('member_id', $membership->member_id)->pluck('template_key')->all();
-            $this->assertContains('payment_received', $keys);
+            $this->assertContains('invoice_paid', $keys);
             $this->assertContains('membership_activated', $keys);
             $this->assertSame([], array_values(array_intersect($keys, ['invoice_issued', 'invoice_issued_membership', 'invoice_issued_membership_en'])));
         });

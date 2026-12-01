@@ -9,6 +9,7 @@ use App\Modules\Gym\Models\Booking;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Messaging\Models\Message;
+use App\Modules\Messaging\Models\MessageTemplate;
 use App\Modules\Payments\Models\PaymentLink;
 use App\Modules\Payments\Services\OnlinePaymentService;
 use App\Modules\Payments\Services\PaymentLinks;
@@ -72,11 +73,29 @@ final class MemberNotifier
         if (! $this->auto('payment_received')) {
             return;
         }
+        // The invoice paid in full and its template approved: the thanks carry the invoice itself, as a PDF.
+        if ($invoice && $invoice->status === Invoice::PAID && MessageTemplate::where('key', 'invoice_paid')->first()?->isUsable()) {
+            $this->invoicePdf($member, $invoice, 'payment:'.$paymentId);
+
+            return;
+        }
         $this->whatsapp->queueTemplate($member, 'payment_received', $this->base($member) + [
             'amount' => $this->money($amount),
             'receipt_number' => $receipt,
             'invoice_link' => $invoice ? $this->invoiceLink($invoice) : '',
         ], null, 'payment:'.$paymentId);
+    }
+
+    /**
+     * The invoice as a PDF in a WhatsApp message (template invoice_paid): after it is paid, or again by hand from its
+     * page. Null when it was not queued (the template not approved, no consent, already sent for this key).
+     */
+    public function invoicePdf(Member $member, Invoice $invoice, ?string $dedupeKey = null): ?Message
+    {
+        return $this->whatsapp->queueTemplate($member, 'invoice_paid', $this->base($member) + [
+            'invoice_number' => (string) $invoice->number,
+            'amount' => $this->money($invoice->paid_total),
+        ], $invoice, $dedupeKey ?? 'invoice_pdf:'.$invoice->id.':'.now()->format('YmdHis'));
     }
 
     public function transferReceived(Member $member, string $amount, int $paymentId): void

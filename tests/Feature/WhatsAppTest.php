@@ -171,7 +171,7 @@ class WhatsAppTest extends TestCase
             $keys = Message::where('member_id', $member->id)->pluck('template_key')->all();
             // Its invoice carries the membership: the message saying it starts once paid in full, its wording approved
             // here with every template (owner's decision, 2026-11-21) — in place of the plain one, not beside it.
-            foreach (['member_welcome', 'invoice_issued_membership', 'payment_received', 'membership_activated'] as $key) {
+            foreach (['member_welcome', 'invoice_issued_membership', 'invoice_paid', 'membership_activated'] as $key) {
                 $this->assertContains($key, $keys);
             }
             $this->assertNotContains('invoice_issued', $keys);
@@ -202,7 +202,7 @@ class WhatsAppTest extends TestCase
 
             // The payment is acknowledged, and said to be for a period that has ended; nothing says it is active.
             $keys = Message::where('member_id', $member->id)->pluck('template_key')->all();
-            $this->assertContains('payment_received', $keys);
+            $this->assertContains('invoice_paid', $keys); // the thanks, with the invoice as a PDF
             $this->assertContains('membership_paid_after_end', $keys);
             $this->assertNotContains('membership_activated', $keys);
             $this->assertNotContains('membership_renewed', $keys);
