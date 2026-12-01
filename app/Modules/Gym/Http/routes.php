@@ -61,6 +61,7 @@ Route::get('/memberships/export', [MembershipController::class, 'export'])->midd
 Route::get('/memberships/quote', [MembershipController::class, 'quote'])->middleware('can:memberships.sell')->name('memberships.quote');
 Route::post('/members/{member}/memberships', [MembershipController::class, 'store'])->middleware('can:memberships.sell')->name('memberships.store');
 Route::post('/memberships/{membership}/freeze', [MembershipController::class, 'freeze'])->middleware('can:memberships.freeze')->name('memberships.freeze');
+Route::post('/memberships/{membership}/freeze/cancel', [MembershipController::class, 'cancelFreeze'])->middleware('can:memberships.freeze')->name('memberships.freeze.cancel');
 Route::post('/memberships/{membership}/resume', [MembershipController::class, 'resume'])->middleware('can:memberships.freeze')->name('memberships.resume');
 Route::post('/memberships/{membership}/cancel', [MembershipController::class, 'cancel'])->middleware('can:memberships.cancel')->name('memberships.cancel');
 Route::post('/memberships/{membership}/upgrade', [MembershipController::class, 'upgrade'])->middleware('can:memberships.upgrade')->name('memberships.upgrade');

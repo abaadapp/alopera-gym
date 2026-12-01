@@ -172,7 +172,14 @@ class MemberController extends Controller
                 'qr_token' => $user->can('members.manage') ? $member->qr_token : null,
                 'balance' => Money::normalize(Invoice::where('billable_type', 'member')->where('billable_id', $member->id)->open()->get()->sum(fn ($i) => (float) $i->balance())),
             ],
-            'memberships' => $memberships->map(fn ($m) => GymPresenter::membership($m) + ['invoice_reachable' => $branches->allows($user, $m->branch_id ? (int) $m->branch_id : null)]),
+            'memberships' => $memberships->load('freezes.creator:id,name')->map(fn ($m) => GymPresenter::membership($m) + ['invoice_reachable' => $branches->allows($user, $m->branch_id ? (int) $m->branch_id : null),
+                // Every freeze: when, how long, why and who — one set for a later day shows as scheduled.
+                'freezes' => $m->freezes->sortByDesc('id')->values()->map(fn ($f) => [
+                    'id' => $f->id, 'starts_on' => $f->starts_on->toDateString(), 'planned_end_on' => $f->planned_end_on?->toDateString(), 'ended_on' => $f->ended_on?->toDateString(),
+                    'days' => $f->days, 'reason' => $f->reason, 'by' => $f->creator?->name,
+                    'state' => $f->ended_on ? 'ended' : ($m->status === Membership::FROZEN ? 'running' : 'scheduled'),
+                ]),
+            ]),
             'events' => MembershipEvent::whereIn('membership_id', $memberships->pluck('id'))->with('user:id,name')->latest('id')->limit(30)->get()
                 ->map(fn ($e) => ['type' => $e->type, 'data' => $e->data, 'user' => $e->user?->name, 'at' => $e->created_at->format('Y-m-d H:i'), 'membership_id' => $e->membership_id]),
             'invoices' => $invoices,
