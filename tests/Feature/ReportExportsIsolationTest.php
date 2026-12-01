@@ -81,7 +81,8 @@ class ReportExportsIsolationTest extends TestCase
         $owner = $this->owner($club);
         $member = $this->member($club);
         $rows = [];
-        $start = now()->startOfMonth();
+        // Last month, whole (40 000 minutes fit even February): this month so far may be a single day, on the 1st.
+        $start = now()->subMonthNoOverflow()->startOfMonth();
         for ($i = 0; $i < 20000; $i++) {
             $rows[] = ['tenant_id' => $club->id, 'member_id' => $member->id, 'method' => 'qr', 'direction' => 'in', 'result' => 'allowed', 'checked_in_at' => $start->copy()->addMinutes($i % 40000), 'created_at' => now(), 'updated_at' => now()];
             if (count($rows) === 1000) {
@@ -92,7 +93,7 @@ class ReportExportsIsolationTest extends TestCase
 
         $base = memory_get_usage();
         memory_reset_peak_usage();
-        $csv = $this->actingAs($owner)->get(route('club.reports.export', ['report' => 'checkins', 'format' => 'csv', 'preset' => 'month']))->assertOk()->streamedContent();
+        $csv = $this->actingAs($owner)->get(route('club.reports.export', ['report' => 'checkins', 'format' => 'csv', 'from' => $start->toDateString(), 'to' => $start->copy()->endOfMonth()->toDateString()]))->assertOk()->streamedContent();
         $peak = memory_get_peak_usage() - $base - strlen($csv);
 
         $this->assertGreaterThan(20000, substr_count($csv, "\n"), 'every check-in is in the file');
