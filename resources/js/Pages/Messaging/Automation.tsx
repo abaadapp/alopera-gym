@@ -30,11 +30,12 @@ interface Props {
     rules: { expiry_reminder_days: number[]; expired_followup_days: number[]; hour: number; notify_class_changes: boolean };
     /** The WhatsApp assistant: a menu of buttons and a membership bought from the chat (off until switched on). */
     assistant: boolean;
+    ownerAlerts: { enabled: boolean; phone: string; categories: Record<string, boolean>; labels: Record<string, { label: string; hint: string }> };
 }
 
 const days = (text: string) => Array.from(new Set(text.split(/[^0-9]+/).filter(Boolean).map(Number))).filter((n) => n > 0).slice(0, 5);
 
-export default function Automation({ autoReplies, events, rules, assistant }: Props) {
+export default function Automation({ autoReplies, events, rules, assistant, ownerAlerts }: Props) {
     const can = useCan();
     const [reply, setReply] = useState<AutoReply | 'new' | null>(null);
     const form = useForm({
@@ -43,7 +44,10 @@ export default function Automation({ autoReplies, events, rules, assistant }: Pr
         expired_followup_days: rules.expired_followup_days ?? [],
         hour: rules.hour,
         assistant,
+        owner_alerts: { enabled: ownerAlerts.enabled, phone: ownerAlerts.phone, categories: ownerAlerts.categories },
     });
+    const errors = form.errors as Record<string, string>;
+    const setOwner = (patch: Partial<typeof form.data.owner_alerts>) => form.setData('owner_alerts', { ...form.data.owner_alerts, ...patch });
     const [expiryText, setExpiryText] = useState((rules.expiry_reminder_days ?? []).join('، '));
     const [followText, setFollowText] = useState((rules.expired_followup_days ?? []).join('، '));
     const save = (e: FormEvent) => {
@@ -63,6 +67,27 @@ export default function Automation({ autoReplies, events, rules, assistant }: Pr
                         actions={<Button type="submit" size="sm" loading={form.processing}>حفظ</Button>}
                     />
                     <Toggle checked={form.data.assistant} onChange={(v) => form.setData('assistant', v)} label="تشغيل المساعد" hint="أوقفي «رسالة الترحيب» و«الرد التلقائي» في تطبيق WhatsApp Business حتى لا يصل للعميلة ردّان." />
+                </form>
+            </Card>
+
+            <Card className="mb-6">
+                <form onSubmit={save} className="space-y-4">
+                    <CardHeader
+                        title="تنبيهات صاحبة العمل على واتساب"
+                        subtitle="كل ما يظهر في جرس الإشعارات، مع الاشتراكات الجديدة والتجديدات والإلغاءات وكل دفعة مستلمة، يصل إلى رقمك الشخصي — حسب الأنواع التي تختارينها. تُرسل برسالة «تنبيه لصاحبة العمل» بعد موافقة Meta عليها (الإعدادات ← رسائل الواتساب)."
+                        actions={<Button type="submit" size="sm" loading={form.processing}>حفظ</Button>}
+                    />
+                    <Toggle checked={form.data.owner_alerts.enabled} onChange={(v) => setOwner({ enabled: v })} label="إرسال التنبيهات إلى رقمي" />
+                    <Field label="رقم واتساب صاحبة العمل" error={errors['owner_alerts.phone']} hint="مثال: 9xxxxxxx أو +968 9xxxxxxx">
+                        <Input dir="ltr" inputMode="tel" className="max-w-xs" value={form.data.owner_alerts.phone} onChange={(e) => setOwner({ phone: e.target.value })} />
+                    </Field>
+                    <ul className="divide-y divide-line rounded-xl border border-line">
+                        {Object.entries(ownerAlerts.labels).map(([key, c]) => (
+                            <li key={key} className="px-3 py-2.5">
+                                <Toggle checked={form.data.owner_alerts.categories[key] ?? true} onChange={(v) => setOwner({ categories: { ...form.data.owner_alerts.categories, [key]: v } })} label={c.label} hint={c.hint} />
+                            </li>
+                        ))}
+                    </ul>
                 </form>
             </Card>
 

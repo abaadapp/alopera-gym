@@ -5,6 +5,7 @@ namespace App\Core\Notifications;
 use App\Core\Tenancy\TenantContext;
 use App\Models\StaffNotification;
 use App\Models\User;
+use App\Modules\Messaging\Services\OwnerAlerts;
 use Illuminate\Support\Collection;
 
 /**
@@ -32,6 +33,8 @@ final class StaffNotifier
         if (! $tenant) {
             return 0;
         }
+        // The owner's own WhatsApp gets it too, if she asked for this kind (sent once per key).
+        app(OwnerAlerts::class)->fromBell($kind, $key, $text);
 
         $recipients = $this->staff($tenant->id)->filter(fn (User $u) => collect((array) $permissions)->contains(fn ($p) => $u->can($p)) && (! $audience || $audience($u)));
         if ($recipients->isEmpty()) {

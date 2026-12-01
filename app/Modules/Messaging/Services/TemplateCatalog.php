@@ -165,6 +165,13 @@ final class TemplateCatalog
             'variables' => ['user_name', 'document_name', 'expiry_date', 'days_left'],
             'body' => 'مرحبًا {{1}}، المستند «{{2}}» ينتهي بتاريخ {{3}} (متبقٍ {{4}} يوم). يرجى متابعة تجديده.',
         ],
+        // What the system tells the staff, to the owner's own number (owner's decision, 2026-12-01; OwnerAlerts).
+        'owner_alert' => [
+            'label' => 'تنبيه لصاحبة العمل',
+            'category' => 'utility',
+            'variables' => ['alert_title', 'alert_detail'],
+            'body' => 'تنبيه من نظام النادي — {{1}}: {{2}} التفاصيل في لوحة التحكم.',
+        ],
         // A gift membership sent to its recipient once its invoice is paid in full (#192). To a number that is not a
         // member's: confirmed by the recipient's own message from it first, which is her consent to receive it. No
         // price, invoice or payment detail, and no free text from the giver: the giver's name (or the anonymous wording

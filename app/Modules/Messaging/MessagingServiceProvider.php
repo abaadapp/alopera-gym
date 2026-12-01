@@ -7,6 +7,7 @@ use App\Modules\Messaging\Gateways\LogGateway;
 use App\Modules\Messaging\Gateways\MetaCloudGateway;
 use App\Modules\Messaging\Gateways\WhatsAppGateway;
 use App\Modules\Messaging\Listeners\SendDomainNotifications;
+use App\Modules\Messaging\Listeners\SendOwnerAlerts;
 use Illuminate\Support\Facades\Event;
 
 class MessagingServiceProvider extends ModuleServiceProvider
@@ -27,5 +28,6 @@ class MessagingServiceProvider extends ModuleServiceProvider
     protected function bootModule(): void
     {
         Event::subscribe(SendDomainNotifications::class);
+        Event::subscribe(SendOwnerAlerts::class);
     }
 }
