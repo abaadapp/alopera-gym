@@ -19,6 +19,8 @@ use App\Modules\Gym\Http\GymPresenter;
 use App\Modules\Gym\Models\AccessCredential;
 use App\Modules\Gym\Models\Booking;
 use App\Modules\Gym\Models\CheckIn;
+use App\Modules\Gym\Models\Coupon;
+use App\Modules\Gym\Models\LoyaltyEntry;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Models\MembershipCheckout;
@@ -27,6 +29,7 @@ use App\Modules\Gym\Models\MembershipPlan;
 use App\Modules\Gym\Models\PtPackage;
 use App\Modules\Gym\Models\PtSubscription;
 use App\Modules\Gym\Models\Trainer;
+use App\Modules\Gym\Services\LoyaltyService;
 use App\Modules\Gym\Services\MemberService;
 use App\Modules\Messaging\Models\Message;
 use App\Modules\Messaging\Models\MessageTemplate;
@@ -184,6 +187,7 @@ class MemberController extends Controller
                 ->map(fn ($e) => ['type' => $e->type, 'data' => $e->data, 'user' => $e->user?->name, 'at' => $e->created_at->format('Y-m-d H:i'), 'membership_id' => $e->membership_id]),
             'invoices' => $invoices,
             'payments' => $payments,
+            'loyalty' => $this->loyalty($member),
             'bookings' => Booking::where('member_id', $member->id)->with('session.program:id,name')->latest('id')->limit(30)->get()
                 ->map(fn (Booking $b) => ['id' => $b->id, 'status' => $b->status, 'source' => $b->source, 'program' => $b->session?->program?->name, 'starts_at' => $b->session?->starts_at->format('Y-m-d H:i'), 'session_id' => $b->class_session_id]),
             'checkins' => CheckIn::where('member_id', $member->id)->latest('id')->limit(30)->get()
@@ -355,5 +359,31 @@ class MemberController extends Controller
             'photo_preview' => ImageRule::previewRules(),
             'photo_direct' => ImageRule::ticketRules(),
         ]);
+    }
+
+    /** Her loyalty points, their movements and her codes from points, while the club has them on. */
+    private function loyalty(Member $member): array
+    {
+        $settings = LoyaltyService::settings(app(TenantContext::class)->require());
+        if (! $settings['enabled'] && $member->loyalty_points === 0) {
+            return ['enabled' => false];
+        }
+
+        return [
+            'enabled' => $settings['enabled'],
+            'balance' => $member->loyalty_points,
+            'worth' => LoyaltyService::worth($member->loyalty_points, $settings),
+            'min_redeem' => (int) $settings['min_redeem'],
+            'value_per_100' => $settings['value_per_100'],
+            'expiring' => (int) LoyaltyEntry::where('member_id', $member->id)->where('remaining', '>', 0)->whereNotNull('expires_on')->where('expires_on', '<=', today()->addDays(30))->sum('remaining'),
+            'entries' => LoyaltyEntry::where('member_id', $member->id)->with('creator:id,name')->latest('id')->limit(30)->get()->map(fn (LoyaltyEntry $e) => [
+                'id' => $e->id, 'kind' => $e->kind, 'label' => LoyaltyEntry::KINDS[$e->kind] ?? $e->kind, 'points' => $e->points, 'note' => $e->note,
+                'expires_on' => $e->kind === 'earn' || $e->kind === 'adjust' ? $e->expires_on?->toDateString() : null, 'invoice_id' => $e->invoice_id,
+                'by' => $e->creator?->name, 'at' => $e->created_at->format('Y-m-d H:i'),
+            ]),
+            'codes' => Coupon::where('member_id', $member->id)->latest('id')->limit(10)->get()->map(fn (Coupon $c) => [
+                'code' => $c->code, 'value' => $c->value, 'valid_until' => $c->valid_until?->toDateString(), 'used' => $c->used_count >= (int) ($c->max_uses ?? 1),
+            ]),
+        ];
     }
 }

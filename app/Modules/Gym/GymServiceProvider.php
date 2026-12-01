@@ -9,6 +9,7 @@ use App\Modules\Finance\Events\InvoiceVoided;
 use App\Modules\Finance\Events\PaymentCancelled;
 use App\Modules\Finance\Models\CreditNote;
 use App\Modules\Gym\Listeners\ActivatePaidItems;
+use App\Modules\Gym\Listeners\AwardLoyaltyPoints;
 use App\Modules\Gym\Models\GiftMembership;
 use App\Modules\Gym\Services\GiftService;
 use App\Modules\Gym\Services\GiftWhatsApp;
@@ -27,6 +28,8 @@ class GymServiceProvider extends ModuleServiceProvider
     {
         Event::listen(InvoicePaid::class, [ActivatePaidItems::class, 'handlePaid']);
         Event::listen(InvoiceVoided::class, [ActivatePaidItems::class, 'handleVoided']);
+        Event::listen(InvoicePaid::class, [AwardLoyaltyPoints::class, 'handlePaid']);
+        Event::listen(InvoiceVoided::class, [AwardLoyaltyPoints::class, 'handleVoided']);
         // A credit note on a paid gift's invoice (inside CreditNoteService::issue, under the invoice's lock) ends the gift.
         CreditNote::created(fn (CreditNote $note) => app(GiftService::class)->refundedBy($note));
         // A gift not used is refunded in full or not at all; a mistaken payment's cancellation sends it back to waiting.

@@ -6,6 +6,7 @@ use App\Modules\Gym\Http\Controllers\CheckInController;
 use App\Modules\Gym\Http\Controllers\CouponController;
 use App\Modules\Gym\Http\Controllers\DeviceController;
 use App\Modules\Gym\Http\Controllers\GiftController;
+use App\Modules\Gym\Http\Controllers\LoyaltyController;
 use App\Modules\Gym\Http\Controllers\MemberController;
 use App\Modules\Gym\Http\Controllers\MemberCredentialController;
 use App\Modules\Gym\Http\Controllers\MemberDocumentController;
@@ -131,3 +132,9 @@ Route::prefix('integrations')->middleware('can:devices.manage')->group(function 
 Route::redirect('/devices', '/app/integrations/devices');
 Route::get('/staff-attendance', [StaffAttendanceController::class, 'index'])->middleware('can:staff_attendance.view')->name('staff-attendance.index');
 Route::post('/staff-attendance/punch', [StaffAttendanceController::class, 'punch'])->name('staff-attendance.punch');
+
+// Loyalty points: the rules, and a member's points.
+Route::get('/settings/loyalty', [LoyaltyController::class, 'edit'])->middleware('can:settings.manage')->name('settings.loyalty');
+Route::put('/settings/loyalty', [LoyaltyController::class, 'update'])->middleware('can:settings.manage')->name('settings.loyalty.update');
+Route::post('/members/{member}/loyalty/redeem', [LoyaltyController::class, 'redeem'])->middleware(['can:members.manage', 'throttle:20,1'])->name('members.loyalty.redeem');
+Route::post('/members/{member}/loyalty/adjust', [LoyaltyController::class, 'adjust'])->middleware(['can:members.manage', 'throttle:20,1'])->name('members.loyalty.adjust');
