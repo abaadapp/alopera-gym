@@ -95,7 +95,7 @@ class InvoiceNewMemberNoticesTest extends TestCase
         [$member, $payment, $membership] = $this->asTenant($club, fn () => [Member::sole(), Payment::sole(), Membership::sole()]);
         $this->assertSame([false, 'ar'], [$member->whatsapp_opt_in, $member->message_language], 'consent off unless ticked');
         $this->assertSame([
-            ['payment_received', Message::SKIPPED, 'payment:'.$payment->id],
+            ['invoice_paid', Message::SKIPPED, 'payment:'.$payment->id],
             ['membership_activated', Message::SKIPPED, 'activated:'.$membership->id],
         ], $this->messages($club), 'no welcome, no invoice message; the payment and activation notices not sent without consent');
     }
@@ -117,7 +117,7 @@ class InvoiceNewMemberNoticesTest extends TestCase
         // Paid on issue: no invoice message although it was ticked (nothing is owed); the payment and the activation instead.
         $this->assertSame([
             ['member_welcome', Message::SENT, 'welcome:'.$member->id],
-            ['payment_received', Message::SENT, 'payment:'.$payment->id],
+            ['invoice_paid', Message::SENT, 'payment:'.$payment->id],
             ['membership_activated', Message::SENT, 'activated:'.$membership->id],
         ], $this->messages($club), 'each once, sent after the invoice was saved');
     }
@@ -138,7 +138,7 @@ class InvoiceNewMemberNoticesTest extends TestCase
             $this->assertTrue($second->whatsapp_opt_in, 'consent kept for later messages');
             // The invoice ticked or not: the same club notices, the invoice message never.
             foreach ([$first, $second] as $member) {
-                $this->assertSame([['payment_received', Message::SENT], ['membership_activated', Message::SENT]], Message::where('member_id', $member->id)->orderBy('id')->get()->map(fn (Message $m) => [$m->template_key, $m->status])->all());
+                $this->assertSame([['invoice_paid', Message::SENT], ['membership_activated', Message::SENT]], Message::where('member_id', $member->id)->orderBy('id')->get()->map(fn (Message $m) => [$m->template_key, $m->status])->all());
             }
         });
     }
@@ -189,8 +189,8 @@ class InvoiceNewMemberNoticesTest extends TestCase
         $this->asTenant($club, function () {
             $pt = Member::where('phone', 'like', '%93333333')->sole();
             $paid = Member::where('phone', 'like', '%94444444')->sole();
-            $this->assertSame(['payment_received'], Message::where('member_id', $pt->id)->pluck('template_key')->all());
-            $this->assertSame(['member_welcome', 'payment_received', 'membership_activated'], Message::where('member_id', $paid->id)->orderBy('id')->pluck('template_key')->all());
+            $this->assertSame(['invoice_paid'], Message::where('member_id', $pt->id)->pluck('template_key')->all());
+            $this->assertSame(['member_welcome', 'invoice_paid', 'membership_activated'], Message::where('member_id', $paid->id)->orderBy('id')->pluck('template_key')->all());
             $this->assertSame(Membership::ACTIVE, Membership::where('member_id', $paid->id)->sole()->status, 'activation as before: paid in full');
         });
     }
@@ -207,8 +207,8 @@ class InvoiceNewMemberNoticesTest extends TestCase
         // a new customer — the member's consent is on their file already.
         $this->issue($owner, $this->form([$this->planLine($c['plan'])], ['customer_mode' => 'member', 'member_id' => $member->id]))->assertSessionHasNoErrors();
         $sold = $this->asTenant($club, fn () => Invoice::sole());
-        $this->assertSame([], $this->asTenant($club, fn () => Message::where('related_type', 'invoice')->where('related_id', $sold->id)->pluck('template_key')->all()));
+        $this->assertSame([], $this->asTenant($club, fn () => Message::where('related_type', 'invoice')->where('related_id', $sold->id)->where('template_key', '!=', 'invoice_paid')->pluck('template_key')->all()));
         // (The welcome is the member file's own, from registering it before.)
-        $this->assertSame(['payment_received', 'membership_activated'], $this->asTenant($club, fn () => Message::where('member_id', $member->id)->where('template_key', '!=', 'member_welcome')->orderBy('id')->pluck('template_key')->all()));
+        $this->assertSame(['invoice_paid', 'membership_activated'], $this->asTenant($club, fn () => Message::where('member_id', $member->id)->where('template_key', '!=', 'member_welcome')->orderBy('id')->pluck('template_key')->all()));
     }
 }

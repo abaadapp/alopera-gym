@@ -29,6 +29,8 @@ use App\Modules\Inventory\Models\ProductAddon;
 use App\Modules\Inventory\Models\Sale;
 use App\Modules\Inventory\Services\ProductAddons;
 use App\Modules\Inventory\Services\StockService;
+use App\Modules\Messaging\Models\Message;
+use App\Modules\Messaging\Models\MessageTemplate;
 use App\Modules\Messaging\Services\InvoiceMessage;
 use App\Modules\Messaging\Services\MemberNotifier;
 use App\Modules\Messaging\Services\WhatsAppAutomation;
@@ -678,5 +680,27 @@ class InvoiceController extends Controller
         return $sent['error'] !== null
             ? back()->with('error', 'لم تُرسل الفاتورة: '.$sent['error'])
             : back()->with('success', 'أُضيفت الفاتورة إلى قائمة الإرسال عبر واتساب.'.($sent['fallback'] ? ' '.$sent['fallback'] : ''));
+    }
+
+    /** The paid invoice, as its PDF, to its member over WhatsApp — again, by hand (template invoice_paid). */
+    public function sendPdf(Invoice $invoice, MemberNotifier $notifier, WhatsAppService $whatsapp): RedirectResponse
+    {
+        $member = $invoice->billable_type === 'member' ? Member::find($invoice->billable_id) : null;
+        $template = MessageTemplate::where('key', 'invoice_paid')->first();
+        $why = match (true) {
+            ! $whatsapp->enabled() => 'واتساب غير مفعّل. فعّله من الإعدادات ← الربط.',
+            ! $member => 'الفاتورة غير مرتبطة بعضوة.',
+            $invoice->status !== Invoice::PAID => 'تُرسل الفاتورة PDF بعد سدادها كاملة.',
+            ! $template?->isUsable() => 'رسالة «الفاتورة بعد الدفع (مرفق PDF)» لم توافق عليها Meta بعد. راجعيها في الإعدادات ← رسائل الواتساب.',
+            default => null,
+        };
+        if ($why) {
+            return back()->with('error', $why);
+        }
+        $message = $notifier->invoicePdf($member, $invoice);
+
+        return $message && $message->status !== Message::SKIPPED
+            ? back()->with('success', 'أُضيفت الفاتورة PDF إلى قائمة الإرسال عبر واتساب.')
+            : back()->with('error', 'لم تُرسل: العضوة لم توافق على رسائل واتساب، أو لا رقم لها.');
     }
 }

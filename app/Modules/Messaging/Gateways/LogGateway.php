@@ -12,7 +12,7 @@ use Illuminate\Support\Str;
  */
 final class LogGateway implements WhatsAppGateway
 {
-    public function sendTemplate(TenantIntegration $integration, string $to, string $template, string $language, array $params): GatewayResult
+    public function sendTemplate(TenantIntegration $integration, string $to, string $template, string $language, array $params, array $header = []): GatewayResult
     {
         Log::info('[whatsapp:log] template', ['to' => self::mask($to), 'template' => $template, 'tenant' => $integration->tenant_id]);
 

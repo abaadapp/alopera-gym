@@ -178,6 +178,9 @@ export default function InvoiceShow({ invoice, intents, paymentReviews = [], onl
                     <>
                         {isOpen && can('payments.record') && <Button icon={<Wallet />} onClick={() => setPayOpen(true)}>تسجيل دفعة</Button>}
                         {canCredit && <Button variant="outline" icon={<Undo2 />} onClick={() => setCreditOpen(true)}>إشعار دائن</Button>}
+                        {can('whatsapp.send') && invoice.billable_type === 'member' && invoice.status === 'paid' && whatsappEnabled && (
+                            <ConfirmAction url={route('club.invoices.send-pdf', invoice.id)} title="إرسال الفاتورة PDF" message="تُرسل الفاتورة ملفًا (PDF) إلى واتساب العضوة مع رسالة شكر على الدفع." confirmLabel="إرسال" variant="outline" icon={<MessageCircle />}>إرسال الفاتورة PDF</ConfirmAction>
+                        )}
                         {can('whatsapp.send') && invoice.billable_type === 'member' && isOpen && whatsappEnabled && (
                             <Button variant="outline" icon={<MessageCircle />} onClick={() => setSending(true)}>إرسال عبر واتساب</Button>
                         )}
