@@ -55,6 +55,7 @@ class SuppliersTest extends TestCase
         $bank = $this->asTenant($club, fn () => app(ChartOfAccounts::class)->account('bank'));
         $this->fundAccounts($club, '10.000');
         $this->actingAs($owner)->post(route('club.purchases.bills.pay', $bill), ['account_id' => $bank->id, 'amount' => 10, 'paid_on' => now()->toDateString()])->assertSessionHasNoErrors();
+        $this->proveTransfers($club);
     }
 
     public function test_seeing_adding_and_editing_suppliers_are_separate_permissions(): void

@@ -3,12 +3,17 @@
 namespace App\Modules\Payments\Http\Controllers;
 
 use App\Core\Support\Money;
+use App\Core\Support\Phone;
 use App\Core\Support\SubmittedOnce;
 use App\Core\Tenancy\BranchContext;
 use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
 use App\Modules\Finance\Models\Invoice;
 use App\Modules\Finance\Models\Payment;
+use App\Modules\Gym\Models\Member;
+use App\Modules\Messaging\Models\Message;
+use App\Modules\Messaging\Models\MessageTemplate;
+use App\Modules\Messaging\Services\WhatsAppService;
 use App\Modules\Payments\Models\PaymentLink;
 use App\Modules\Payments\Models\PaymentLinkHistory;
 use App\Modules\Payments\Models\PaymentReview;
@@ -219,6 +224,39 @@ class PaymentLinkController extends Controller
         SubmittedOnce::run($data['client_key'] ?? null, 'payment-link:'.$invoice->id, fn () => $links->open($invoice, (int) $data['valid_days'], $data['description'] ?? null, (bool) ($data['paymob_checked'] ?? false))->id);
 
         return back()->with('success', 'أُنشئ رابط الدفع. انسخه أو أرسله بواتساب.');
+    }
+
+    /**
+     * The link sent by the system from the club's WhatsApp number (template payment_link), to the member it is for: the
+     * invoice's member, or the member with the link's phone. Someone with no member file gets it from the staff phone.
+     */
+    public function send(PaymentLink $paymentLink, PaymentLinks $links, WhatsAppService $whatsapp): RedirectResponse
+    {
+        $invoice = $paymentLink->invoice;
+        $member = $invoice->billable_type === 'member' ? Member::find($invoice->billable_id) : null;
+        $phone = $invoice->customer_phone ? Phone::normalize($invoice->customer_phone) : '';
+        $member ??= $phone !== '' ? Member::where('phone', $phone)->first() : null;
+        $status = $paymentLink->status();
+        $why = match (true) {
+            ! $whatsapp->enabled() => 'واتساب غير مفعّل. فعّله من الإعدادات ← الربط.',
+            $status !== PaymentLink::PENDING => 'هذا الرابط لم يعد بانتظار الدفع.',
+            ! $member => 'لا يوجد ملف عضوة بهذا الرقم؛ أرسليه بزر «واتساب» من جوالك.',
+            ! MessageTemplate::where('key', 'payment_link')->first()?->isUsable() => 'رسالة «إرسال رابط دفع» لم توافق عليها Meta بعد. راجعيها في الإعدادات ← رسائل الواتساب، أو أرسليه من جوالك.',
+            default => null,
+        };
+        if ($why) {
+            return back()->with('error', $why);
+        }
+        $message = $whatsapp->queueTemplate($member, 'payment_link', [
+            'member_name' => explode(' ', trim($member->full_name))[0] ?: $member->full_name,
+            'item' => $paymentLink->description,
+            'amount' => number_format((float) $invoice->balance(), 3).' '.$invoice->currency,
+            'payment_link' => $links->url($paymentLink),
+        ], $invoice, 'paylink:'.$paymentLink->id.':'.now()->format('YmdHis'));
+
+        return $message && $message->status !== Message::SKIPPED
+            ? back()->with('success', 'أُرسل رابط الدفع إلى واتساب '.$member->full_name.' من رقم النادي.')
+            : back()->with('error', 'لم يُرسل: العضوة لم توافق على رسائل واتساب، أو لا رقم لها.');
     }
 
     public function cancel(Request $request, PaymentLink $paymentLink, PaymentLinks $links): RedirectResponse

@@ -11,6 +11,7 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Mpdf\Mpdf;
 
 /**
  * The club's WhatsApp message templates at Meta (WhatsApp Business Management API, the club's own system-user token and
@@ -96,7 +97,10 @@ final class MetaTemplates
                 'name' => $template->name,
                 'language' => $template->language,
                 'category' => strtoupper($template->category === 'marketing' ? 'MARKETING' : 'UTILITY'),
-                'components' => [$bodyComponent],
+                'components' => TemplateCatalog::header($template->key) === 'document'
+                    // A document header needs a sample file, uploaded to Meta first (its handle is the example).
+                    ? [['type' => 'HEADER', 'format' => 'DOCUMENT', 'example' => ['header_handle' => [$this->sampleDocument($integration)]]], $bodyComponent]
+                    : [$bodyComponent],
             ]));
             $metaId = (string) ($response['id'] ?? '');
         }
@@ -300,6 +304,32 @@ final class MetaTemplates
         }
 
         return (array) $response->json();
+    }
+
+    /**
+     * A sample PDF uploaded through Meta's resumable upload (the app of the access token), for a template whose header
+     * is a document: Meta reviews the template with it. Returns the file's handle.
+     */
+    private function sampleDocument(TenantIntegration $integration): string
+    {
+        $mpdf = new Mpdf(['tempDir' => storage_path('framework/cache'), 'mode' => 'utf-8']);
+        $mpdf->WriteHTML('<h1>Invoice</h1><p>Sample invoice — INV-2026-000001 — 25.000 OMR</p>');
+        $bytes = $mpdf->Output('', 'S');
+
+        $appId = (string) ($this->request(fn () => $this->client($integration)->get($this->root().'/app'))['id'] ?? '');
+        if ($appId === '') {
+            throw new BusinessRuleException('templates.app', 'تعذّر معرفة تطبيق Meta لرفع ملف المثال. أنشئي هذه الرسالة مرة واحدة من WhatsApp Manager برأس «مستند».', 'body');
+        }
+        $session = (string) ($this->request(fn () => $this->client($integration)->post($this->root().'/'.$appId.'/uploads?'.http_build_query([
+            'file_name' => 'invoice-sample.pdf', 'file_length' => strlen($bytes), 'file_type' => 'application/pdf',
+        ])))['id'] ?? '');
+        $handle = (string) ($this->request(fn () => Http::withHeaders(['Authorization' => 'OAuth '.$integration->credential('access_token'), 'file_offset' => '0'])
+            ->acceptJson()->timeout(30)->withBody($bytes, 'application/pdf')->post($this->root().'/'.$session))['h'] ?? '');
+        if ($session === '' || $handle === '') {
+            throw new BusinessRuleException('templates.upload', 'لم تقبل Meta ملف المثال للرسالة. حاولي مرة أخرى، أو أنشئيها من WhatsApp Manager برأس «مستند».', 'body');
+        }
+
+        return $handle;
     }
 
     private function client(TenantIntegration $integration): PendingRequest

@@ -123,14 +123,17 @@ class SupplierBillController extends Controller
                 'subtotal' => $b->subtotal, 'discount' => $b->discount, 'tax' => $b->tax, 'notes' => $b->notes, 'reason' => $b->reason,
                 'by' => $b->creator?->name, 'approver' => $b->approver?->name, 'approved_at' => $b->approved_at?->format('Y-m-d H:i'),
                 'order' => $b->order ? $b->order->only('id', 'number', 'total') + ['received' => SupplierBillService::receivedValue($b->order)] : null,
-                'payments' => $b->payments->map(fn (SupplierPayment $p) => $p->only('id', 'number', 'amount', 'reference', 'reverse_reason') + [
+                'awaiting' => SupplierBillService::awaiting($b),
+                'payments' => $b->payments->map(fn (SupplierPayment $p) => $p->only('id', 'number', 'amount', 'reference', 'reverse_reason', 'status') + [
+                    'status_label' => SupplierPayment::STATUSES[$p->status] ?? $p->status,
+                    'receipt' => $p->receipt_path ? ['name' => $p->receipt_name, 'url' => route('club.purchases.payments.receipt', $p->id)] : null,
                     'paid_on' => $p->paid_on->toDateString(), 'account' => $p->account?->name, 'by' => $p->creator?->name, 'reversed' => $p->reversed_at !== null,
                 ]),
             ],
             'accounts' => request()->user()->can('purchases.pay') ? Account::money()->postable()->whereIn('kind', Account::PAYING_KINDS)->orderBy('code')->get(['id', 'name', 'kind']) : [],
             // The purchase invoice as it is printed, beside its details (as a sale shows its invoice).
             'paper' => Papers::for('supplier_bill', $b)->toArray(),
-            'can' => ['approve' => request()->user()->can('purchases.approve'), 'pay' => request()->user()->can('purchases.pay')],
+            'can' => ['approve' => request()->user()->can('purchases.approve'), 'pay' => request()->user()->can('purchases.pay'), 'approve_payment' => request()->user()->can('purchases.approve') && request()->user()->can('purchases.pay')],
         ]);
     }
 
@@ -158,10 +161,61 @@ class SupplierBillController extends Controller
             'reference' => ['nullable', 'string', 'max:120'],
             'notes' => ['nullable', 'string', 'max:255'],
             'client_key' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9-]+$/'],
-        ]);
-        $payment = $this->bills->pay($supplierBill, Account::findOrFail($data['account_id']), $data['amount'], $data['paid_on'], $data['reference'] ?? null, $data['notes'] ?? null, $data['client_key'] ?? null);
+            'receipt' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp,heic', 'max:10240'],
+        ], [], ['receipt' => 'إيصال التحويل']);
+        $receipt = $this->storeReceipt($request);
+        try {
+            $payment = $this->bills->pay($supplierBill, Account::findOrFail($data['account_id']), $data['amount'], $data['paid_on'], $data['reference'] ?? null, $data['notes'] ?? null, $data['client_key'] ?? null, $receipt);
+        } catch (\Throwable $e) {
+            $receipt && Storage::disk('local')->delete($receipt['path']);
+            throw $e;
+        }
+        if ($receipt && $payment->receipt_path !== $receipt['path']) {
+            Storage::disk('local')->delete($receipt['path']); // a resent form: the first one is kept
+        }
 
-        return back()->with('success', 'سُجّل السداد '.$payment->number.' بمبلغ '.$payment->amount.'.');
+        return back()->with('success', $payment->isApproved()
+            ? 'سُجّل السداد '.$payment->number.' بمبلغ '.$payment->amount.'.'
+            : 'سُجّل طلب التحويل '.$payment->number.' بمبلغ '.$payment->amount.'. '.($payment->receipt_path ? 'يبقى اعتماده؛ بعده يُسجَّل السداد.' : 'ارفع إيصال التحويل ثم اعتمده؛ لا يُسجَّل السداد قبل ذلك.'));
+    }
+
+    public function attachReceipt(Request $request, SupplierPayment $supplierPayment): RedirectResponse
+    {
+        $request->validate(['receipt' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,webp,heic', 'max:10240']], [], ['receipt' => 'إيصال التحويل']);
+        $receipt = $this->storeReceipt($request);
+        try {
+            $this->bills->attachReceipt($supplierPayment, $receipt);
+        } catch (\Throwable $e) {
+            Storage::disk('local')->delete($receipt['path']);
+            throw $e;
+        }
+
+        return back()->with('success', 'أُرفق إيصال التحويل للدفعة '.$supplierPayment->number.'؛ يبقى اعتمادها.');
+    }
+
+    public function approvePayment(SupplierPayment $supplierPayment): RedirectResponse
+    {
+        $payment = $this->bills->approvePayment($supplierPayment);
+
+        return back()->with('success', 'اعتُمدت الدفعة '.$payment->number.' وسُجّل السداد من الحساب البنكي.');
+    }
+
+    public function paymentReceipt(SupplierPayment $supplierPayment): StreamedResponse
+    {
+        abort_unless($supplierPayment->receipt_path && Storage::disk('local')->exists($supplierPayment->receipt_path), 404);
+
+        return Storage::disk('local')->response($supplierPayment->receipt_path, $supplierPayment->receipt_name ?: 'receipt');
+    }
+
+    /** @return array{path: string, name: string}|null */
+    private function storeReceipt(Request $request): ?array
+    {
+        $file = $request->file('receipt');
+
+        return $file ? [
+            'path' => SafeFiles::putUpload($file, 'tenants/'.$request->user()->tenant_id.'/supplier-receipts', 'receipt', name: Str::random(32).'.'.$file->guessExtension()),
+            'name' => Str::limit($file->getClientOriginalName(), 200, ''),
+        ] : null;
     }
 
     public function reversePayment(Request $request, SupplierPayment $supplierPayment): RedirectResponse

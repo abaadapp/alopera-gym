@@ -18,6 +18,7 @@ type PtPackage = {
     price: string;
     validity_days: number;
     trainer_id: number | null;
+    service: 'training' | 'nutrition';
     is_public: boolean;
     is_active: boolean;
     trainer: string | null;
@@ -33,11 +34,12 @@ type PackageForm = {
     price: number | string;
     validity_days: number | string;
     trainer_id: number | string | null;
+    service: 'training' | 'nutrition';
     is_public: boolean;
     is_active: boolean;
 };
 
-const blank: PackageForm = { name: '', description: '', name_en: '', description_en: '', sessions_count: 8, session_minutes: 60, price: '', validity_days: 60, trainer_id: null, is_public: true, is_active: true };
+const blank: PackageForm = { name: '', description: '', name_en: '', description_en: '', sessions_count: 8, session_minutes: 60, price: '', validity_days: 60, trainer_id: null, service: 'training', is_public: true, is_active: true };
 
 export default function PtPackages({ packages, trainers }: { packages: PtPackage[]; trainers: Option[] }) {
     const currency = useCurrency();
@@ -50,7 +52,7 @@ export default function PtPackages({ packages, trainers }: { packages: PtPackage
         form.clearErrors();
         form.setData(p ? {
             name: p.name, description: p.description ?? '', name_en: p.name_en ?? '', description_en: p.description_en ?? '', sessions_count: p.sessions_count, session_minutes: p.session_minutes,
-            price: p.price, validity_days: p.validity_days, trainer_id: p.trainer_id, is_public: p.is_public, is_active: p.is_active,
+            price: p.price, validity_days: p.validity_days, trainer_id: p.trainer_id, service: p.service ?? 'training', is_public: p.is_public, is_active: p.is_active,
         } : blank);
         setOpen(true);
     };
@@ -68,7 +70,7 @@ export default function PtPackages({ packages, trainers }: { packages: PtPackage
         <ClubLayout title="باقات التدريب الشخصي">
             <PageHeader
                 back={<BackLink href={route('club.pt.index')}>التدريب الشخصي</BackLink>}
-                title="باقات التدريب الشخصي"
+                title="باقات التدريب الشخصي والتغذية"
                 subtitle="عدد الجلسات والسعر ومدة الصلاحية — تظهر في صفحة الأسعار على الموقع إن كانت عامة"
                 actions={<Button icon={<Plus className="size-4" />} onClick={() => openForm(null)}>باقة جديدة</Button>}
             />
@@ -82,7 +84,7 @@ export default function PtPackages({ packages, trainers }: { packages: PtPackage
                             <div className="flex items-start justify-between gap-2">
                                 <div>
                                     <p className="text-[15px] font-semibold text-[#111]">{p.name}</p>
-                                    <p className="text-xs text-muted">{p.trainer ?? 'أي مدرب'}</p>
+                                    <p className="text-xs text-muted">{p.service === 'nutrition' ? 'تغذية' : 'تدريب شخصي'} · {p.trainer ?? (p.service === 'nutrition' ? 'أي أخصائية' : 'أي مدرب')}</p>
                                 </div>
                                 <div className="flex flex-col items-end gap-1">
                                     {p.is_public ? <Badge tone="green">في الموقع</Badge> : <Badge tone="gray">داخلية</Badge>}
@@ -105,7 +107,7 @@ export default function PtPackages({ packages, trainers }: { packages: PtPackage
                 </div>
             )}
 
-            <Modal open={open} onClose={() => setOpen(false)} title={editing ? 'تعديل الباقة' : 'باقة تدريب شخصي جديدة'} footer={
+            <Modal open={open} onClose={() => setOpen(false)} title={editing ? 'تعديل الباقة' : 'باقة جديدة'} footer={
                 <>
                     <Button variant="outline" onClick={() => setOpen(false)}>إلغاء</Button>
                     <Button type="submit" form="pkg-form" loading={form.processing}>حفظ</Button>
@@ -127,7 +129,15 @@ export default function PtPackages({ packages, trainers }: { packages: PtPackage
                     <Field label="الصلاحية (يوم)" error={form.errors.validity_days} hint="تبدأ من تاريخ التفعيل بعد الدفع">
                         <Input type="number" min={1} value={form.data.validity_days} onChange={(e) => form.setData('validity_days', e.target.value)} />
                     </Field>
-                    <Field label="المدرب" error={form.errors.trainer_id} className="sm:col-span-2">
+                    <Field label="نوع الخدمة" error={form.errors.service} hint="تُحسب عمولة الموظفة بنسبة هذا النوع في ملفها" className="sm:col-span-2">
+                        <div className="grid grid-cols-2 gap-2">
+                            {([['training', 'تدريب شخصي'], ['nutrition', 'تغذية']] as const).map(([value, label]) => (
+                                <button key={value} type="button" onClick={() => form.setData('service', value)}
+                                    className={`rounded-xl border px-3 py-2.5 text-sm font-medium transition ${form.data.service === value ? 'border-[#111] bg-[#111] text-white' : 'border-line bg-white text-[#111] hover:bg-canvas'}`}>{label}</button>
+                            ))}
+                        </div>
+                    </Field>
+                    <Field label={form.data.service === 'nutrition' ? 'الأخصائية' : 'المدرب'} error={form.errors.trainer_id} className="sm:col-span-2">
                         <Select value={form.data.trainer_id ?? ''} onChange={(e) => form.setData('trainer_id', e.target.value || null)} placeholder="أي مدرب">
                             {trainers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                         </Select>

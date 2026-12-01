@@ -105,7 +105,7 @@ class SupplierController extends Controller
             'totals' => [
                 'purchased' => round((float) $counted->sum('total'), 3),
                 'orders' => $counted->count(),
-                'paid' => round((float) $supplier->payments()->whereNull('reversed_at')->whereHas('bill', $ofBranch)->sum('amount'), 3),
+                'paid' => round((float) $supplier->payments()->whereNull('reversed_at')->where('status', SupplierPayment::APPROVED)->whereHas('bill', $ofBranch)->sum('amount'), 3),
                 'due' => round((float) BranchContext::scope(SupplierBill::where('supplier_id', $supplier->id))->where('status', SupplierBill::APPROVED)->sum(DB::raw('total - paid_total')), 3),
             ],
         ]);

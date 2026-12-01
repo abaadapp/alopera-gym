@@ -3,7 +3,9 @@
 namespace App\Modules\Payroll\Services;
 
 use App\Core\Audit\AuditLogger;
+use App\Core\Notifications\StaffNotifier;
 use App\Core\Support\BusinessRuleException;
+use App\Core\Support\Files\SafeFiles;
 use App\Core\Support\Money;
 use App\Core\Support\NumberSequence;
 use App\Modules\Accounting\Models\Account;
@@ -13,8 +15,12 @@ use App\Modules\Accounting\Services\AccountingPeriods;
 use App\Modules\Accounting\Services\ChartOfAccounts;
 use App\Modules\Accounting\Services\Ledger;
 use App\Modules\Finance\Models\CashShift;
+use App\Modules\Finance\Models\Invoice;
+use App\Modules\Finance\Models\InvoiceItem;
+use App\Modules\Gym\Models\PtSubscription;
 use App\Modules\Gym\Models\StaffAttendance;
 use App\Modules\Payroll\Models\Employee;
+use App\Modules\Payroll\Models\PayrollCommission;
 use App\Modules\Payroll\Models\PayrollItem;
 use App\Modules\Payroll\Models\PayrollPayout;
 use App\Modules\Payroll\Models\PayrollRun;
@@ -28,7 +34,9 @@ use Illuminate\Support\Facades\DB;
  * The payroll cycle:
  *
  *   open a month   active staff and their salaries are copied into lines (a later raise leaves this run alone)
- *   draft          overtime and deductions are entered; net = basic + allowances + overtime − deductions (3 dp)
+ *   draft          overtime, bonuses and deductions are entered; commission is her rate of the training and
+ *                  nutrition packages sold to her and paid in the month (each package once, ever);
+ *                  net = basic + allowances + overtime + commission + bonuses − deductions (3 dp)
  *   approve        posts once: Dr salaries & wages (earnings), Cr salary deductions, Cr salaries payable (net);
  *                  the run is locked from then on
  *   pay            any lines, from a cash or bank account: Dr salaries payable, Cr that account. Lines are
@@ -55,7 +63,7 @@ final class PayrollService
         $employees = Employee::with('jobTitle')->where('status', 'active')
             ->where(fn ($q) => $q->whereNull('hired_at')->orWhere('hired_at', '<=', $end->toDateString()))
             ->orderBy('name')->get()
-            ->filter(fn (Employee $e) => Money::cmp($e->basic_salary, 0) > 0 || Money::cmp($e->allowancesTotal(), 0) > 0);
+            ->filter(fn (Employee $e) => Money::cmp($e->basic_salary, 0) > 0 || Money::cmp($e->allowancesTotal(), 0) > 0 || $e->earnsCommission());
 
         if ($employees->isEmpty()) {
             throw new BusinessRuleException('payroll.no_staff', 'لا يوجد موظفون على رأس العمل برواتب مسجّلة. أضف الرواتب في ملفات الموظفين أولًا.', 'month');
@@ -90,7 +98,7 @@ final class PayrollService
 
             foreach ($employees as $employee) {
                 $allowances = $employee->allowancesTotal();
-                $run->items()->create([
+                $item = $run->items()->create([
                     'employee_id' => $employee->id,
                     'employee_name' => $employee->name,
                     'job_title' => $employee->jobTitle?->name,
@@ -102,6 +110,7 @@ final class PayrollService
                     'attendance_days' => $attendance[$employee->id]['days'] ?? null,
                     'attendance_hours' => $attendance[$employee->id]['hours'] ?? null,
                 ]);
+                $this->attachCommissions($item, $employee, $period);
             }
 
             $this->recalculate($run);
@@ -111,7 +120,7 @@ final class PayrollService
         });
     }
 
-    /** @param  array{overtime_hours?: mixed, overtime?: mixed, allowances?: mixed, deductions?: mixed, deduction_notes?: string|null, notes?: string|null}  $data */
+    /** @param  array{overtime_hours?: mixed, overtime?: mixed, allowances?: mixed, bonuses?: mixed, bonus_notes?: string|null, deductions?: mixed, deduction_notes?: string|null, notes?: string|null}  $data */
     public function updateItem(PayrollItem $item, array $data): PayrollItem
     {
         return DB::transaction(function () use ($item, $data) {
@@ -124,6 +133,8 @@ final class PayrollService
                 'overtime_hours' => $amount('overtime_hours'),
                 'overtime' => Money::normalize($amount('overtime')),
                 'allowances' => Money::normalize($amount('allowances')),
+                'bonuses' => Money::normalize($amount('bonuses')),
+                'bonus_notes' => array_key_exists('bonus_notes', $data) ? $data['bonus_notes'] : $item->bonus_notes,
                 'deductions' => Money::normalize($amount('deductions')),
                 'deduction_notes' => array_key_exists('deduction_notes', $data) ? $data['deduction_notes'] : $item->deduction_notes,
                 'notes' => array_key_exists('notes', $data) ? $data['notes'] : $item->notes,
@@ -135,6 +146,73 @@ final class PayrollService
 
             return $item;
         });
+    }
+
+    /**
+     * Work the draft's commissions out again: a package paid since the run was opened, or a rate corrected in her
+     * file, shows in her line. Lines whose employee earns none are left as they are.
+     */
+    public function refreshCommissions(PayrollRun $run): PayrollRun
+    {
+        return DB::transaction(function () use ($run) {
+            $run = $this->lockDraft($run->id);
+            $items = PayrollItem::with('employee')->where('payroll_run_id', $run->id)->lockForUpdate()->get();
+            foreach ($items as $item) {
+                if ($item->employee) {
+                    $this->attachCommissions($item, $item->employee, $run->period);
+                }
+            }
+            $this->recalculate($run);
+            $this->audit->log('payroll.commissions_refreshed', $run, ['commission' => Money::add('0', ...$items->map(fn (PayrollItem $i) => $i->commission)->all())]);
+
+            return $run->refresh();
+        });
+    }
+
+    /**
+     * Her share of each training or nutrition package sold to her (its coach) and paid in full in the run's month,
+     * at her rate for that service, on what the invoice charged for it. A package already in another line, of this
+     * run or an earlier one, is not counted again.
+     */
+    private function attachCommissions(PayrollItem $item, Employee $employee, CarbonImmutable $period): void
+    {
+        $item->commissions()->delete();
+        $total = '0';
+        if ($employee->earnsCommission()) {
+            $from = $period->copy()->startOfMonth()->startOfDay();
+            $to = $period->copy()->endOfMonth()->endOfDay();
+            $subscriptions = PtSubscription::with(['package' => fn ($q) => $q->withTrashed(), 'member:id,full_name', 'invoice:id,number,status,paid_at'])
+                ->where('trainer_id', $employee->trainer_id)
+                ->whereHas('invoice', fn ($q) => $q->where('status', Invoice::PAID)->whereBetween('paid_at', [$from, $to]))
+                ->whereNotIn('id', PayrollCommission::where('payroll_item_id', '!=', $item->id)->select('pt_subscription_id'))
+                ->orderBy('id')->get();
+            $charged = InvoiceItem::where('itemable_type', 'pt_subscription')->whereIn('itemable_id', $subscriptions->pluck('id'))
+                ->get()->groupBy('itemable_id')->map(fn ($lines) => Money::add('0', ...$lines->pluck('line_total')->all()));
+
+            foreach ($subscriptions as $subscription) {
+                $service = $subscription->package?->service === 'nutrition' ? 'nutrition' : 'training';
+                $rate = $employee->commissionRate($service);
+                $base = $charged[$subscription->id] ?? $subscription->price;
+                if ((float) $rate <= 0 || Money::cmp($base, 0) <= 0) {
+                    continue;
+                }
+                $amount = Money::percent($base, (float) $rate);
+                $item->commissions()->create([
+                    'pt_subscription_id' => $subscription->id,
+                    'invoice_id' => $subscription->invoice_id,
+                    'service' => $service,
+                    'description' => trim(($subscription->package?->name ?? 'باقة').' — '.($subscription->member?->full_name ?? ''), ' —'),
+                    'paid_on' => $subscription->invoice->paid_at->toDateString(),
+                    'base' => $base,
+                    'rate' => $rate,
+                    'amount' => $amount,
+                ]);
+                $total = Money::add($total, $amount);
+            }
+        }
+        $item->commission = $total;
+        $item->net = Money::sub($item->earnings(), $item->deductions);
+        $item->save();
     }
 
     public function removeItem(PayrollItem $item): void
@@ -190,13 +268,6 @@ final class PayrollService
         });
     }
 
-    /**
-     * Pay the chosen lines that are still unpaid, from one cash or bank account. Lines already paid (a double
-     * click, two people at once) are skipped; if none is left, nothing is posted.
-     *
-     * @param  list<int>  $itemIds
-     * @return array{payout: PayrollPayout, paid: int}
-     */
     /** A month still to come is prepared as a draft only: approved and paid once it has begun. */
     private function guardMonthBegun(PayrollRun $run): void
     {
@@ -206,13 +277,23 @@ final class PayrollService
         }
     }
 
-    public function pay(PayrollRun $run, array $itemIds, Account $account, string $date, ?string $reference = null): array
+    /**
+     * From a cash box the salaries are paid there and then. From a bank account the payout is only a request until
+     * the transfer is proved (owner's decision, 2026-12-01): its lines are held for it, nothing is posted, and it waits
+     * for the transfer receipt and then for approval (approvePayout).
+     *
+     * @param  list<int>  $itemIds
+     * @param  array{path: string, name: string}|null  $receipt  the transfer receipt, stored already
+     * @return array{payout: PayrollPayout, paid: int, pending: bool}
+     */
+    public function pay(PayrollRun $run, array $itemIds, Account $account, string $date, ?string $reference = null, ?array $receipt = null): array
     {
         if (! $account->isPostable() || ! in_array($account->kind, Account::PAYING_KINDS, true)) {
             throw new BusinessRuleException('payroll.account', 'تُصرف الرواتب من الصندوق أو من حساب بنكي فقط.', 'account_id');
         }
+        $byTransfer = $account->kind === 'bank';
 
-        return app(AccountFunds::class)->exclusive($account, fn () => DB::transaction(function () use ($run, $itemIds, $account, $date, $reference) {
+        return app(AccountFunds::class)->exclusive($account, fn () => DB::transaction(function () use ($run, $itemIds, $account, $date, $reference, $receipt, $byTransfer) {
             $run = PayrollRun::whereKey($run->id)->lockForUpdate()->firstOrFail();
             if ($run->status === PayrollRun::DRAFT) {
                 throw new BusinessRuleException('payroll.not_approved', 'اعتمد المسيرة قبل صرف رواتبها.');
@@ -222,7 +303,7 @@ final class PayrollService
                 throw new BusinessRuleException('payroll.paid_before_month', 'تاريخ الصرف قبل بداية شهر المسيرة.', 'paid_on');
             }
 
-            $items = PayrollItem::where('payroll_run_id', $run->id)->whereIn('id', $itemIds)->whereNull('paid_at')
+            $items = PayrollItem::where('payroll_run_id', $run->id)->whereIn('id', $itemIds)->whereNull('paid_at')->whereNull('payroll_payout_id')
                 ->orderBy('employee_name')->lockForUpdate()->get();
             if ($items->isEmpty()) {
                 // Sent twice (a double click, a second tab): the first request paid them a moment ago — said so, with
@@ -235,6 +316,7 @@ final class PayrollService
             }
 
             $total = Money::add('0', ...$items->pluck('net')->all());
+            // Checked now and again at approval: a transfer the account cannot cover is not asked for.
             app(AccountFunds::class)->covers($account, $total);
             $payout = PayrollPayout::create([
                 'payroll_run_id' => $run->id,
@@ -244,36 +326,104 @@ final class PayrollService
                 'total' => $total,
                 'reference' => $reference,
                 'created_by' => Auth::guard('web')->id(),
+                'status' => $byTransfer ? ($receipt ? PayrollPayout::PENDING_APPROVAL : PayrollPayout::AWAITING_RECEIPT) : PayrollPayout::APPROVED,
+                'receipt_path' => $receipt['path'] ?? null,
+                'receipt_name' => $receipt['name'] ?? null,
+                'approved_by' => $byTransfer ? null : Auth::guard('web')->id(),
+                'approved_at' => $byTransfer ? null : now(),
             ]);
 
-            $lines = $items->filter(fn ($i) => Money::cmp($i->net, 0) > 0)
-                ->map(fn (PayrollItem $item) => ['account' => $this->chart->account('salaries_payable'), 'debit' => $item->net, 'memo' => $item->employee_name])->values()->all();
-            if ($lines !== []) {
-                $lines[] = ['account' => $account, 'credit' => $total];
-                $this->ledger->post([
-                    'date' => $date,
-                    'description' => "صرف رواتب {$run->label()} — {$payout->number}",
-                    'source_type' => 'payroll_payout', 'source_id' => $payout->id, 'event' => 'pay',
-                ], $lines);
+            if ($byTransfer) {
+                // Held for this transfer, so no other payout takes them; paid only when it is approved.
+                PayrollItem::whereIn('id', $items->pluck('id'))->update(['payroll_payout_id' => $payout->id]);
+                app(StaffNotifier::class)->notify('payroll.approve', 'payout-pending:'.$payout->id, 'payroll',
+                    "صرف رواتب {$run->label()} بتحويل بنكي ({$payout->number}، {$total}) ينتظر ".($receipt ? 'الاعتماد' : 'إيصال التحويل ثم الاعتماد').'.', route('club.payroll.payouts'));
+                $this->audit->log('payroll.payout_requested', $run, ['payout' => $payout->number, 'lines' => $items->count(), 'total' => $total, 'account' => $account->name, 'receipt' => (bool) $receipt]);
+
+                return ['payout' => $payout, 'paid' => $items->count(), 'pending' => true];
             }
 
-            // The branch and bank each line is paid with, frozen: a payslip reprinted later shows them as they were.
-            $items->load('employee.branch:id,name');
-            foreach ($items as $item) {
-                $employee = $item->employee;
-                $item->forceFill(['paid_at' => now(), 'payroll_payout_id' => $payout->id, 'paid_snapshot' => [
-                    'employee_id' => $item->employee_id, 'branch_id' => $employee?->branch_id, 'branch' => $employee?->branch?->name,
-                    'bank_name' => $employee?->bank_name, 'account' => $employee?->iban ?: $employee?->account_number,
-                    'method' => $item->payment_method, 'paid_on' => $date,
-                ]])->save();
-            }
-            if (! PayrollItem::where('payroll_run_id', $run->id)->whereNull('paid_at')->exists()) {
-                $run->forceFill(['status' => PayrollRun::PAID])->save();
-            }
+            $this->settle($run, $payout, $items, $account);
             $this->audit->log('payroll.paid', $run, ['payout' => $payout->number, 'lines' => $items->count(), 'total' => $total, 'account' => $account->name]);
 
-            return ['payout' => $payout, 'paid' => $items->count()];
+            return ['payout' => $payout, 'paid' => $items->count(), 'pending' => false];
         }));
+    }
+
+    /** The transfer receipt of a payout still waiting: it then waits for approval. A new one replaces the old. */
+    public function attachReceipt(PayrollPayout $payout, array $receipt): PayrollPayout
+    {
+        return DB::transaction(function () use ($payout, $receipt) {
+            $payout = PayrollPayout::whereKey($payout->id)->lockForUpdate()->firstOrFail();
+            if ($payout->voided_at !== null || $payout->isApproved()) {
+                throw new BusinessRuleException('payroll.receipt_closed', 'هذا الصرف '.($payout->voided_at ? 'ملغى' : 'معتمد').'؛ لا يتغير إيصاله.');
+            }
+            $old = $payout->receipt_path;
+            $payout->forceFill(['receipt_path' => $receipt['path'], 'receipt_name' => $receipt['name'], 'status' => PayrollPayout::PENDING_APPROVAL])->save();
+            if ($old && $old !== $receipt['path']) {
+                SafeFiles::deleteAfterCommit($old);
+            }
+            $this->audit->log('payroll.receipt_attached', $payout, ['payout' => $payout->number]);
+
+            return $payout;
+        });
+    }
+
+    /** Approve a transfer whose receipt is attached: posted at its date, and its salaries are paid. */
+    public function approvePayout(PayrollPayout $payout): PayrollPayout
+    {
+        $account = Account::findOrFail($payout->account_id);
+
+        return app(AccountFunds::class)->exclusive($account, fn () => DB::transaction(function () use ($payout, $account) {
+            $payout = PayrollPayout::whereKey($payout->id)->lockForUpdate()->firstOrFail();
+            if ($payout->voided_at !== null || $payout->isApproved()) {
+                throw new BusinessRuleException('payroll.payout_closed', 'هذا الصرف '.($payout->voided_at ? 'ملغى' : 'معتمد مسبقًا').'.');
+            }
+            if (! $payout->receipt_path) {
+                throw new BusinessRuleException('payroll.receipt_missing', 'ارفع إيصال التحويل البنكي أولًا، ثم اعتمد الصرف.', 'receipt');
+            }
+            app(AccountingPeriods::class)->assertOpen($payout->paid_on, 'error', 'تاريخ هذا الصرف في فترة مقفلة محاسبيًا.');
+            $run = PayrollRun::whereKey($payout->payroll_run_id)->lockForUpdate()->firstOrFail();
+            $items = PayrollItem::where('payroll_payout_id', $payout->id)->whereNull('paid_at')->orderBy('employee_name')->lockForUpdate()->get();
+            app(AccountFunds::class)->covers($account, $payout->total);
+
+            $this->settle($run, $payout, $items, $account);
+            app(StaffNotifier::class)->resolve('payout-pending:'.$payout->id);
+            $payout->forceFill(['status' => PayrollPayout::APPROVED, 'approved_by' => Auth::guard('web')->id(), 'approved_at' => now()])->save();
+            $this->audit->log('payroll.paid', $run, ['payout' => $payout->number, 'lines' => $items->count(), 'total' => $payout->total, 'account' => $account->name, 'approved' => true]);
+
+            return $payout;
+        }));
+    }
+
+    /** Post the payout and mark its lines paid (the run too, once every line is). */
+    private function settle(PayrollRun $run, PayrollPayout $payout, Collection $items, Account $account): void
+    {
+        $date = $payout->paid_on->toDateString();
+        $lines = $items->filter(fn ($i) => Money::cmp($i->net, 0) > 0)
+            ->map(fn (PayrollItem $item) => ['account' => $this->chart->account('salaries_payable'), 'debit' => $item->net, 'memo' => $item->employee_name])->values()->all();
+        if ($lines !== []) {
+            $lines[] = ['account' => $account, 'credit' => $payout->total];
+            $this->ledger->post([
+                'date' => $date,
+                'description' => "صرف رواتب {$run->label()} — {$payout->number}",
+                'source_type' => 'payroll_payout', 'source_id' => $payout->id, 'event' => 'pay',
+            ], $lines);
+        }
+
+        // The branch and bank each line is paid with, frozen: a payslip reprinted later shows them as they were.
+        $items->load('employee.branch:id,name');
+        foreach ($items as $item) {
+            $employee = $item->employee;
+            $item->forceFill(['paid_at' => now(), 'payroll_payout_id' => $payout->id, 'paid_snapshot' => [
+                'employee_id' => $item->employee_id, 'branch_id' => $employee?->branch_id, 'branch' => $employee?->branch?->name,
+                'bank_name' => $employee?->bank_name, 'account' => $employee?->iban ?: $employee?->account_number,
+                'method' => $item->payment_method, 'paid_on' => $date,
+            ]])->save();
+        }
+        if (! PayrollItem::where('payroll_run_id', $run->id)->whereNull('paid_at')->exists()) {
+            $run->forceFill(['status' => PayrollRun::PAID])->save();
+        }
     }
 
     /**
@@ -305,6 +455,7 @@ final class PayrollService
             }
 
             $lines = PayrollItem::where('payroll_payout_id', $payout->id)->update(['paid_at' => null, 'payroll_payout_id' => null, 'paid_snapshot' => null]);
+            app(StaffNotifier::class)->resolve('payout-pending:'.$payout->id);
             $payout->forceFill(['voided_at' => now(), 'voided_by' => Auth::guard('web')->id(), 'void_reason' => $reason])->save();
             if ($run->status === PayrollRun::PAID) {
                 $run->forceFill(['status' => PayrollRun::APPROVED])->save();
@@ -327,7 +478,7 @@ final class PayrollService
 
     private function guardDeductions(PayrollItem $item): void
     {
-        foreach (['overtime', 'allowances', 'deductions'] as $field) {
+        foreach (['overtime', 'allowances', 'bonuses', 'deductions'] as $field) {
             if (Money::cmp($item->{$field}, 0) < 0) {
                 throw new BusinessRuleException('payroll.negative', 'المبالغ لا تكون سالبة.', $field);
             }

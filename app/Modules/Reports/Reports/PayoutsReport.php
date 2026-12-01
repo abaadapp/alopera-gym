@@ -72,7 +72,7 @@ final class PayoutsReport extends Report
 
     private function payouts(ReportFilters $f, CarbonImmutable $from, CarbonImmutable $to): Collection
     {
-        $payouts = PayrollPayout::with(['account:id,name', 'author:id,name', 'run:id,period'])
+        $payouts = PayrollPayout::with(['account:id,name', 'author:id,name', 'run:id,period'])->where('status', PayrollPayout::APPROVED)
             ->whereBetween('paid_on', [$from->toDateString(), $to->toDateString()])->orderByDesc('paid_on')->orderByDesc('id')->get();
         $lines = $this->lines($f)->whereIn('payroll_payout_id', $payouts->pluck('id'))->get(['id', 'payroll_payout_id', 'employee_id', 'net'])->groupBy('payroll_payout_id');
 

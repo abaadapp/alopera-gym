@@ -46,7 +46,7 @@ class Member extends Authenticatable implements Billable
 
     protected $guarded = ['id', 'tenant_id', 'qr_token', 'password'];
 
-    protected $attributes = ['status' => 'active', 'gender' => 'female', 'whatsapp_opt_in' => true, 'marketing_opt_in' => false, 'message_language' => 'ar'];
+    protected $attributes = ['status' => 'active', 'gender' => 'female', 'whatsapp_opt_in' => true, 'marketing_opt_in' => false, 'message_language' => 'ar', 'loyalty_points' => 0];
 
     protected $hidden = ['password', 'remember_token', 'qr_token'];
 
@@ -62,6 +62,7 @@ class Member extends Authenticatable implements Billable
     protected function casts(): array
     {
         return [
+            'loyalty_points' => 'integer',
             'date_of_birth' => 'date',
             'joined_on' => 'date',
             'last_check_in_at' => 'datetime',

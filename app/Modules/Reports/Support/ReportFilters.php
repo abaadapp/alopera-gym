@@ -77,8 +77,10 @@ final class ReportFilters
         $previous = [$from->subDays($days), $from->subDay(), 'previous'];
 
         return match ($request->string('compare')->toString()) {
-            'month' => [$from->subMonthNoOverflow(), $to->subMonthNoOverflow(), 'month'],
-            'year' => [$from->subYearNoOverflow(), $to->subYearNoOverflow(), 'year'],
+            // A period ending on a month's last day ends the month before on its last day too: November 1–30 is
+            // compared with October 1–31, not October 1–30.
+            'month' => [$from->subMonthNoOverflow(), $to->isLastOfMonth() ? $to->subMonthNoOverflow()->endOfMonth()->startOfDay() : $to->subMonthNoOverflow(), 'month'],
+            'year' => [$from->subYearNoOverflow(), $to->isLastOfMonth() ? $to->subYearNoOverflow()->endOfMonth()->startOfDay() : $to->subYearNoOverflow(), 'year'],
             'custom' => rescue(function () use ($request) {
                 $a = CarbonImmutable::parse($request->string('compare_from')->toString())->startOfDay();
                 $b = CarbonImmutable::parse($request->string('compare_to')->toString())->startOfDay();

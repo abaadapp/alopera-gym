@@ -147,7 +147,7 @@ class PurchasingTest extends TestCase
         // Paid by finance from the bank, in two parts; a repeated form records once; more than owed is refused.
         $finance = $this->staff($club, 'finance');
         $bank = $this->asTenant($club, fn () => app(ChartOfAccounts::class)->account('bank'));
-        $pay = fn (float $amount, string $key) => $this->actingAs($finance)->post(route('club.purchases.bills.pay', $record), ['account_id' => $bank->id, 'amount' => $amount, 'paid_on' => now()->toDateString(), 'reference' => 'TRX', 'client_key' => $key]);
+        $pay = fn (float $amount, string $key) => tap($this->actingAs($finance)->post(route('club.purchases.bills.pay', $record), ['account_id' => $bank->id, 'amount' => $amount, 'paid_on' => now()->toDateString(), 'reference' => 'TRX', 'client_key' => $key]), fn () => $this->proveTransfers($club));
         $pay(20, 'pay-1')->assertSessionHasNoErrors();
         $pay(20, 'pay-1')->assertSessionHasNoErrors();
         $pay(10, 'pay-2')->assertSessionHasErrors('amount');

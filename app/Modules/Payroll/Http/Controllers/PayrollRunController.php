@@ -6,12 +6,14 @@ use App\Core\Audit\AuditLogger;
 use App\Core\Export\ExcelLimit;
 use App\Core\Export\TableExporter;
 use App\Core\Papers\Papers;
+use App\Core\Support\Files\SafeFiles;
 use App\Core\Support\Money;
 use App\Http\Controllers\Controller;
 use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Rules\OpenPeriod;
 use App\Modules\Accounting\Services\AccountingPeriods;
 use App\Modules\Accounting\Services\FinanceReports;
+use App\Modules\Payroll\Models\PayrollCommission;
 use App\Modules\Payroll\Models\PayrollItem;
 use App\Modules\Payroll\Models\PayrollPayout;
 use App\Modules\Payroll\Models\PayrollRun;
@@ -21,6 +23,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -63,6 +67,8 @@ class PayrollRunController extends Controller
             'overtime_hours' => ['nullable', 'numeric', 'min:0', 'max:999'],
             'overtime' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'allowances' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'bonuses' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'bonus_notes' => ['nullable', 'string', 'max:255'],
             'deductions' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'deduction_notes' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:255'],
@@ -71,6 +77,13 @@ class PayrollRunController extends Controller
         $this->payroll->updateItem($item, $data);
 
         return back()->with('success', "حُدّث سطر {$item->employee_name}.");
+    }
+
+    public function refreshCommissions(PayrollRun $run): RedirectResponse
+    {
+        $run = $this->payroll->refreshCommissions($run);
+
+        return back()->with('success', 'حُسبت العمولات من جديد: '.Money::normalize($run->items()->sum('commission')).' للمسيرة كلها.');
     }
 
     public function destroyItem(Request $request, PayrollItem $item): RedirectResponse
@@ -117,12 +130,12 @@ class PayrollRunController extends Controller
         // Salaries leave the system: who took them, when, in what form, of which month (the run, not its figures).
         $audit->log('payroll.exported', $run, ['format' => $format, 'rows' => $count, 'period' => $run->period->format('Y-m')]);
         $rows = $run->items()->orderBy('employee_name')->orderBy('id')->get()->map(fn (PayrollItem $i) => [
-            $i->employee_name, $i->job_title, $i->attendance_days, $i->basic, $i->allowances, $i->overtime_hours, $i->overtime, $i->deductions, $i->deduction_notes, $i->net,
+            $i->employee_name, $i->job_title, $i->attendance_days, $i->basic, $i->allowances, $i->overtime_hours, $i->overtime, $i->commission, $i->bonuses, $i->deductions, $i->deduction_notes, $i->net,
             $i->paid_at ? 'مصروف '.$i->paid_at->toDateString() : 'غير مصروف',
         ]);
 
-        return TableExporter::download("payroll-{$run->period->format('Y-m')}", ['الموظف', 'المسمى', 'أيام الحضور', 'الأساسي', 'البدلات', 'ساعات إضافية', 'الإضافي', 'الخصومات', 'سبب الخصم', 'الصافي', 'الصرف'], $rows, $format,
-            [2 => TableExporter::NUMBER, 3 => TableExporter::MONEY, 4 => TableExporter::MONEY, 5 => TableExporter::NUMBER, 6 => TableExporter::MONEY, 7 => TableExporter::MONEY, 9 => TableExporter::MONEY]);
+        return TableExporter::download("payroll-{$run->period->format('Y-m')}", ['الموظف', 'المسمى', 'أيام الحضور', 'الأساسي', 'البدلات', 'ساعات إضافية', 'الإضافي', 'العمولات', 'المكافآت', 'الخصومات', 'سبب الخصم', 'الصافي', 'الصرف'], $rows, $format,
+            [2 => TableExporter::NUMBER, 3 => TableExporter::MONEY, 4 => TableExporter::MONEY, 5 => TableExporter::NUMBER, 6 => TableExporter::MONEY, 7 => TableExporter::MONEY, 8 => TableExporter::MONEY, 9 => TableExporter::MONEY, 11 => TableExporter::MONEY]);
     }
 
     /** صرف الرواتب: approved runs with what is still owed, payouts made, and the accounts to pay from. */
@@ -139,7 +152,8 @@ class PayrollRunController extends Controller
             'runs' => $runs->map(fn (PayrollRun $r) => $this->summary($r) + ['unpaid' => Money::normalize($r->unpaid ?? 0)]),
             'run' => $selected ? $this->detail($selected) : null,
             'payouts' => PayrollPayout::with(['account:id,name', 'author:id,name', 'run:id,period'])->withCount('items')->latest('id')->limit(30)->get()
-                ->map(fn (PayrollPayout $p) => ['id' => $p->id, 'number' => $p->number, 'paid_on' => $p->paid_on->toDateString(), 'account' => $p->account?->name, 'total' => $p->total, 'reference' => $p->reference, 'items' => $p->items_count, 'by' => $p->author?->name, 'period' => $p->run?->label(),
+                ->map(fn (PayrollPayout $p) => ['id' => $p->id, 'number' => $p->number, 'status' => $p->status, 'status_label' => PayrollPayout::STATUSES[$p->status] ?? $p->status,
+                    'receipt' => $p->receipt_path ? ['name' => $p->receipt_name, 'url' => route('club.payroll.payouts.receipt', $p->id)] : null, 'paid_on' => $p->paid_on->toDateString(), 'account' => $p->account?->name, 'total' => $p->total, 'reference' => $p->reference, 'items' => $p->items_count, 'by' => $p->author?->name, 'period' => $p->run?->label(),
                     // Voidable once, while its month is open; who may is the page's can.pay.
                     'voided' => $p->voided_at !== null, 'void_reason' => $p->void_reason, 'voidable' => $p->voided_at === null && ! app(AccountingPeriods::class)->isLocked($p->paid_on)]),
             'waiting' => Money::normalize(PayrollItem::whereNull('paid_at')->whereHas('run', fn ($q) => $q->where('status', PayrollRun::APPROVED))->sum('net')),
@@ -159,12 +173,68 @@ class PayrollRunController extends Controller
             'account_id' => ['required', 'integer'],
             'paid_on' => ['required', 'date', 'before_or_equal:today', new OpenPeriod],
             'reference' => ['nullable', 'string', 'max:120'],
-        ], [], ['items' => 'الموظفين', 'account_id' => 'حساب الصرف', 'paid_on' => 'تاريخ الصرف']);
+            'receipt' => self::RECEIPT_RULE,
+        ], [], ['items' => 'الموظفين', 'account_id' => 'حساب الصرف', 'paid_on' => 'تاريخ الصرف', 'receipt' => 'إيصال التحويل']);
         $account = Account::findOrFail($data['account_id']);
 
-        $result = $this->payroll->pay($run, $data['items'], $account, $data['paid_on'], $data['reference'] ?? null);
+        $receipt = $this->storeReceipt($request);
+        try {
+            $result = $this->payroll->pay($run, $data['items'], $account, $data['paid_on'], $data['reference'] ?? null, $receipt);
+        } catch (\Throwable $e) {
+            $receipt && Storage::disk('local')->delete($receipt['path']);
+            throw $e;
+        }
+        if ($result['pending']) {
+            return back()->with('success', "سُجّل طلب صرف {$result['paid']} من الرواتب بتحويل بنكي ({$result['payout']->number}). "
+                .($result['payout']->receipt_path ? 'يبقى اعتماده؛ بعده تُسجَّل الرواتب مدفوعة.' : 'ارفع إيصال التحويل ثم اعتمده؛ لا تُسجَّل الرواتب مدفوعة قبل ذلك.'));
+        }
 
-        return back()->with('success', "صُرفت الرواتب لعدد {$result['paid']} من الموظفين ({$result['payout']->number}) من «{$account->name}». تسجيل الصرف هنا لا ينفّذ تحويلًا بنكيًا.");
+        return back()->with('success', "صُرفت الرواتب لعدد {$result['paid']} من الموظفين ({$result['payout']->number}) نقدًا من «{$account->name}».");
+    }
+
+    public function attachReceipt(Request $request, PayrollPayout $payout): RedirectResponse
+    {
+        $request->validate(['receipt' => ['required', ...array_slice(self::RECEIPT_RULE, 1)]], [], ['receipt' => 'إيصال التحويل']);
+        $receipt = $this->storeReceipt($request);
+        try {
+            $this->payroll->attachReceipt($payout, $receipt);
+        } catch (\Throwable $e) {
+            Storage::disk('local')->delete($receipt['path']);
+            throw $e;
+        }
+
+        return back()->with('success', "أُرفق إيصال التحويل للصرف {$payout->number}؛ يبقى اعتماده.");
+    }
+
+    public function approvePayout(PayrollPayout $payout): RedirectResponse
+    {
+        $payout = $this->payroll->approvePayout($payout);
+
+        return back()->with('success', "اعتُمد الصرف {$payout->number}: سُجّلت الرواتب مدفوعة من الحساب البنكي.");
+    }
+
+    public function receipt(Request $request, PayrollPayout $payout): StreamedResponse
+    {
+        $this->allowAny($request, ['payroll.pay', 'payroll.approve', 'payroll.reports']);
+        abort_unless($payout->receipt_path && Storage::disk('local')->exists($payout->receipt_path), 404);
+
+        return Storage::disk('local')->response($payout->receipt_path, $payout->receipt_name ?: 'receipt');
+    }
+
+    private const RECEIPT_RULE = ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp,heic', 'max:10240'];
+
+    /** @return array{path: string, name: string}|null */
+    private function storeReceipt(Request $request): ?array
+    {
+        $file = $request->file('receipt');
+        if (! $file) {
+            return null;
+        }
+
+        return [
+            'path' => SafeFiles::putUpload($file, 'tenants/'.$request->user()->tenant_id.'/payroll-receipts', 'receipt', name: Str::random(32).'.'.$file->guessExtension()),
+            'name' => Str::limit($file->getClientOriginalName(), 200, ''),
+        ];
     }
 
     public function voidPayout(Request $request, PayrollPayout $payout): RedirectResponse
@@ -208,7 +278,7 @@ class PayrollRunController extends Controller
 
     private function detail(PayrollRun $r): array
     {
-        $items = $r->items()->with('payout:id,number,paid_on')->orderBy('employee_name')->get();
+        $items = $r->items()->with(['payout:id,number,paid_on,status', 'commissions'])->orderBy('employee_name')->get();
 
         return $this->summary($r) + [
             'approved_at' => $r->approved_at?->toDateString(),
@@ -224,10 +294,16 @@ class PayrollRunController extends Controller
         return [
             'id' => $i->id, 'employee_id' => $i->employee_id, 'name' => $i->employee_name, 'job_title' => $i->job_title,
             'basic' => $i->basic, 'allowances' => $i->allowances, 'allowance_lines' => $i->allowance_lines ?? [],
-            'overtime_hours' => $i->overtime_hours, 'overtime' => $i->overtime, 'deductions' => $i->deductions, 'deduction_notes' => $i->deduction_notes,
+            'overtime_hours' => $i->overtime_hours, 'overtime' => $i->overtime,
+            'commission' => $i->commission, 'bonuses' => $i->bonuses, 'bonus_notes' => $i->bonus_notes,
+            'commissions' => $i->commissions->map(fn (PayrollCommission $c) => [
+                'id' => $c->id, 'service' => $c->service, 'service_label' => PayrollCommission::SERVICES[$c->service] ?? $c->service, 'description' => $c->description,
+                'paid_on' => $c->paid_on->toDateString(), 'base' => $c->base, 'rate' => $c->rate, 'amount' => $c->amount, 'invoice_id' => $c->invoice_id,
+            ])->values(),
+            'deductions' => $i->deductions, 'deduction_notes' => $i->deduction_notes,
             'earnings' => $i->earnings(), 'net' => $i->net, 'notes' => $i->notes,
             'attendance_days' => $i->attendance_days, 'attendance_hours' => $i->attendance_hours, 'payment_method' => $i->payment_method,
-            'paid_at' => $i->paid_at?->toDateString(), 'payout' => $i->payout ? ['number' => $i->payout->number, 'paid_on' => $i->payout->paid_on->toDateString()] : null,
+            'paid_at' => $i->paid_at?->toDateString(), 'payout' => $i->payout ? ['number' => $i->payout->number, 'paid_on' => $i->payout->paid_on->toDateString(), 'status' => $i->payout->status] : null,
         ];
     }
 }

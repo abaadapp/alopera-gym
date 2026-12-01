@@ -21,7 +21,7 @@ final class TenantTables
         // The drawer's shifts before the payments and expenses that carry them.
         'gym_cash_shifts', 'gym_cash_shift_movements',
         'invoices', 'invoice_items', 'invoice_attachments', 'credit_notes', 'payments', 'payment_allocations',
-        'gym_memberships', 'gym_coupon_redemptions', 'gym_membership_freezes', 'gym_membership_events',
+        'gym_memberships', 'gym_coupon_redemptions', 'gym_loyalty_entries', 'gym_membership_freezes', 'gym_membership_events',
         // A membership bought online waiting for its payment: after the member, the plan, its invoice and its membership.
         'gym_membership_checkouts',
         'gym_member_documents', 'gym_member_notes',
@@ -45,7 +45,7 @@ final class TenantTables
         'gym_journal_entries', 'gym_journal_lines', 'gym_accounting_periods',
         // After the intent and the invoice it names.
         'payment_reviews',
-        'gym_job_titles', 'gym_employees', 'gym_payroll_runs', 'gym_payroll_payouts', 'gym_payroll_items',
+        'gym_job_titles', 'gym_employees', 'gym_payroll_runs', 'gym_payroll_payouts', 'gym_payroll_items', 'gym_payroll_commissions',
         'gym_document_types', 'gym_documents', 'gym_document_renewals', 'gym_document_alerts',
     ];
 

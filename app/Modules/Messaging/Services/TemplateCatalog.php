@@ -15,7 +15,7 @@ final class TemplateCatalog
      * Each event's template: its name in WhatsApp Manager is alopera_<key> and its language Arabic unless `name` and
      * `language` say otherwise (one Meta name in two languages is two rows here, one per key).
      *
-     * @var array<string, array{label: string, category: string, variables: list<string>, body: string, name?: string, language?: string, refresh_draft?: bool}>
+     * @var array<string, array{label: string, category: string, variables: list<string>, body: string, name?: string, language?: string, refresh_draft?: bool, header?: string}>
      */
     public const EVENTS = [
         'member_welcome' => [
@@ -56,6 +56,22 @@ final class TemplateCatalog
             'category' => 'utility',
             'variables' => ['member_name', 'amount', 'receipt_number', 'invoice_link'],
             'body' => 'شكرًا {{1}}، استلمنا دفعتك بمبلغ {{2}}. رقم الإيصال: {{3}}. الفاتورة والإيصال: {{4}}',
+        ],
+        // The paid invoice itself, as a PDF in the message's header (owner's decision, 2026-12-01): sent in place of
+        // payment_received when a payment settles an invoice in full and Meta approved this template.
+        'invoice_paid' => [
+            'label' => 'الفاتورة بعد الدفع (مرفق PDF)',
+            'category' => 'utility',
+            'header' => 'document',
+            'variables' => ['member_name', 'invoice_number', 'amount'],
+            'body' => 'شكرًا {{1}}، تم استلام دفعتك بمبلغ {{3}} بنجاح. مرفق فاتورتك رقم {{2}} في هذه الرسالة.',
+        ],
+        // A payment link made on the payment-links page, sent from the club's number (owner's decision, 2026-12-01).
+        'payment_link' => [
+            'label' => 'إرسال رابط دفع',
+            'category' => 'utility',
+            'variables' => ['member_name', 'item', 'amount', 'payment_link'],
+            'body' => 'مرحبًا {{1}}، هذا رابط الدفع لـ«{{2}}» بمبلغ {{3}}. للدفع الآمن: {{4}} شكرًا لك.',
         ],
         'transfer_received' => [
             'label' => 'استلام إشعار تحويل بنكي (بانتظار التأكيد)',
@@ -165,6 +181,13 @@ final class TemplateCatalog
             'variables' => ['user_name', 'document_name', 'expiry_date', 'days_left'],
             'body' => 'مرحبًا {{1}}، المستند «{{2}}» ينتهي بتاريخ {{3}} (متبقٍ {{4}} يوم). يرجى متابعة تجديده.',
         ],
+        // What the system tells the staff, to the owner's own number (owner's decision, 2026-12-01; OwnerAlerts).
+        'owner_alert' => [
+            'label' => 'تنبيه لصاحبة العمل',
+            'category' => 'utility',
+            'variables' => ['alert_title', 'alert_detail'],
+            'body' => 'تنبيه من نظام النادي — {{1}}: {{2}} التفاصيل في لوحة التحكم.',
+        ],
         // A gift membership sent to its recipient once its invoice is paid in full (#192). To a number that is not a
         // member's: confirmed by the recipient's own message from it first, which is her consent to receive it. No
         // price, invoice or payment detail, and no free text from the giver: the giver's name (or the anonymous wording
@@ -189,6 +212,12 @@ final class TemplateCatalog
             'refresh_draft' => true,
         ],
     ];
+
+    /** The kind of header the event's template carries (document: the invoice's PDF), or null. */
+    public static function header(?string $key): ?string
+    {
+        return $key !== null ? (self::EVENTS[$key]['header'] ?? null) : null;
+    }
 
     /** Values campaigns can use. */
     public const CAMPAIGN_VARIABLES = ['member_name', 'club_name', 'plan_name', 'ends_on'];

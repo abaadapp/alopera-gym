@@ -104,6 +104,7 @@ class AccountFundsTest extends TestCase
 
         $this->fund($club, 'bank', '15.000');
         $pay()->assertSessionHasNoErrors();
+        $this->proveTransfers($club);
         $this->assertSame(['5.000', '0.000'], [$bill->fresh()->paid_total, $this->balance($club, $bank)]);
     }
 

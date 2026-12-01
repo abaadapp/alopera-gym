@@ -12,7 +12,7 @@ import { BackLink, Badge, Button, Card, CardHeader, ChoiceCard, ConfirmAction, E
 import SendInvoiceWhatsApp from '@/Components/Messaging/SendInvoiceWhatsApp';
 import { Dropdown, DropdownItem, DropdownSeparator } from '@/Components/ui/Dropdown';
 import { useCan, useCurrency } from '@/hooks/useShared';
-import { date, money, whatsappUrl, dayCount } from '@/lib/format';
+import { date, money, whatsappUrl, dayCount, isoDate } from '@/lib/format';
 import { bookingStatus, checkinReason, invoiceStatus, invoiceType, label, memberStatus, membershipKind, membershipStatus, messageStatus, paymentMethod, paymentStatus } from '@/lib/labels';
 import type { Option } from '@/types';
 import { SOURCES } from './Form';
@@ -40,12 +40,25 @@ interface MembershipItem {
     freezes_count: number;
     freeze_allowed: boolean;
     max_freeze_days: number;
+    max_freezes?: number;
+    freezes?: FreezeItem[];
     invoice_id: number | null;
     /** False when the invoice is another branch's and this user is tied to a branch. */
     invoice_reachable: boolean;
     cancel_reason: string | null;
     activated_at: string | null;
     created_at: string | null;
+}
+
+interface FreezeItem {
+    id: number;
+    starts_on: string;
+    planned_end_on: string | null;
+    ended_on: string | null;
+    days: number | null;
+    reason: string | null;
+    by: string | null;
+    state: 'scheduled' | 'running' | 'ended';
 }
 
 interface PlanItem {
@@ -95,12 +108,19 @@ interface MemberDetail {
     balance: string;
 }
 
+type LoyaltyData = { enabled: false } | {
+    enabled: boolean; balance: number; worth: string; min_redeem: number; value_per_100: string; expiring: number;
+    entries: { id: number; kind: string; label: string; points: number; note: string | null; expires_on: string | null; invoice_id: number | null; by: string | null; at: string }[];
+    codes: { code: string; value: string; valid_until: string | null; used: boolean }[];
+};
+
 interface Props {
     member: MemberDetail;
     memberships: MembershipItem[];
     events: { type: string; data: Record<string, unknown> | null; user: string | null; at: string; membership_id: number }[];
     /** `reachable` is false for another branch's invoice or payment, seen by a user tied to a branch: shown, not opened. */
     invoices: { id: number; number: string; type: string; status: string; total: string; paid_total: string; issue_date: string; balance: string; reachable: boolean }[];
+    loyalty: LoyaltyData;
     payments: { id: number; receipt_number: string | null; kind: string; method: string; status: string; amount: string; reference: string | null; paid_at: string | null; invoice_id: number | null; reachable: boolean }[];
     bookings: { id: number; status: string; source: string; program: string | null; starts_at: string | null; session_id: number }[];
     checkins: { id: number; method: string; result: string; reason: string | null; at: string }[];
@@ -118,7 +138,7 @@ interface Props {
     paymentLink: { id: number; channel: string; plan: string | null; amount: string; url: string | null; created_at: string } | null;
 }
 
-type TabKey = 'memberships' | 'finance' | 'attendance' | 'pt' | 'documents' | 'crm' | 'whatsapp' | 'access';
+type TabKey = 'memberships' | 'finance' | 'attendance' | 'pt' | 'loyalty' | 'documents' | 'crm' | 'whatsapp' | 'access';
 
 /* ───────────────────────── helpers ───────────────────────── */
 
@@ -127,6 +147,8 @@ const EVENT_LABELS: Record<string, string> = {
     activated: 'تفعيل بعد تأكيد الدفع',
     started: 'بدء الفترة',
     frozen: 'تجميد',
+    freeze_scheduled: 'جدولة تجميد',
+    freeze_cancelled: 'إلغاء تجميد مجدول',
     resumed: 'استئناف',
     cancelled: 'إلغاء',
     expired: 'انتهاء',
@@ -178,6 +200,7 @@ export default function MemberShow(props: Props) {
         ];
         if (can('invoices.view')) list.push({ key: 'finance', label: 'الفواتير والدفعات', count: props.invoices.length });
         list.push({ key: 'attendance', label: 'الحضور والحجوزات', count: props.bookings.length });
+        if ('balance' in props.loyalty) list.push({ key: 'loyalty', label: 'نقاط الولاء', count: props.loyalty.balance });
         if (can('pt.manage') || props.pt.length > 0) list.push({ key: 'pt', label: 'التدريب الشخصي', count: props.pt.length });
         if (can('members.documents')) list.push({ key: 'documents', label: 'المستندات', count: props.documents.length });
         list.push({ key: 'crm', label: 'سجل التواصل', count: props.notes.length });
@@ -299,6 +322,7 @@ export default function MemberShow(props: Props) {
                             {tab === 'finance' && <FinanceTab {...props} />}
                             {tab === 'attendance' && <AttendanceTab {...props} />}
                             {tab === 'pt' && <PtTab {...props} />}
+                            {tab === 'loyalty' && 'balance' in props.loyalty && <LoyaltyTab memberId={member.id} loyalty={props.loyalty} />}
                             {tab === 'documents' && <DocumentsTab {...props} />}
                             {tab === 'crm' && <CrmTab {...props} />}
                             {tab === 'whatsapp' && <WhatsAppTab {...props} />}
@@ -423,9 +447,14 @@ function MembershipsTab({ memberships, events, plans, member, onSell }: Props & 
 
                             <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
                                 {m.freezes_count > 0 && <span>تجميد: <span className="num">{m.freezes_count}</span> مرة / <span className="num">{m.freeze_days_used}</span> يوم</span>}
+                                {m.freeze_allowed && (m.max_freeze_days > 0 || (m.max_freezes ?? 0) > 0) && (
+                                    <span>المسموح: {(m.max_freezes ?? 0) > 0 ? <><span className="num">{m.max_freezes}</span> مرات</> : 'مرات غير محدودة'}{m.max_freeze_days > 0 && <> · <span className="num">{m.max_freeze_days}</span> يوم</>}</span>
+                                )}
                                 {m.activated_at && <span>فُعّلت {m.activated_at}</span>}
                                 {m.cancel_reason && <span className="text-red-600">سبب الإلغاء: {m.cancel_reason === 'upgraded' ? 'تغيير الباقة' : m.cancel_reason === 'invoice_voided' ? 'إلغاء الفاتورة' : m.cancel_reason}</span>}
                             </div>
+
+                            {(m.freezes?.length ?? 0) > 0 && <FreezeHistory membership={m} />}
 
                             <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
                                 {m.invoice_id && m.invoice_reachable && can('invoices.view') && (
@@ -433,7 +462,7 @@ function MembershipsTab({ memberships, events, plans, member, onSell }: Props & 
                                         {m.status === 'pending' ? 'تحصيل الدفعة' : 'الفاتورة'}
                                     </Button>
                                 )}
-                                {m.status === 'active' && m.freeze_allowed && can('memberships.freeze') && (
+                                {m.status === 'active' && m.freeze_allowed && can('memberships.freeze') && !m.freezes?.some((f) => f.state === 'scheduled') && (
                                     <Button size="sm" variant="outline" icon={<Snowflake className="size-4" />} onClick={() => setFreezeFor(m)}>تجميد</Button>
                                 )}
                                 {m.status === 'frozen' && can('memberships.freeze') && (
@@ -487,9 +516,46 @@ function MembershipsTab({ memberships, events, plans, member, onSell }: Props & 
     );
 }
 
+function FreezeHistory({ membership }: { membership: MembershipItem }) {
+    const can = useCan();
+    const stateLabel: Record<FreezeItem['state'], [string, 'blue' | 'amber' | 'gray']> = { scheduled: ['مجدول', 'blue'], running: ['جارٍ الآن', 'amber'], ended: ['انتهى', 'gray'] };
+    return (
+        <div className="mt-4 rounded-xl border border-line">
+            <p className="border-b border-line px-3 py-2 text-[13px] font-semibold">سجل التجميد</p>
+            <ul className="divide-y divide-line">
+                {membership.freezes!.map((f) => {
+                    const [text, tone] = stateLabel[f.state];
+                    const end = f.ended_on ?? f.planned_end_on;
+                    return (
+                        <li key={f.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-[13px]">
+                            <div className="min-w-0">
+                                <p className="font-medium">
+                                    من <span className="num">{date(f.starts_on)}</span>{end ? <> إلى <span className="num">{date(end)}</span></> : ' حتى الاستئناف'}
+                                    {f.days !== null && f.state === 'ended' && <span className="text-muted"> · <span className="num">{dayCount(f.days)}</span> أُضيفت للعضوية</span>}
+                                </p>
+                                <p className="text-[12px] text-muted">{[f.reason, f.by && `بواسطة ${f.by}`].filter(Boolean).join(' · ') || '—'}</p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <Badge tone={tone}>{text}</Badge>
+                                {f.state === 'scheduled' && can('memberships.freeze') && (
+                                    <ConfirmAction url={route('club.memberships.freeze.cancel', membership.id)} title="إلغاء التجميد المجدول" message="لن يبدأ هذا التجميد، ولا يُحسب من مرات التجميد." confirmLabel="إلغاء التجميد" variant="ghost" size="sm">إلغاء</ConfirmAction>
+                                )}
+                            </div>
+                        </li>
+                    );
+                })}
+            </ul>
+        </div>
+    );
+}
+
 function FreezeModal({ membership, onClose }: { membership: MembershipItem | null; onClose: () => void }) {
-    const form = useForm({ days: '', reason: '' });
+    const today = isoDate();
+    const form = useForm({ starts_on: today, ends_on: '', reason: '' });
     const left = membership && membership.max_freeze_days > 0 ? membership.max_freeze_days - membership.freeze_days_used : null;
+    const days = form.data.ends_on && form.data.starts_on ? Math.round((Date.parse(form.data.ends_on) - Date.parse(form.data.starts_on)) / 86400000) : null;
+    const newEnd = membership && days && days > 0 ? new Date(Date.parse(membership.ends_on) + days * 86400000).toISOString().slice(0, 10) : null;
+    const errors = form.errors as Record<string, string>;
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -502,16 +568,27 @@ function FreezeModal({ membership, onClose }: { membership: MembershipItem | nul
             open={membership !== null}
             onClose={onClose}
             title="تجميد العضوية" size="compact"
-            footer={<><Button variant="outline" onClick={onClose}>إلغاء</Button><Button onClick={submit} loading={form.processing}>تجميد</Button></>}
+            footer={<><Button variant="outline" onClick={onClose}>إلغاء</Button><Button onClick={submit} loading={form.processing}>{form.data.starts_on > today ? 'جدولة التجميد' : 'تجميد'}</Button></>}
         >
             <form onSubmit={submit} className="space-y-4">
-                <p className="text-sm text-muted">تُلغى الحجوزات القادمة وتُستعاد حصصها، ويُمدَّد تاريخ الانتهاء عند الاستئناف بعدد الأيام الفعلية.</p>
-                <Field label="عدد أيام التجميد" error={form.errors.days} hint={left !== null ? `المتاح: ${dayCount(left)}` : 'اتركه فارغًا ليبقى التجميد حتى الاستئناف اليدوي'}>
-                    <Input type="number" min={1} max={left ?? 365} value={form.data.days} onChange={(e) => form.setData('days', e.target.value)} />
-                </Field>
-                <Field label="السبب" error={form.errors.reason}>
+                <div className="grid gap-4 sm:grid-cols-2">
+                    <Field label="من تاريخ" error={errors.starts_on} hint={form.data.starts_on > today ? 'تبقى نشطة حتى هذا اليوم' : 'يبدأ اليوم'}>
+                        <Input type="date" min={today} max={membership?.ends_on} value={form.data.starts_on} onChange={(e) => form.setData('starts_on', e.target.value)} />
+                    </Field>
+                    <Field label="تعود في تاريخ" error={errors.ends_on ?? errors.days} hint={left !== null ? `المتاح: ${dayCount(left)}` : 'اتركه فارغًا ليبقى حتى الاستئناف'}>
+                        <Input type="date" min={form.data.starts_on || today} value={form.data.ends_on} onChange={(e) => form.setData('ends_on', e.target.value)} />
+                    </Field>
+                </div>
+                {days !== null && days > 0 && (
+                    <div className="rounded-xl bg-[#f2f2f0] p-3 text-[13px]">
+                        تجميد <b className="num">{dayCount(days)}</b>{newEnd && <> · ينتهي الاشتراك في <b className="num">{date(newEnd)}</b> بدل <span className="num">{date(membership!.ends_on)}</span></>}
+                        {left !== null && days > left && <p className="mt-1 text-red-600">أكثر من المتاح ({dayCount(left)}).</p>}
+                    </div>
+                )}
+                <Field label="السبب" error={errors.reason}>
                     <Input value={form.data.reason} onChange={(e) => form.setData('reason', e.target.value)} placeholder="سفر، ظرف صحي…" />
                 </Field>
+                <p className="text-[12px] text-muted">تُلغى الحجوزات خلال التجميد وتُستعاد حصصها. يُمدَّد تاريخ الانتهاء تلقائيًا بعدد أيام التجميد الفعلية، ويمكن الاستئناف مبكرًا في أي وقت.</p>
             </form>
         </Modal>
     );
@@ -1283,6 +1360,73 @@ function AccessTab({ credentials, member }: Props) {
                 </form>
                 <p className="mt-4 text-xs text-muted">الدخول يُسمح تلقائيًا ما دامت العضوية سارية ومدفوعة، ويُمنع عند انتهائها أو تجميدها — دون الحاجة لتعديل الجهاز.</p>
             </Card>
+        </div>
+    );
+}
+
+function LoyaltyTab({ memberId, loyalty }: { memberId: number; loyalty: Extract<LoyaltyData, { balance: number }> }) {
+    const can = useCan();
+    const currency = useCurrency();
+    const [mode, setMode] = useState<'redeem' | 'adjust' | null>(null);
+    const form = useForm({ points: '', note: '' });
+    const pts = Number(form.data.points) || 0;
+    const submit = (e: FormEvent) => {
+        e.preventDefault();
+        form.post(route(mode === 'redeem' ? 'club.members.loyalty.redeem' : 'club.members.loyalty.adjust', memberId), { preserveScroll: true, onSuccess: () => { form.reset(); setMode(null); } });
+    };
+    return (
+        <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-3">
+                <StatCard label="رصيد النقاط" value={<span className="num">{loyalty.balance}</span>} hint={`تساوي ${money(loyalty.worth, currency)}`} tone="violet" />
+                <StatCard label="تنتهي خلال 30 يومًا" value={<span className="num">{loyalty.expiring}</span>} tone={loyalty.expiring ? 'amber' : 'gray'} />
+                <StatCard label="قيمة 100 نقطة" value={money(loyalty.value_per_100, currency)} hint={`أقل استبدال ${loyalty.min_redeem} نقطة`} tone="gray" />
+            </div>
+            {can('members.manage') && (
+                <div className="flex flex-wrap gap-2">
+                    {loyalty.enabled && <Button disabled={loyalty.balance < loyalty.min_redeem} onClick={() => { form.setData('points', String(loyalty.balance)); setMode('redeem'); }}>استبدال بكود خصم</Button>}
+                    <Button variant="outline" onClick={() => setMode('adjust')}>تعديل يدوي</Button>
+                </div>
+            )}
+            {loyalty.codes.length > 0 && (
+                <Card padded={false}>
+                    <p className="border-b border-line px-4 py-2.5 text-[13px] font-semibold">أكواد الخصم من النقاط</p>
+                    <ul className="divide-y divide-line">
+                        {loyalty.codes.map((c) => (
+                            <li key={c.code} className="flex items-center justify-between px-4 py-2.5 text-[13px]">
+                                <span className="font-mono font-semibold" dir="ltr">{c.code}</span>
+                                <span className="num">{money(c.value, currency)}</span>
+                                <span className="text-muted">{c.used ? 'مستخدم' : c.valid_until ? `حتى ${date(c.valid_until)}` : ''}</span>
+                            </li>
+                        ))}
+                    </ul>
+                </Card>
+            )}
+            <Card padded={false}>
+                <p className="border-b border-line px-4 py-2.5 text-[13px] font-semibold">سجل النقاط</p>
+                {loyalty.entries.length === 0 ? <p className="p-4 text-[13px] text-muted">لا حركات بعد.</p> : (
+                    <ul className="divide-y divide-line">
+                        {loyalty.entries.map((e) => (
+                            <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-[13px]">
+                                <div className="min-w-0">
+                                    <p className="font-medium">{e.label}{e.note && <span className="text-muted"> · {e.note}</span>}</p>
+                                    <p className="text-[12px] text-muted"><span className="num">{e.at}</span>{e.by && ` · ${e.by}`}{e.expires_on && <> · تنتهي <span className="num">{date(e.expires_on)}</span></>}</p>
+                                </div>
+                                <span className={`num font-semibold ${e.points > 0 ? 'text-green-700' : 'text-red-600'}`} dir="ltr">{e.points > 0 ? '+' : ''}{e.points}</span>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </Card>
+            <Modal open={mode !== null} onClose={() => setMode(null)} size="compact" title={mode === 'redeem' ? 'استبدال النقاط بكود خصم' : 'تعديل رصيد النقاط'}
+                footer={<><Button variant="outline" onClick={() => setMode(null)}>إلغاء</Button><Button onClick={submit} loading={form.processing}>{mode === 'redeem' ? 'استبدال' : 'حفظ'}</Button></>}>
+                <form onSubmit={submit} className="space-y-4">
+                    <Field label={mode === 'redeem' ? 'عدد النقاط' : 'النقاط (موجب للإضافة، سالب للخصم)'} error={form.errors.points}>
+                        <Input type="number" dir="ltr" value={form.data.points} onChange={(e) => form.setData('points', e.target.value)} />
+                    </Field>
+                    {mode === 'redeem' && pts > 0 && <p className="rounded-xl bg-[#f2f2f0] p-3 text-[13px]">كود خصم بقيمة <b className="num">{money((pts * Number(loyalty.value_per_100)) / 100, currency)}</b>، خاص بهذه العضوة، يُستخدم مرة واحدة عند الاشتراك أو التجديد.</p>}
+                    {mode === 'adjust' && <Field label="السبب" error={form.errors.note}><Input value={form.data.note} onChange={(e) => form.setData('note', e.target.value)} placeholder="هدية، تصحيح…" /></Field>}
+                </form>
+            </Modal>
         </div>
     );
 }

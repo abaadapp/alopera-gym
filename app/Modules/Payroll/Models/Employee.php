@@ -23,20 +23,22 @@ class Employee extends Model implements BranchOwned
 
     protected $table = 'gym_employees';
 
-    protected $fillable = ['branch_id', 'job_title_id', 'user_id', 'trainer_id', 'name', 'phone', 'email', 'hired_at', 'status', 'basic_salary', 'allowances', 'payment_method', 'bank_name', 'iban', 'account_number', 'notes'];
+    protected $fillable = ['branch_id', 'job_title_id', 'user_id', 'trainer_id', 'name', 'phone', 'email', 'hired_at', 'status', 'basic_salary', 'allowances', 'payment_method', 'bank_name', 'iban', 'account_number', 'training_commission', 'nutrition_commission', 'notes'];
 
     protected $attributes = ['status' => 'active', 'basic_salary' => 0, 'payment_method' => 'bank'];
 
     public const STATUSES = ['active' => 'على رأس العمل', 'on_leave' => 'في إجازة', 'terminated' => 'انتهت الخدمة'];
 
     /** Fields only payroll.salaries may read or change. */
-    public const CONFIDENTIAL = ['basic_salary', 'allowances', 'payment_method', 'bank_name', 'iban', 'account_number'];
+    public const CONFIDENTIAL = ['basic_salary', 'allowances', 'training_commission', 'nutrition_commission', 'payment_method', 'bank_name', 'iban', 'account_number'];
 
     protected function casts(): array
     {
         return [
             'hired_at' => 'immutable_date',
             'basic_salary' => 'decimal:3',
+            'training_commission' => 'decimal:2',
+            'nutrition_commission' => 'decimal:2',
             'allowances' => 'array',
             'iban' => 'encrypted',
             'account_number' => 'encrypted',
@@ -66,6 +68,17 @@ class Employee extends Model implements BranchOwned
     public function payrollItems(): HasMany
     {
         return $this->hasMany(PayrollItem::class);
+    }
+
+    /** Her commission rate, in percent, for a package of this service. */
+    public function commissionRate(string $service): string
+    {
+        return (string) ($service === 'nutrition' ? $this->nutrition_commission : $this->training_commission);
+    }
+
+    public function earnsCommission(): bool
+    {
+        return $this->trainer_id !== null && ((float) $this->training_commission > 0 || (float) $this->nutrition_commission > 0);
     }
 
     public function allowancesTotal(): string

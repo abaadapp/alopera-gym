@@ -30,7 +30,7 @@ final class MetaCloudGateway implements WhatsAppGateway
 
     public const VENDORS = [self::VENDOR_META => 'Meta Cloud API', self::VENDOR_360DIALOG => '360dialog'];
 
-    public function sendTemplate(TenantIntegration $integration, string $to, string $template, string $language, array $params): GatewayResult
+    public function sendTemplate(TenantIntegration $integration, string $to, string $template, string $language, array $params, array $header = []): GatewayResult
     {
         $payload = [
             'messaging_product' => 'whatsapp',
@@ -42,11 +42,20 @@ final class MetaCloudGateway implements WhatsAppGateway
             ],
         ];
 
+        $components = [];
+        if ($header !== []) {
+            $kind = $header['type'];
+            $media = array_filter(['id' => $header['id'] ?? null, 'link' => $header['link'] ?? null, 'filename' => $kind === 'document' ? ($header['filename'] ?? null) : null]);
+            $components[] = ['type' => 'header', 'parameters' => [['type' => $kind, $kind => $media]]];
+        }
         if ($params !== []) {
-            $payload['template']['components'] = [[
+            $components[] = [
                 'type' => 'body',
                 'parameters' => array_map(fn ($v) => ['type' => 'text', 'text' => Str::limit((string) $v, 1000, '')], array_values($params)),
-            ]];
+            ];
+        }
+        if ($components !== []) {
+            $payload['template']['components'] = $components;
         }
 
         return $this->post($integration, $payload);

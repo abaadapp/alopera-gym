@@ -105,7 +105,7 @@ class PayrollTest extends TestCase
         $this->actingAs($this->owner($club))->post(route('club.payroll.approve', $run));
         [$sara, $mona] = $this->asTenant($club, fn () => [$run->items()->where('employee_name', 'سارة')->first(), $run->items()->where('employee_name', 'منى')->first()]);
         $bank = $this->asTenant($club, fn () => app(ChartOfAccounts::class)->account('bank'));
-        $pay = fn (array $items) => $this->actingAs($this->owner($club))->post(route('club.payroll.pay', $run), ['items' => $items, 'account_id' => $bank->id, 'paid_on' => today()->toDateString()]);
+        $pay = fn (array $items) => tap($this->actingAs($this->owner($club))->post(route('club.payroll.pay', $run), ['items' => $items, 'account_id' => $bank->id, 'paid_on' => today()->toDateString()]), fn () => $this->proveTransfers($club));
 
         $pay([$sara->id])->assertSessionHasNoErrors();
         $pay([$sara->id])->assertSessionHasErrors(); // double click / second tab

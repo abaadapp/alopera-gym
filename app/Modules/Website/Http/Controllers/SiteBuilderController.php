@@ -10,6 +10,8 @@ use App\Core\Support\ImageStore;
 use App\Core\Support\SiteLanguage;
 use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
+use App\Modules\Gym\Models\MembershipPlan;
+use App\Modules\Gym\Models\PtPackage;
 use App\Modules\Inventory\Services\ShopSettings;
 use App\Modules\Website\Content\MediaLibrary;
 use App\Modules\Website\Content\SectionTypes;
@@ -26,6 +28,7 @@ use App\Modules\Website\Models\SiteRevision;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -72,6 +75,11 @@ class SiteBuilderController extends Controller
             'previewUrl' => route('club.website.preview'),
             'limits' => ['max_image_kb' => (int) config('gym.max_image_kb'), 'types' => MediaLibrary::TYPES, 'direct' => SpacesOriginals::enabled(), 'max_request_kb' => (int) config('media.max_request_kb'), 'optimize' => ImageStore::browserPlan()],
             'unread' => ContactMessage::where('status', 'new')->count(),
+            // The plans and packages as the site shows them, to change a price or what shows from here (plans.manage).
+            'prices' => request()->user()->can('plans.manage') ? [
+                'plans' => MembershipPlan::where('is_active', true)->orderBy('sort')->orderBy('id')->get(['id', 'name', 'price', 'is_public'])->map(fn ($p) => $p->only('id', 'name', 'price', 'is_public') + ['kind' => 'plan']),
+                'packages' => PtPackage::where('is_active', true)->orderBy('price')->get(['id', 'name', 'price', 'is_public'])->map(fn ($p) => $p->only('id', 'name', 'price', 'is_public') + ['kind' => 'package']),
+            ] : null,
         ]);
     }
 
@@ -213,5 +221,29 @@ class SiteBuilderController extends Controller
         $audit->log('website.media_deleted', null, ['id' => $media->id]);
 
         return $request->expectsJson() ? response()->json(['ok' => true]) : back()->with('success', 'حُذفت الصورة.');
+    }
+
+    /**
+     * A plan's or a package's price, name and whether it shows on the site, changed from the site editor: live at
+     * once (they are the system's, not the draft's). Memberships already sold keep their terms (plan_snapshot).
+     */
+    public function quickPrice(Request $request, AuditLogger $audit): RedirectResponse
+    {
+        $data = $request->validate([
+            'kind' => ['required', 'in:plan,package'],
+            'id' => ['required', 'integer'],
+            'name' => ['required', 'string', 'max:120'],
+            'price' => ['required', 'numeric', 'min:0', 'max:99999'],
+            'is_public' => ['boolean'],
+        ], [], ['price' => 'السعر', 'name' => 'الاسم']);
+        $model = $data['kind'] === 'plan' ? MembershipPlan::class : PtPackage::class;
+        DB::transaction(function () use ($model, $data, $audit) {
+            $row = $model::whereKey($data['id'])->lockForUpdate()->firstOrFail();
+            $before = $row->only('name', 'price', 'is_public');
+            $row->update(['name' => $data['name'], 'price' => number_format((float) $data['price'], 3, '.', ''), 'is_public' => (bool) ($data['is_public'] ?? $row->is_public)]);
+            $audit->logChanges('website.price_changed', $row, $before, $row->only('name', 'price', 'is_public'));
+        });
+
+        return back()->with('success', 'حُفظ — يظهر في الموقع فورًا. الاشتراكات المباعة سابقًا تحتفظ بأسعارها.');
     }
 }

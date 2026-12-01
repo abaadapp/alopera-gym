@@ -23,6 +23,7 @@ Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->middlewar
 Route::get('/invoices/{invoice}/print', [InvoiceController::class, 'print'])->middleware(['can:invoices.view', 'can:papers.print'])->name('invoices.print');
 Route::post('/invoices/{invoice}/void', [InvoiceController::class, 'void'])->middleware('can:invoices.void')->name('invoices.void');
 Route::post('/invoices/{invoice}/send', [InvoiceController::class, 'send'])->middleware('can:whatsapp.send')->name('invoices.send');
+Route::post('/invoices/{invoice}/send-pdf', [InvoiceController::class, 'sendPdf'])->middleware(['can:whatsapp.send', 'throttle:20,1'])->name('invoices.send-pdf');
 
 // Partial refunds: a credit note lowers what is owed; paying money back is a separate, capped step.
 Route::post('/invoices/{invoice}/credit-notes', [CreditNoteController::class, 'store'])->middleware('can:invoices.credit')->name('credit-notes.store');

@@ -2,10 +2,12 @@
 
 namespace App\Modules\Messaging\Services;
 
+use App\Core\Papers\Papers;
 use App\Core\Support\Phone;
 use App\Core\Tenancy\TenantContext;
 use App\Models\TenantIntegration;
 use App\Models\User;
+use App\Modules\Finance\Models\Invoice;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Messaging\Gateways\GatewayResult;
 use App\Modules\Messaging\Gateways\WhatsAppGateway;
@@ -244,12 +246,23 @@ final class WhatsAppService
      */
     public function queueStaffTemplate(User $user, string $key, array $values, ?Model $related, string $dedupeKey): ?Message
     {
+        return $this->queueInternalTemplate((string) $user->phone, $key, $values, $dedupeKey, $related);
+    }
+
+    /**
+     * Queue an approved template to someone of the club itself (a staff member, the owner's own number): no member,
+     * no chat, no consent of a customer's. Null when WhatsApp is off or this dedupe key was already used.
+     *
+     * @param  array<string, string>  $values
+     */
+    public function queueInternalTemplate(string $phone, string $key, array $values, string $dedupeKey, ?Model $related = null): ?Message
+    {
         if (! $this->enabled() || Message::where('dedupe_key', $dedupeKey)->exists()) {
             return null;
         }
 
         $template = MessageTemplate::where('key', $key)->first();
-        $phone = Phone::normalize($user->phone);
+        $phone = Phone::normalize($phone);
         $skip = match (true) {
             ! $template => 'template_missing',
             ! $template->isUsable() => 'template_not_approved',
@@ -483,12 +496,14 @@ final class WhatsAppService
             $result = GatewayResult::failed('not_configured', 'واتساب غير مفعّل لهذا النادي.');
         } elseif ($message->type === 'template') {
             $template = MessageTemplate::where('key', $message->template_key)->first();
-            $result = $this->gateway->sendTemplate(
+            $header = TemplateCatalog::header($message->template_key) === 'document' ? $this->invoiceDocument($integration, $message) : [];
+            $result = $header instanceof GatewayResult ? $header : $this->gateway->sendTemplate(
                 $integration,
                 (string) $message->to_phone,
                 (string) $message->template_name,
                 $template?->language ?? 'ar',
-                $message->template_params ?? []
+                $message->template_params ?? [],
+                $header
             );
         } elseif ($message->type === 'media') {
             $result = $this->deliverMedia($integration, $message);
@@ -534,6 +549,48 @@ final class WhatsAppService
         }
 
         return $result;
+    }
+
+    /**
+     * The invoice the message is about, as its PDF, for the template's header: made once and kept with the message
+     * (with its WhatsApp id, so a retry does not upload it again). A failure is the send's result.
+     *
+     * @return array{type: string, id: string, filename: string}|GatewayResult
+     */
+    private function invoiceDocument(TenantIntegration $integration, Message $message): array|GatewayResult
+    {
+        $invoice = $message->related_type === 'invoice' ? Invoice::find($message->related_id) : null;
+        if (! $invoice) {
+            return GatewayResult::failed('no_file', 'لا فاتورة مرتبطة بالرسالة لإرفاق ملفها.');
+        }
+        $filename = 'invoice-'.preg_replace('/[^A-Za-z0-9-]/', '', (string) $invoice->number).'.pdf';
+        $attachment = $message->attachments()->first();
+        if (! $attachment) {
+            try {
+                $bytes = Papers::for('invoice', $invoice)->pdf()->getContent();
+            } catch (Throwable $e) {
+                report($e);
+
+                return GatewayResult::failed('no_file', 'تعذّر إنشاء ملف الفاتورة.');
+            }
+            $attachment = $message->attachments()->create([
+                'kind' => 'document', 'mime' => 'application/pdf', 'size' => strlen((string) $bytes), 'filename' => $filename,
+                'path' => $this->media->storeBytes((string) $bytes, 'application/pdf', (int) $message->tenant_id), 'status' => Attachment::STORED,
+            ]);
+        }
+        if (! $attachment->provider_media_id) {
+            $path = $this->media->absolutePath($attachment);
+            if ($path === null) {
+                return GatewayResult::failed('no_file', 'ملف الفاتورة غير موجود على الخادم.');
+            }
+            $upload = $this->gateway->uploadMedia($integration, $path, 'application/pdf', $filename);
+            if (! $upload->ok) {
+                return $upload;
+            }
+            $attachment->forceFill(['provider_media_id' => $upload->messageId])->save();
+        }
+
+        return ['type' => 'document', 'id' => (string) $attachment->provider_media_id, 'filename' => $filename];
     }
 
     /** Upload the file once (its WhatsApp id is kept for a retry), then send it. */

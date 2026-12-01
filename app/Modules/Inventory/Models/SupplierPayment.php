@@ -15,11 +15,26 @@ class SupplierPayment extends Model implements BranchOwned
 {
     use Auditable, BelongsToTenant;
 
+    public const AWAITING_RECEIPT = 'awaiting_receipt';
+
+    public const PENDING_APPROVAL = 'pending_approval';
+
+    public const APPROVED = 'approved';
+
+    public const STATUSES = [self::AWAITING_RECEIPT => 'بانتظار الإيصال', self::PENDING_APPROVAL => 'بانتظار الاعتماد', self::APPROVED => 'مدفوعة ومعتمدة'];
+
     protected $guarded = ['id', 'tenant_id'];
+
+    protected $attributes = ['status' => self::APPROVED];
 
     protected function casts(): array
     {
-        return ['amount' => 'decimal:3', 'paid_on' => 'immutable_date', 'reversed_at' => 'datetime'];
+        return ['amount' => 'decimal:3', 'paid_on' => 'immutable_date', 'reversed_at' => 'datetime', 'approved_at' => 'datetime'];
+    }
+
+    public function isApproved(): bool
+    {
+        return $this->status === self::APPROVED;
     }
 
     /** The branch of the bill it paid. */

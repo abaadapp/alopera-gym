@@ -45,7 +45,7 @@ class FinanceSummarySuppliersTest extends TestCase
             return $summary;
         };
         $bill = fn (string $ref, string $amount) => $this->actingAs($owner)->post(route('club.purchases.bills.store'), ['supplier_id' => $supplier->id, 'reference' => $ref, 'issue_date' => today()->toDateString(), 'subtotal' => $amount, 'approve' => true])->assertSessionHasNoErrors();
-        $pay = fn (SupplierBill $b, string $amount) => $this->actingAs($owner)->post(route('club.purchases.bills.pay', $b), ['account_id' => $bank->id, 'amount' => $amount, 'paid_on' => today()->toDateString()])->assertSessionHasNoErrors();
+        $pay = fn (SupplierBill $b, string $amount) => tap($this->actingAs($owner)->post(route('club.purchases.bills.pay', $b), ['account_id' => $bank->id, 'amount' => $amount, 'paid_on' => today()->toDateString()])->assertSessionHasNoErrors(), fn () => $this->proveTransfers($club));
 
         $this->assertSame('0.000', $owed());
         $bill('B-1', '100');

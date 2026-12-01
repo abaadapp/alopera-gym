@@ -8,6 +8,7 @@ use App\Modules\Gym\Models\PtPackage;
 use App\Modules\Gym\Models\Trainer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -16,7 +17,7 @@ class PtPackageController extends Controller
     public function index(): Response
     {
         return Inertia::render('Gym/Pt/Packages', [
-            'packages' => PtPackage::with('trainer:id,name')->orderBy('price')->get()->map(fn ($p) => $p->only('id', 'name', 'name_en', 'description', 'description_en', 'sessions_count', 'session_minutes', 'price', 'validity_days', 'trainer_id', 'is_public', 'is_active') + ['trainer' => $p->trainer?->name]),
+            'packages' => PtPackage::with('trainer:id,name')->orderBy('price')->get()->map(fn ($p) => $p->only('id', 'name', 'name_en', 'description', 'description_en', 'sessions_count', 'session_minutes', 'price', 'validity_days', 'trainer_id', 'service', 'is_public', 'is_active') + ['trainer' => $p->trainer?->name]),
             'trainers' => Trainer::where('is_active', true)->get(['id', 'name']),
         ]);
     }
@@ -46,7 +47,7 @@ class PtPackageController extends Controller
     /** @return array<string, mixed> */
     private function validated(Request $request): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'description' => ['nullable', 'string', 'max:1000'],
             'name_en' => ['nullable', 'string', 'max:120'],
@@ -56,8 +57,12 @@ class PtPackageController extends Controller
             'price' => ['required', 'numeric', 'min:0', 'max:99999'],
             'validity_days' => ['required', 'integer', 'min:1', 'max:730'],
             'trainer_id' => ['nullable', TenantRule::exists('gym_trainers')],
+            'service' => ['nullable', Rule::in(['training', 'nutrition'])],
             'is_public' => ['boolean'],
             'is_active' => ['boolean'],
         ]);
+        $data['service'] ??= 'training';
+
+        return $data;
     }
 }

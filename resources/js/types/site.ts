@@ -303,6 +303,7 @@ export interface BuilderProps {
     previewUrl: string;
     limits: { max_image_kb: number; types: string[]; direct?: boolean; max_request_kb?: number; optimize?: import('@/lib/image-prep').OptimizePlan | null };
     unread: number;
+    prices?: { plans: import('@/Components/SiteBuilder/PricesModal').PriceRow[]; packages: import('@/Components/SiteBuilder/PricesModal').PriceRow[] } | null;
     /** The site's own English for its standard phrases (default headings, buttons): Arabic => English. */
     englishDefaults: Record<string, string>;
     /** The English site's address. */

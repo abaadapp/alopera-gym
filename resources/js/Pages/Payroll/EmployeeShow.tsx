@@ -47,7 +47,7 @@ const EVENTS: Record<string, string> = {
 };
 const FIELDS: Record<string, string> = {
     name: 'الاسم', phone: 'الهاتف', email: 'البريد', hired_at: 'تاريخ التعيين', status: 'الحالة', job_title_id: 'المسمى', branch_id: 'الفرع', trainer_id: 'ملف المدرب', user_id: 'حساب الدخول', notes: 'الملاحظات',
-    basic_salary: 'الراتب الأساسي', allowances: 'البدلات', payment_method: 'طريقة الصرف', bank_name: 'البنك', iban: 'الآيبان', account_number: 'رقم الحساب', role_id: 'الدور', is_active: 'الحساب نشط', custom_permissions: 'صلاحيات مخصصة',
+    basic_salary: 'الراتب الأساسي', allowances: 'البدلات', training_commission: 'عمولة التدريب الشخصي', nutrition_commission: 'عمولة التغذية', payment_method: 'طريقة الصرف', bank_name: 'البنك', iban: 'الآيبان', account_number: 'رقم الحساب', role_id: 'الدور', is_active: 'الحساب نشط', custom_permissions: 'صلاحيات مخصصة',
 };
 const METHODS: Record<string, string> = { manual: 'من اللوحة', device: 'جهاز البصمة', correction: 'تسجيل يدوي' };
 const RUN: Record<string, string> = { draft: 'مسودة', approved: 'معتمدة', paid: 'مصروفة' };
@@ -154,6 +154,8 @@ export default function EmployeeShow({ employee, account, stats, attendance, pay
                                 { label: 'الراتب الأساسي', value: <span className="num">{money(employee.basic_salary, currency)}</span> },
                                 ...(employee.allowances ?? []).map((a) => ({ label: `بدل ${a.name}`, value: <span className="num">{money(a.amount, currency)}</span> })),
                                 { label: 'الإجمالي الشهري', value: <span className="num font-semibold">{money(employee.monthly, currency)}</span> },
+                                ...(Number(employee.training_commission) ? [{ label: 'عمولة التدريب الشخصي', value: <span className="num">{Number(employee.training_commission)}%</span> }] : []),
+                                ...(Number(employee.nutrition_commission) ? [{ label: 'عمولة التغذية', value: <span className="num">{Number(employee.nutrition_commission)}%</span> }] : []),
                                 { label: 'طريقة الصرف', value: employee.payment_method === 'cash' ? 'نقدًا' : 'تحويل بنكي' },
                                 ...(employee.payment_method === 'bank' ? [{ label: 'البنك', value: <>{employee.bank_name ?? '—'} <span className="num">{employee.bank_masked ?? ''}</span></> }] : []),
                             ]} />
