@@ -18,6 +18,10 @@ use App\Modules\Gym\Models\MembershipPlan;
 use App\Modules\Gym\Models\Program;
 use App\Modules\Gym\Services\MemberService;
 use App\Modules\Gym\Services\MembershipService;
+use App\Modules\Inventory\Models\SupplierPayment;
+use App\Modules\Inventory\Services\SupplierBillService;
+use App\Modules\Payroll\Models\PayrollPayout;
+use App\Modules\Payroll\Services\PayrollService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 
@@ -70,6 +74,25 @@ trait BuildsClubs
                 ['account' => $chart->account('cash'), 'debit' => $amount], ['account' => $chart->account('bank'), 'debit' => $amount],
                 ['account' => $chart->account('opening_equity'), 'credit' => Money::add($amount, $amount)],
             ]);
+        });
+    }
+
+    /**
+     * Bank transfers wait for their receipt and approval (owner's decision, 2026-12-01): prove and approve every one
+     * still waiting, as the owner would, for tests about what happens once money has left.
+     */
+    protected function proveTransfers(Tenant $tenant): void
+    {
+        $this->asTenant($tenant, function () {
+            $receipt = ['path' => 'tests/receipt.pdf', 'name' => 'receipt.pdf'];
+            foreach (PayrollPayout::whereNull('voided_at')->where('status', '!=', PayrollPayout::APPROVED)->orderBy('id')->get() as $payout) {
+                app(PayrollService::class)->attachReceipt($payout, $receipt);
+                app(PayrollService::class)->approvePayout($payout);
+            }
+            foreach (SupplierPayment::whereNull('reversed_at')->where('status', '!=', SupplierPayment::APPROVED)->orderBy('id')->get() as $payment) {
+                app(SupplierBillService::class)->attachReceipt($payment, $receipt);
+                app(SupplierBillService::class)->approvePayment($payment);
+            }
         });
     }
 

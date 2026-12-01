@@ -134,6 +134,7 @@ class OwnerDecisionsTest extends TestCase
 
             return $bank;
         });
+        $this->proveTransfers($club);
         $payout = $this->asTenant($club, fn () => PayrollPayout::sole());
         $balance = fn () => $this->asTenant($club, fn () => number_format((float) JournalEntry::join('gym_journal_lines as l', 'l.journal_entry_id', '=', 'gym_journal_entries.id')->where('l.account_id', $bank->id)->sum(\DB::raw('l.debit - l.credit')), 3, '.', ''));
         $this->assertSame('9750.000', $balance());
@@ -200,6 +201,7 @@ class OwnerDecisionsTest extends TestCase
 
             return [PayrollItem::sole(), Branch::create(['name' => 'فرع الخوض', 'is_active' => true])];
         });
+        $this->proveTransfers($club);
 
         return [$club, $owner, $item, $khoud];
     }

@@ -41,7 +41,7 @@ final class PayrollPayoutPaper extends PaperBuilder
         return [
             'title' => 'سند صرف رواتب',
             'number' => $payout->number,
-            'status' => '',
+            'status' => $payout->voided_at ? 'ملغى' : ($payout->isApproved() ? '' : (PayrollPayout::STATUSES[$payout->status] ?? '')),
             'parties' => [['caption' => 'المستفيد', 'lines' => ['موظفو النادي — رواتب '.$payout->run->label(), $payout->items->count().' موظف']]],
             'meta' => self::fields([
                 ['label' => 'رقم السند', 'value' => $payout->number, 'ltr' => true],

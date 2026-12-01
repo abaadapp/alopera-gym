@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, router } from '@inertiajs/react';
-import { Check, CreditCard, Download, RotateCcw, X } from 'lucide-react';
+import { Check, CheckCircle2, CreditCard, Download, Paperclip, RotateCcw, Upload, X } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
 import { Button, Card, CardHeader, Notice, PageHeader, BackLink } from '@/Components/ui';
 import { Pill, ReasonDialog } from '@/Components/Inventory/parts';
@@ -15,14 +15,16 @@ import PaperPanel, { PaperAside, type PaperData } from '@/Components/Papers/Pape
 interface Bill extends BillRow {
     subtotal: string; discount: string; tax: string; notes: string | null; reason: string | null; by: string | null; approver: string | null; approved_at: string | null;
     order: { id: number; number: string; total: string; received: string } | null;
-    payments: { id: number; number: string; amount: string; reference: string | null; reverse_reason: string | null; paid_on: string; account: string | null; by: string | null; reversed: boolean }[];
+    awaiting: string;
+    payments: { id: number; number: string; amount: string; reference: string | null; reverse_reason: string | null; paid_on: string; account: string | null; by: string | null; reversed: boolean;
+        status: 'awaiting_receipt' | 'pending_approval' | 'approved'; status_label: string; receipt: { name: string | null; url: string } | null }[];
 }
 
 /**
  * A supplier bill: its amounts, its order (ordered vs received vs billed), payments and what is still owed — and beside
  * them the purchase invoice itself, as it is printed (as a sale's page shows its invoice).
  */
-export default function BillShow({ bill, accounts, can, paper }: { bill: Bill; accounts: { id: number; name: string; kind: string }[]; can: { approve: boolean; pay: boolean }; paper: PaperData }) {
+export default function BillShow({ bill, accounts, can, paper }: { bill: Bill; accounts: { id: number; name: string; kind: string }[]; can: { approve: boolean; pay: boolean; approve_payment?: boolean }; paper: PaperData }) {
     const mayPrint = useCan()('papers.print');
     const currency = useCurrency();
     const [paying, setPaying] = useState(false);
@@ -41,7 +43,7 @@ export default function BillShow({ bill, accounts, can, paper }: { bill: Bill; a
                     {mayPrint && <PrintButton variant="outline" url={route('club.papers.show', { type: 'supplier_bill', id: bill.id, print: 1 })} title={bill.number}>طباعة</PrintButton>}
                     {bill.has_attachment && <Button variant="outline" icon={<Download />} href={route('club.purchases.bills.attachment', bill.id)} external>المرفق</Button>}
                     {bill.status === 'pending' && can.approve && <><Button variant="outline" icon={<X />} onClick={() => setClosing('reject')}>رفض</Button><Button icon={<Check />} onClick={() => router.post(route('club.purchases.bills.decide', { supplierBill: bill.id, decision: 'approve' }), {}, { preserveScroll: true })}>اعتماد</Button></>}
-                    {bill.status === 'approved' && Number(bill.balance) > 0 && can.pay && <Button icon={<CreditCard />} onClick={() => setPaying(true)}>سداد</Button>}
+                    {bill.status === 'approved' && Number(bill.balance) - Number(bill.awaiting ?? 0) > 0 && can.pay && <Button icon={<CreditCard />} onClick={() => setPaying(true)}>سداد</Button>}
                     {bill.status === 'approved' && Number(bill.paid_total) === 0 && can.approve && <Button variant="ghost" onClick={() => setClosing('void')}>إلغاء السند</Button>}
                 </>}
             />
@@ -62,7 +64,16 @@ export default function BillShow({ bill, accounts, can, paper }: { bill: Bill; a
                                             <td className="text-[13px]">{p.account}</td>
                                             <td className="text-[13px] num">{p.reference ?? '—'}</td>
                                             <td className="font-medium num">{money(p.amount, currency)}</td>
-                                            <td>{!p.reversed && can.pay && <Button size="sm" variant="ghost" icon={<RotateCcw />} onClick={() => setReversing(p.id)}>عكس</Button>}{p.reversed && <span className="text-[11px] no-underline">معكوسة: {p.reverse_reason}</span>}</td>
+                                            <td>
+                                                <span className="inline-flex flex-wrap items-center gap-1">
+                                                    {!p.reversed && p.status !== 'approved' && <span className="me-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">{p.status_label}</span>}
+                                                    {p.receipt && <a href={p.receipt.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] text-muted hover:bg-ink/[0.045] hover:text-ink"><Paperclip className="size-3.5" /> الإيصال</a>}
+                                                    {!p.reversed && p.status !== 'approved' && can.pay && <PaymentReceiptUpload id={p.id} replacing={Boolean(p.receipt)} />}
+                                                    {!p.reversed && p.status === 'pending_approval' && can.approve_payment && <Button size="sm" icon={<CheckCircle2 />} onClick={() => router.post(route('club.purchases.payments.approve', p.id), {}, { preserveScroll: true })}>اعتماد</Button>}
+                                                    {!p.reversed && can.pay && <Button size="sm" variant="ghost" icon={<RotateCcw />} onClick={() => setReversing(p.id)}>{p.status === 'approved' ? 'عكس' : 'إلغاء'}</Button>}
+                                                    {p.reversed && <span className="text-[11px] no-underline">معكوسة: {p.reverse_reason}</span>}
+                                                </span>
+                                            </td>
                                         </tr>
                                     ))}
                                 </tbody>
@@ -80,6 +91,7 @@ export default function BillShow({ bill, accounts, can, paper }: { bill: Bill; a
                             <div className="flex justify-between border-t border-line pt-2 font-bold"><dt>الإجمالي</dt><dd className="num">{money(bill.total, currency)}</dd></div>
                             <div className="flex justify-between"><dt className="text-muted">المدفوع</dt><dd className="num">{money(bill.paid_total, currency)}</dd></div>
                             <div className="flex justify-between font-semibold"><dt>المتبقي</dt><dd className="num">{money(bill.balance, currency)}</dd></div>
+                            {Number(bill.awaiting) > 0 && <div className="flex justify-between text-[12px] text-amber-700"><dt>منه تحويلات بانتظار الإيصال أو الاعتماد</dt><dd className="num">{money(bill.awaiting, currency)}</dd></div>}
                         </dl>
                     </Card>
                     {bill.order && (
@@ -104,5 +116,20 @@ export default function BillShow({ bill, accounts, can, paper }: { bill: Bill; a
             <ReasonDialog open={closing !== null} title={closing === 'void' ? 'إلغاء السند المعتمد' : 'رفض السند'} message={closing === 'void' ? 'يُعكس قيد الالتزام، ويبقى السند ملغى في السجل.' : undefined} confirm={closing === 'void' ? 'إلغاء السند' : 'رفض'} url={route('club.purchases.bills.decide', { supplierBill: bill.id, decision: closing ?? 'reject' })} onClose={() => setClosing(null)} />
             <ReasonDialog open={reversing !== null} title="عكس الدفعة" message="يُعكس قيدها ويعود المبلغ مستحقًا على السند." confirm="عكس الدفعة" url={reversing ? route('club.purchases.payments.reverse', reversing) : ''} onClose={() => setReversing(null)} />
         </ClubLayout>
+    );
+}
+
+function PaymentReceiptUpload({ id, replacing }: { id: number; replacing: boolean }) {
+    const [busy, setBusy] = useState(false);
+    const upload = (file: File | undefined) => {
+        if (!file) return;
+        setBusy(true);
+        router.post(route('club.purchases.payments.attach-receipt', id), { receipt: file }, { forceFormData: true, preserveScroll: true, onFinish: () => setBusy(false) });
+    };
+    return (
+        <label className={cn('inline-flex cursor-pointer items-center gap-1 rounded-lg border border-line bg-white px-2 py-1 text-[12px] font-medium hover:bg-canvas', busy && 'pointer-events-none opacity-60')}>
+            <Upload className="size-3.5" /> {replacing ? 'استبدال الإيصال' : 'رفع الإيصال'}
+            <input type="file" accept="image/*,application/pdf" className="sr-only" onChange={(e) => upload(e.target.files?.[0])} />
+        </label>
     );
 }

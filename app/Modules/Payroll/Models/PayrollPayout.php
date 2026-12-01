@@ -19,11 +19,31 @@ class PayrollPayout extends Model
 
     protected $table = 'gym_payroll_payouts';
 
-    protected $fillable = ['payroll_run_id', 'number', 'paid_on', 'account_id', 'total', 'reference', 'created_by'];
+    public const AWAITING_RECEIPT = 'awaiting_receipt';
+
+    public const PENDING_APPROVAL = 'pending_approval';
+
+    public const APPROVED = 'approved';
+
+    public const STATUSES = [self::AWAITING_RECEIPT => 'بانتظار الإيصال', self::PENDING_APPROVAL => 'بانتظار الاعتماد', self::APPROVED => 'مدفوع ومعتمد'];
+
+    protected $fillable = ['payroll_run_id', 'number', 'paid_on', 'account_id', 'total', 'reference', 'created_by', 'status', 'receipt_path', 'receipt_name', 'approved_by', 'approved_at'];
+
+    protected $attributes = ['status' => self::APPROVED];
 
     protected function casts(): array
     {
-        return ['paid_on' => 'immutable_date', 'total' => 'decimal:3', 'voided_at' => 'datetime'];
+        return ['paid_on' => 'immutable_date', 'total' => 'decimal:3', 'voided_at' => 'datetime', 'approved_at' => 'datetime'];
+    }
+
+    public function isApproved(): bool
+    {
+        return $this->status === self::APPROVED;
+    }
+
+    public function approver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by');
     }
 
     public function run(): BelongsTo

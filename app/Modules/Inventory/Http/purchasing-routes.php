@@ -55,6 +55,7 @@ Route::prefix('purchases')->name('purchases.')->group(function () {
         Route::get('/bills', [SupplierBillController::class, 'index'])->name('bills');
         Route::get('/bills/{supplierBill}', [SupplierBillController::class, 'show'])->whereNumber('supplierBill')->name('bills.show');
         Route::get('/bills/{supplierBill}/attachment', [SupplierBillController::class, 'attachment'])->whereNumber('supplierBill')->name('bills.attachment');
+        Route::get('/payments/{supplierPayment}/receipt', [SupplierBillController::class, 'paymentReceipt'])->whereNumber('supplierPayment')->name('payments.receipt');
     });
     Route::middleware('can:purchases.manage')->group(function () {
         Route::get('/orders/create', [PurchaseOrderController::class, 'create'])->name('create');
@@ -73,6 +74,8 @@ Route::prefix('purchases')->name('purchases.')->group(function () {
     Route::middleware(['can:purchases.pay', 'throttle:stock'])->group(function () {
         Route::post('/bills/{supplierBill}/pay', [SupplierBillController::class, 'pay'])->whereNumber('supplierBill')->name('bills.pay');
         Route::post('/payments/{supplierPayment}/reverse', [SupplierBillController::class, 'reversePayment'])->whereNumber('supplierPayment')->name('payments.reverse');
+        Route::post('/payments/{supplierPayment}/receipt', [SupplierBillController::class, 'attachReceipt'])->whereNumber('supplierPayment')->name('payments.attach-receipt');
+        Route::post('/payments/{supplierPayment}/approve', [SupplierBillController::class, 'approvePayment'])->whereNumber('supplierPayment')->middleware('can:purchases.approve')->name('payments.approve');
     });
 
     // Suppliers: seeing them (their purchases and dues need purchases.view as well), adding them, and editing them.

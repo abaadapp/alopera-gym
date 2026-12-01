@@ -12,7 +12,7 @@ export type RunSummary = { id: number; number: string; period: string; label: st
 export type Item = {
     id: number; employee_id: number; name: string; job_title: string | null; basic: string; allowances: string; allowance_lines: { name: string; amount: string }[];
     overtime_hours: string; overtime: string; commission: string; bonuses: string; bonus_notes: string | null; commissions: Commission[]; deductions: string; deduction_notes: string | null; earnings: string; net: string; notes: string | null;
-    attendance_days: number | null; attendance_hours: string | null; payment_method: string; paid_at: string | null; payout: { number: string; paid_on: string } | null;
+    attendance_days: number | null; attendance_hours: string | null; payment_method: string; paid_at: string | null; payout: { number: string; paid_on: string; status?: string } | null;
 };
 export type Commission = { id: number; service: string; service_label: string; description: string; paid_on: string; base: string; rate: string; amount: string; invoice_id: number | null };
 export type RunDetail = RunSummary & { approved_at: string | null; approver: string | null; month_end: string; items: Item[]; unpaid: string };

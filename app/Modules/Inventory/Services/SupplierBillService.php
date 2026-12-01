@@ -4,6 +4,7 @@ namespace App\Modules\Inventory\Services;
 
 use App\Core\Audit\AuditLogger;
 use App\Core\Support\BusinessRuleException;
+use App\Core\Support\Files\SafeFiles;
 use App\Core\Support\Money;
 use App\Core\Support\NumberSequence;
 use App\Modules\Accounting\Models\Account;
@@ -126,9 +127,12 @@ final class SupplierBillService
 
     /**
      * Pay (part of) an approved bill from a cash box or bank account — a payment actually made. A retried form with
-     * the same key records it once.
+     * the same key records it once. From a bank account it is only a request until the transfer is proved (owner's
+     * decision, 2026-12-01): nothing is posted or taken off the bill until its receipt is attached and it is approved.
+     *
+     * @param  array{path: string, name: string}|null  $receipt  the transfer receipt, stored already
      */
-    public function pay(SupplierBill $bill, Account $account, string|float $amount, string $paidOn, ?string $reference = null, ?string $notes = null, ?string $clientKey = null): SupplierPayment
+    public function pay(SupplierBill $bill, Account $account, string|float $amount, string $paidOn, ?string $reference = null, ?string $notes = null, ?string $clientKey = null, ?array $receipt = null): SupplierPayment
     {
         if ($clientKey && ($existing = SupplierPayment::where('client_key', $clientKey)->first())) {
             return $existing;
@@ -138,26 +142,31 @@ final class SupplierBillService
         }
 
         try {
-            return app(AccountFunds::class)->exclusive($account, fn () => DB::transaction(function () use ($bill, $account, $amount, $paidOn, $reference, $notes, $clientKey) {
+            return app(AccountFunds::class)->exclusive($account, fn () => DB::transaction(function () use ($bill, $account, $amount, $paidOn, $reference, $notes, $clientKey, $receipt) {
                 $bill = $this->lock($bill, [SupplierBill::APPROVED], 'لا يُسدَّد إلا سند معتمد.');
                 $amount = Money::normalize($amount);
-                if (Money::toMinor($amount) <= 0 || Money::cmp($amount, $bill->balance()) > 0) {
-                    throw new BusinessRuleException('supplier_payment.amount', 'المبلغ أكبر من المتبقي على السند ('.$bill->balance().').', 'amount');
+                // Transfers still waiting count against what is left, so the bill is never asked for twice.
+                $left = Money::sub($bill->balance(), self::awaiting($bill));
+                if (Money::toMinor($amount) <= 0 || Money::cmp($amount, $left) > 0) {
+                    throw new BusinessRuleException('supplier_payment.amount', 'المبلغ أكبر من المتبقي على السند ('.$left.').', 'amount');
                 }
+                $byTransfer = $account->kind === 'bank';
+                // Checked now and again at approval: a transfer the account cannot cover is not asked for.
                 app(AccountFunds::class)->covers($account, $amount);
                 $payment = SupplierPayment::create([
                     'number' => NumberSequence::next('supplier_payment'), 'supplier_bill_id' => $bill->id, 'supplier_id' => $bill->supplier_id,
                     'account_id' => $account->id, 'amount' => $amount, 'paid_on' => $paidOn, 'reference' => $reference, 'notes' => $notes,
                     'created_by' => Auth::guard('web')->id(), 'client_key' => $clientKey,
+                    'status' => $byTransfer ? ($receipt ? SupplierPayment::PENDING_APPROVAL : SupplierPayment::AWAITING_RECEIPT) : SupplierPayment::APPROVED,
+                    'receipt_path' => $receipt['path'] ?? null, 'receipt_name' => $receipt['name'] ?? null,
+                    'approved_by' => $byTransfer ? null : Auth::guard('web')->id(), 'approved_at' => $byTransfer ? null : now(),
                 ]);
-                $this->ledger->post([
-                    'date' => $paidOn, 'description' => 'سداد للمورد '.$bill->supplier->name.' — سند '.$bill->number, 'branch_id' => $bill->branch_id,
-                    'source_type' => 'supplier_payment', 'source_id' => $payment->id, 'event' => 'pay',
-                ], [
-                    ['account' => $this->chart->account('suppliers_payable'), 'debit' => $amount, 'memo' => $bill->supplier->name],
-                    ['account' => $account, 'credit' => $amount, 'memo' => $reference],
-                ]);
-                $bill->forceFill(['paid_total' => Money::add($bill->paid_total, $amount)])->save();
+                if ($byTransfer) {
+                    $this->audit->log('supplier_payment.requested', $payment, ['bill' => $bill->number, 'amount' => $amount, 'account' => $account->name, 'receipt' => (bool) $receipt]);
+
+                    return $payment;
+                }
+                $this->settle($bill, $payment, $account);
                 $this->audit->log('supplier_payment.made', $payment, ['bill' => $bill->number, 'amount' => $amount, 'account' => $account->name]);
 
                 return $payment;
@@ -165,6 +174,70 @@ final class SupplierBillService
         } catch (UniqueConstraintViolationException $e) {
             return SupplierPayment::where('client_key', $clientKey)->first() ?? throw $e;
         }
+    }
+
+    /** What the bill's transfers still waiting for their receipt or approval come to. */
+    public static function awaiting(SupplierBill $bill): string
+    {
+        return Money::normalize(SupplierPayment::where('supplier_bill_id', $bill->id)->whereNull('reversed_at')->where('status', '!=', SupplierPayment::APPROVED)->sum('amount'));
+    }
+
+    /** The transfer receipt of a payment still waiting: it then waits for approval. A new one replaces the old. */
+    public function attachReceipt(SupplierPayment $payment, array $receipt): SupplierPayment
+    {
+        return DB::transaction(function () use ($payment, $receipt) {
+            $payment = SupplierPayment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
+            if ($payment->reversed_at || $payment->isApproved()) {
+                throw new BusinessRuleException('supplier_payment.receipt_closed', 'هذه الدفعة '.($payment->reversed_at ? 'ملغاة' : 'معتمدة').'؛ لا يتغير إيصالها.');
+            }
+            $old = $payment->receipt_path;
+            $payment->forceFill(['receipt_path' => $receipt['path'], 'receipt_name' => $receipt['name'], 'status' => SupplierPayment::PENDING_APPROVAL])->save();
+            if ($old && $old !== $receipt['path']) {
+                SafeFiles::deleteAfterCommit($old);
+            }
+            $this->audit->log('supplier_payment.receipt_attached', $payment, []);
+
+            return $payment;
+        });
+    }
+
+    /** Approve a transfer whose receipt is attached: posted at its date and taken off the bill. */
+    public function approvePayment(SupplierPayment $payment): SupplierPayment
+    {
+        $account = Account::findOrFail($payment->account_id);
+
+        return app(AccountFunds::class)->exclusive($account, fn () => DB::transaction(function () use ($payment, $account) {
+            $payment = SupplierPayment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
+            if ($payment->reversed_at || $payment->isApproved()) {
+                throw new BusinessRuleException('supplier_payment.closed', 'هذه الدفعة '.($payment->reversed_at ? 'ملغاة' : 'معتمدة مسبقًا').'.');
+            }
+            if (! $payment->receipt_path) {
+                throw new BusinessRuleException('supplier_payment.receipt_missing', 'ارفع إيصال التحويل البنكي أولًا، ثم اعتمد الدفعة.', 'receipt');
+            }
+            app(AccountingPeriods::class)->assertOpen($payment->paid_on, 'error', 'تاريخ هذه الدفعة في فترة مقفلة محاسبيًا.');
+            $bill = $this->lock(SupplierBill::findOrFail($payment->supplier_bill_id), [SupplierBill::APPROVED], 'السند لم يعد معتمدًا؛ لا تُعتمد دفعته.');
+            if (Money::cmp($payment->amount, $bill->balance()) > 0) {
+                throw new BusinessRuleException('supplier_payment.amount', 'الدفعة أكبر من المتبقي على السند ('.$bill->balance().').');
+            }
+            app(AccountFunds::class)->covers($account, $payment->amount);
+            $this->settle($bill, $payment, $account);
+            $payment->forceFill(['status' => SupplierPayment::APPROVED, 'approved_by' => Auth::guard('web')->id(), 'approved_at' => now()])->save();
+            $this->audit->log('supplier_payment.made', $payment, ['bill' => $bill->number, 'amount' => $payment->amount, 'account' => $account->name, 'approved' => true]);
+
+            return $payment;
+        }));
+    }
+
+    private function settle(SupplierBill $bill, SupplierPayment $payment, Account $account): void
+    {
+        $this->ledger->post([
+            'date' => $payment->paid_on->toDateString(), 'description' => 'سداد للمورد '.$bill->supplier->name.' — سند '.$bill->number, 'branch_id' => $bill->branch_id,
+            'source_type' => 'supplier_payment', 'source_id' => $payment->id, 'event' => 'pay',
+        ], [
+            ['account' => $this->chart->account('suppliers_payable'), 'debit' => $payment->amount, 'memo' => $bill->supplier->name],
+            ['account' => $account, 'credit' => $payment->amount, 'memo' => $payment->reference],
+        ]);
+        $bill->forceFill(['paid_total' => Money::add($bill->paid_total, $payment->amount)])->save();
     }
 
     /** A payment entered by mistake: its entry is reversed and the bill owes it again. */
@@ -181,7 +254,9 @@ final class SupplierBillService
                 $this->ledger->reverse($entry, 'عكس سداد '.$payment->number.': '.$reason, ['source_type' => 'supplier_payment', 'source_id' => $payment->id, 'event' => 'reverse']);
             }
             $payment->forceFill(['reversed_at' => now(), 'reversed_by' => Auth::guard('web')->id(), 'reverse_reason' => $reason])->save();
-            $bill->forceFill(['paid_total' => Money::max(0, Money::sub($bill->paid_total, $payment->amount))])->save();
+            if ($payment->isApproved()) { // a transfer never approved was never taken off the bill
+                $bill->forceFill(['paid_total' => Money::max(0, Money::sub($bill->paid_total, $payment->amount))])->save();
+            }
             $this->audit->log('supplier_payment.reversed', $payment, ['reason' => $reason]);
 
             return $payment;

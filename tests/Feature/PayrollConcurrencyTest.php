@@ -171,6 +171,7 @@ class PayrollConcurrencyTest extends TestCase
         }
         $this->assertSame([], $results[0]['value']['errors'], json_encode($results, JSON_UNESCAPED_UNICODE));
         $this->assertNotSame([], $results[1]['value']['errors'], json_encode($results, JSON_UNESCAPED_UNICODE));
+        $this->proveTransfers($club); // the bank transfer that won counts once proved
         $this->assertSame(PayrollRun::PAID, $run->fresh()->status);
         $this->asTenant($club, function () {
             $this->assertSame(1, PayrollPayout::count());
