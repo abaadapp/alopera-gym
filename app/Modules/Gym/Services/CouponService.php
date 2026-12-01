@@ -21,6 +21,9 @@ final class CouponService
         if (! $coupon || ! $coupon->is_active) {
             $fail('كود الخصم غير صالح.');
         }
+        if ($coupon->member_id !== null && (int) $coupon->member_id !== (int) $member->id) {
+            $fail('هذا الكود خاص بعضوة أخرى.');
+        }
         if ($coupon->valid_from && $coupon->valid_from->isFuture()) {
             $fail('كود الخصم لم يبدأ بعد.');
         }

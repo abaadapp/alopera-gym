@@ -1,4 +1,4 @@
-import { BellRing, Building2, Clock, Database, FileClock, FileText, Landmark, MessageCircle, MonitorSmartphone, ScrollText, ShoppingBag, SlidersHorizontal, UserCog, type LucideIcon } from 'lucide-react';
+import { BellRing, Building2, Clock, Database, FileClock, FileText, Landmark, MessageCircle, MonitorSmartphone, ScrollText, ShoppingBag, SlidersHorizontal, UserCog, type LucideIcon, Sparkles } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
 import { NavCard, PageHeader } from '@/Components/ui';
 import { useCan, useShared } from '@/hooks/useShared';
@@ -27,6 +27,7 @@ const SECTIONS: { title: string; items: Entry[] }[] = [
         title: 'المالية والرواتب',
         items: [
             { title: 'الإعدادات المالية', description: 'الحساب الذي تذهب إليه كل طريقة دفع: الصندوق والبنك والبطاقات وPaymob', route: 'club.settings.finance', permission: 'accounting.manage', icon: Landmark, clubWide: true },
+            { title: 'نقاط الولاء', description: 'كم نقطة لكل ريال، وقيمتها، وصلاحيتها، وعلى ماذا تُكتسب', route: 'club.settings.loyalty', permission: 'settings.manage', icon: Sparkles },
             { title: 'إعدادات الرواتب والحضور', description: 'ساعات العمل والساعة الإضافية وحساب صرف الرواتب ومهلة البصمة المكررة', route: 'club.settings.payroll', permission: 'settings.manage', icon: Clock },
         ],
     },
