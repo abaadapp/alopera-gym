@@ -117,8 +117,10 @@ class ReportsAccuracyTest extends TestCase
         $this->post(route('club.purchases.bills.store'), ['supplier_id' => $supplier->id, 'reference' => 'S-1', 'issue_date' => '2026-11-05', 'subtotal' => '100', 'approve' => true])->assertSessionHasNoErrors();
         $bill = $this->asTenant($club, fn () => SupplierBill::sole());
         $this->post(route('club.purchases.bills.pay', $bill), ['account_id' => $bank->id, 'amount' => '60', 'paid_on' => '2026-11-05'])->assertSessionHasNoErrors();
+        $this->proveTransfers($club); // a bank transfer counts once its receipt is approved
         // A second supplier payment entered by mistake and reversed: the bill owes it again.
         $this->post(route('club.purchases.bills.pay', $bill), ['account_id' => $bank->id, 'amount' => '10', 'paid_on' => '2026-11-05'])->assertSessionHasNoErrors();
+        $this->proveTransfers($club); // a bank transfer counts once its receipt is approved
         $this->asTenant($club, fn () => app(SupplierBillService::class)->reversePayment(SupplierPayment::latest('id')->first(), 'خطأ'));
 
         $this->at('2026-11-20 10:00:00');
