@@ -3,10 +3,12 @@
 namespace App\Modules\Messaging\Http\Controllers;
 
 use App\Core\Audit\AuditLogger;
+use App\Core\Support\Phone;
 use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
 use App\Modules\Messaging\Models\AutoReply;
 use App\Modules\Messaging\Models\MessageTemplate;
+use App\Modules\Messaging\Services\OwnerAlerts;
 use App\Modules\Messaging\Services\TemplateCatalog;
 use App\Modules\Messaging\Services\WhatsAppAssistant;
 use App\Modules\Messaging\Services\WhatsAppAutomation;
@@ -64,6 +66,7 @@ class TemplateController extends Controller
                 'notify_class_changes' => $tenant->setting('notify_class_changes'),
             ],
             'assistant' => WhatsAppAssistant::enabled($tenant),
+            'ownerAlerts' => OwnerAlerts::settings($tenant) + ['labels' => OwnerAlerts::CATEGORIES],
         ]);
     }
 
@@ -80,7 +83,12 @@ class TemplateController extends Controller
             'expired_followup_days.*' => ['integer', 'between:1,180'],
             'hour' => ['required', 'integer', 'between:0,23'],
             'assistant' => ['boolean'],
-        ]);
+            'owner_alerts' => ['sometimes', 'array'],
+            'owner_alerts.enabled' => ['boolean'],
+            'owner_alerts.phone' => ['nullable', 'required_if:owner_alerts.enabled,true', 'string', 'max:20', 'regex:/^[+0-9٠-٩\s-]{8,20}$/u'],
+            'owner_alerts.categories' => ['array'],
+            'owner_alerts.categories.*' => ['boolean'],
+        ], [], ['owner_alerts.phone' => 'رقم واتساب صاحبة العمل']);
 
         $before = ['off' => $tenant->setting('whatsapp_automation.off', []), 'enabled' => $tenant->setting('whatsapp_automation.enabled', []), 'hour' => WhatsAppAutomation::hour($tenant),
             'expiry_reminder_days' => $tenant->setting('expiry_reminder_days'), 'expired_followup_days' => $tenant->setting('expired_followup_days')];
@@ -108,7 +116,12 @@ class TemplateController extends Controller
             'whatsapp_automation' => ['off' => $after['off'], 'enabled' => $after['enabled'], 'enabled_since' => $since, 'hour' => $after['hour']],
             'expiry_reminder_days' => $after['expiry_reminder_days'],
             'expired_followup_days' => $after['expired_followup_days'],
-        ] + ($request->has('assistant') ? ['whatsapp_assistant' => ['enabled' => (bool) $data['assistant']]] : []));
+        ] + ($request->has('assistant') ? ['whatsapp_assistant' => ['enabled' => (bool) $data['assistant']]] : [])
+          + ($request->has('owner_alerts') ? ['owner_alerts' => [
+              'enabled' => (bool) ($data['owner_alerts']['enabled'] ?? false),
+              'phone' => Phone::normalize((string) ($data['owner_alerts']['phone'] ?? '')),
+              'categories' => collect(OwnerAlerts::CATEGORIES)->mapWithKeys(fn ($c, $key) => [$key => (bool) ($data['owner_alerts']['categories'][$key] ?? true)])->all(),
+          ]] : []));
         $tenant->save();
         $audit->logChanges('whatsapp.automation_changed', $tenant, $before, $after);
 

@@ -246,12 +246,23 @@ final class WhatsAppService
      */
     public function queueStaffTemplate(User $user, string $key, array $values, ?Model $related, string $dedupeKey): ?Message
     {
+        return $this->queueInternalTemplate((string) $user->phone, $key, $values, $dedupeKey, $related);
+    }
+
+    /**
+     * Queue an approved template to someone of the club itself (a staff member, the owner's own number): no member,
+     * no chat, no consent of a customer's. Null when WhatsApp is off or this dedupe key was already used.
+     *
+     * @param  array<string, string>  $values
+     */
+    public function queueInternalTemplate(string $phone, string $key, array $values, string $dedupeKey, ?Model $related = null): ?Message
+    {
         if (! $this->enabled() || Message::where('dedupe_key', $dedupeKey)->exists()) {
             return null;
         }
 
         $template = MessageTemplate::where('key', $key)->first();
-        $phone = Phone::normalize($user->phone);
+        $phone = Phone::normalize($phone);
         $skip = match (true) {
             ! $template => 'template_missing',
             ! $template->isUsable() => 'template_not_approved',
