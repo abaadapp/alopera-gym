@@ -241,8 +241,10 @@ final class ReportService
                 'collection_rate' => $issued > 0 ? round($collectedOnIssued / $issued * 100, 1) : 0,
                 'refunds' => round((float) $this->in(Payment::completed()->where('kind', Payment::KIND_REFUND)->whereBetween('paid_at', [$from, $end]), $branch)->sum('amount'), 3),
                 'credit_notes' => round((float) $this->in(CreditNote::whereBetween('created_at', [$from, $end]), $branch)->sum('amount'), 3),
+                // What the completed sales came to, as تقرير المبيعات counts them: after the discount on the whole sale
+                // (the lines' amounts are before it).
                 'product_sales' => PermissionRegistry::moduleEnabled('sales')
-                    ? round((float) SaleItem::whereHas('sale', fn ($q) => $this->in($q->where('status', Sale::COMPLETED)->whereRaw(Sale::COMPLETED_AT.' between ? and ?', [$from, $end]), $branch))->sum('line_total'), 3)
+                    ? round((float) $this->in(Sale::where('status', Sale::COMPLETED)->whereRaw(Sale::COMPLETED_AT.' between ? and ?', [$from, $end]), $branch)->sum('total'), 3)
                     : 0,
             ];
         }
