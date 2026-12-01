@@ -13,6 +13,7 @@ Route::middleware('can:website.manage')->prefix('website')->name('website.')->gr
     Route::put('/draft', [SiteBuilderController::class, 'saveDraft'])->name('draft.save');
     Route::post('/publish', [SiteBuilderController::class, 'publish'])->middleware('throttle:20,1')->name('publish');
     Route::post('/discard', [SiteBuilderController::class, 'discard'])->name('discard');
+    Route::put('/prices', [SiteBuilderController::class, 'quickPrice'])->middleware(['can:plans.manage', 'throttle:60,1'])->name('prices.update');
     Route::post('/revisions/{revision}/restore', [SiteBuilderController::class, 'restore'])->whereNumber('revision')->middleware('throttle:20,1')->name('revisions.restore');
     Route::get('/preview', [SiteBuilderController::class, 'preview'])->name('preview');
     // The visual editor: the page drawn from the edits open in the editor, saved or not, as the owner types.
