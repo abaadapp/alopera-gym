@@ -71,7 +71,7 @@ class SiteController extends Controller
     public function programs(): Response
     {
         return $this->sitePage('programs', 'Site/Programs', [
-            'programs' => Program::public()->orderBy('sort')->get()->map(fn ($p) => $this->program($p)),
+            'programs' => Program::listed()->orderBy('sort')->get()->map(fn ($p) => $this->program($p)),
         ]);
     }
 

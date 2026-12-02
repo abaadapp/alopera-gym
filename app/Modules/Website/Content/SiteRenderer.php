@@ -166,7 +166,7 @@ final class SiteRenderer
         return $this->pages[$href] ??= match ($href) {
             '@join' => $this->signup && MembershipPlan::public()->exists(),
             '@plans' => MembershipPlan::public()->exists() || PtPackage::where('is_active', true)->where('is_public', true)->exists(),
-            '@programs' => Program::public()->exists(),
+            '@programs' => Program::listed()->exists(),
             '@trainers' => Trainer::public()->exists(),
             '@schedule' => ClassSession::where('status', ClassSession::SCHEDULED)->whereHas('program', fn ($q) => $q->where('is_public', true)->where('is_active', true))
                 ->between(CarbonImmutable::today(), CarbonImmutable::today()->addDays(7))->exists(),
@@ -261,7 +261,7 @@ final class SiteRenderer
             case 'hero':
                 return ['next_class' => ($data['show_next_class'] ?? false) ? $this->nextClass() : null];
             case 'programs':
-                return ['programs' => Program::public()->orderBy('sort')->limit($limit(6))->get()->map(fn (Program $p) => ['name' => SiteLanguage::pick($p->name, $p->name_en), 'description' => SiteLanguage::pick($p->description, $p->description_en)] + $p->only('id', 'category', 'level', 'duration_minutes') + ['image_url' => $p->imageUrl()])->all(), 'all_url' => route('site.programs')];
+                return ['programs' => Program::listed()->orderBy('sort')->limit($limit(6))->get()->map(fn (Program $p) => ['name' => SiteLanguage::pick($p->name, $p->name_en), 'description' => SiteLanguage::pick($p->description, $p->description_en)] + $p->only('id', 'category', 'level', 'duration_minutes') + ['image_url' => $p->imageUrl()])->all(), 'all_url' => route('site.programs')];
             case 'trainers':
                 // The limit is per group, so a long list of trainers never pushes the nutritionists off the section.
                 $groups = self::teamGroups($limit(4), self::teamLabels($data));

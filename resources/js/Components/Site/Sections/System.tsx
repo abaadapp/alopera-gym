@@ -319,7 +319,7 @@ export function PackagesGrid({ packages, currency, contactUrl }: { packages: Pac
                     p.sessions_count > 0
                         ? (nutrition ? `${t('جلسات المتابعة')}: ${sessionsText(p.sessions_count, t, english)}` : sessionsText(p.sessions_count, t, english))
                         : t('بلا جلسات متابعة'),
-                    p.sessions_count > 0 && p.session_minutes > 0 ? t(':count دقيقة للجلسة', { count: p.session_minutes }) : null,
+                    p.service === 'training' && p.sessions_count > 0 && p.session_minutes > 0 ? t(':count دقيقة للجلسة', { count: p.session_minutes }) : null,
                     p.duration_label ? `${nutrition ? t('مدة المتابعة') : t('الصلاحية')}: ${p.duration_label}` : null,
                 ].filter(Boolean) as string[];
                 return (
