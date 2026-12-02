@@ -133,13 +133,13 @@ final class SectionTypes
                 'defaults' => ['eyebrow' => '', 'title' => '', 'days' => 7, 'show_trainer' => true],
             ],
             'trainers' => [
-                'label' => 'المدربات',
-                'description' => 'فريق التدريب وصوره من النظام.',
+                'label' => 'فريق التدريب والتغذية',
+                'description' => 'المدربات وأخصائيات التغذية من النظام، كل فئة في مجموعة.',
                 'group' => 'system',
-                'source' => 'من «المدربين» في النظام: من كان ظاهرًا في الموقع، بصورته ونبذته فقط.',
+                'source' => 'من «فريق التدريب» في النظام: من كانت ظاهرة في الموقع ونشطة، بصورتها ومسماها ونبذتها فقط، بترتيب اللوحة.',
                 'tone' => 'white',
-                'fields' => [$eyebrow, $title, $subtitle, self::number('limit', 'أقصى عدد', 1, 12)],
-                'defaults' => ['eyebrow' => '', 'title' => '', 'subtitle' => '', 'limit' => 4],
+                'fields' => [$eyebrow, $title, $subtitle, self::text('trainers_label', 'عنوان مجموعة المدربات', 60), self::text('nutritionists_label', 'عنوان مجموعة أخصائيات التغذية', 60), self::number('limit', 'أقصى عدد في كل مجموعة', 1, 12)],
+                'defaults' => ['eyebrow' => '', 'title' => 'فريق التدريب والتغذية', 'subtitle' => '', 'trainers_label' => 'المدربات', 'nutritionists_label' => 'أخصائيات التغذية', 'limit' => 4],
             ],
             'plans' => [
                 'label' => 'الباقات',

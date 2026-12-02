@@ -107,6 +107,8 @@ final class SiteRenderer
                 'pages' => collect(SitePages::of($doc))->map(fn (array $page) => array_diff_key($page, ['body' => true]))->all(),
                 // The featured plan's tag as the owner wrote it in the plans section, the same on every page that lists plans.
                 'featured_label' => (string) (collect($doc['sections'] ?? [])->firstWhere('type', 'plans')['data']['featured_label'] ?? '') ?: null,
+                // The team groups' headings as the owner wrote them in the team section, for the team page too.
+                'team_labels' => self::teamLabels(collect($doc['sections'] ?? [])->firstWhere('type', 'trainers')['data'] ?? null),
             ],
             'page' => ['sections' => $sections],
             'site' => $this->siteInfo($doc),
@@ -261,7 +263,10 @@ final class SiteRenderer
             case 'programs':
                 return ['programs' => Program::public()->orderBy('sort')->limit($limit(6))->get()->map(fn (Program $p) => ['name' => SiteLanguage::pick($p->name, $p->name_en), 'description' => SiteLanguage::pick($p->description, $p->description_en)] + $p->only('id', 'category', 'level', 'duration_minutes') + ['image_url' => $p->imageUrl()])->all(), 'all_url' => route('site.programs')];
             case 'trainers':
-                return ['trainers' => Trainer::public()->orderBy('sort')->limit($limit(4))->get()->map(fn (Trainer $t) => ['id' => $t->id, 'name' => SiteLanguage::pick($t->name, $t->name_en), 'bio' => SiteLanguage::pick($t->bio, $t->bio_en), 'specialties' => SiteLanguage::pickList($t->specialties, $t->specialties_en), 'photo_url' => $t->photoUrl()])->all(), 'all_url' => route('site.trainers')];
+                // The limit is per group, so a long list of trainers never pushes the nutritionists off the section.
+                $groups = self::teamGroups($limit(4), self::teamLabels($data));
+
+                return ['groups' => $groups, 'trainers' => array_merge(...array_column($groups, 'trainers')), 'all_url' => route('site.trainers')];
             case 'plans':
                 return ['plans' => $this->plans($limit(3)), 'all_url' => route('site.plans'), 'currency' => $this->tenant->currency];
             case 'join':
@@ -314,6 +319,60 @@ final class SiteRenderer
             'contact' => true,
             default => false,
         };
+    }
+
+    /**
+     * The team as the site shows it: trainers, then nutritionists, each group public and active only, in the panel's
+     * order, at most $limit each. A group with nobody in it is left out. A role the site does not know reads as a
+     * trainer, the default.
+     *
+     * @param  array<string, string>  $labels  role => the group's heading
+     * @return list<array{role: string, label: string, trainers: list<array<string, mixed>>}>
+     */
+    public static function teamGroups(?int $limit, array $labels): array
+    {
+        $groups = [];
+        foreach (array_keys(Trainer::ROLES) as $role) {
+            $people = Trainer::public()
+                ->when($role === Trainer::NUTRITIONIST, fn ($q) => $q->where('role', Trainer::NUTRITIONIST), fn ($q) => $q->where(fn ($q) => $q->where('role', '!=', Trainer::NUTRITIONIST)->orWhereNull('role')))
+                ->orderBy('sort')->orderBy('id')->when($limit, fn ($q) => $q->limit($limit))->get();
+            if ($people->isNotEmpty()) {
+                $groups[] = ['role' => $role, 'label' => $labels[$role] ?? '', 'trainers' => $people->map(fn (Trainer $t) => self::teamCard($t))->all()];
+            }
+        }
+
+        return $groups;
+    }
+
+    /** Only what a visitor may see of a member of the team: no phone, e-mail or account. @return array<string, mixed> */
+    public static function teamCard(Trainer $t): array
+    {
+        return [
+            'id' => $t->id,
+            'role' => $t->roleKey(),
+            'name' => SiteLanguage::pick($t->name, $t->name_en),
+            'title' => SiteLanguage::pick($t->title, $t->title_en),
+            'bio' => SiteLanguage::pick($t->bio, $t->bio_en),
+            'specialties' => SiteLanguage::pickList($t->specialties, $t->specialties_en),
+            'color' => $t->color,
+            'photo_url' => $t->photoUrl(),
+        ];
+    }
+
+    /**
+     * The two groups' headings, as the owner wrote them in the team section (already in the page's language). A
+     * document saved before the headings existed has no value for them and takes the default heading; one the owner
+     * emptied stays empty (no heading over that group).
+     *
+     * @param  array<string, mixed>|null  $data
+     * @return array<string, string>
+     */
+    public static function teamLabels(?array $data): array
+    {
+        $defaults = SectionTypes::get('trainers')['defaults'];
+        $label = fn (string $key) => is_string($data[$key] ?? null) ? $data[$key] : SiteLanguage::word($defaults[$key]);
+
+        return [Trainer::TRAINER => $label('trainers_label'), Trainer::NUTRITIONIST => $label('nutritionists_label')];
     }
 
     /** @return list<array<string, mixed>> */

@@ -153,10 +153,22 @@ export interface PlanFeed {
 
 export interface TrainerFeed {
     id: number;
+    /** trainer | nutritionist (Trainer::ROLES); absent on older feeds, read as trainer. */
+    role?: string;
     name: string;
+    /** The job title the owner wrote in the panel, shown under the name. */
+    title?: string | null;
     bio: string | null;
     specialties: string[] | null;
+    color?: string | null;
     photo_url: string | null;
+}
+
+/** One group of the team section: trainers or nutritionists, with the heading from the section. */
+export interface TeamGroupFeed {
+    role: string;
+    label: string;
+    trainers: TrainerFeed[];
 }
 
 export interface ProgramFeed {
@@ -213,7 +225,7 @@ export interface RenderedSection {
      * System data for the dynamic types:
      * programs → { programs: ProgramFeed[], all_url }
      * schedule → { days: { date, label, sessions: SessionFeed[] }[], booking_url, schedule_url }
-     * trainers → { trainers: TrainerFeed[], all_url }
+     * trainers → { groups: TeamGroupFeed[], trainers: TrainerFeed[] (every group, in order), all_url }
      * plans → { plans: PlanFeed[], all_url, currency }
      * products → { products: ProductFeed[], shop_url, currency }
      * posts → { posts: PostFeed[], all_url }
@@ -237,6 +249,8 @@ export interface SiteChrome {
     pages: Record<PageKey, PageText>;
     /** The featured plan's tag from the plans section («باقة مميزة» by default). */
     featured_label?: string | null;
+    /** The team groups' headings from the team section, by role (trainer, nutritionist). */
+    team_labels?: Record<string, string>;
 }
 
 export interface SitePage {

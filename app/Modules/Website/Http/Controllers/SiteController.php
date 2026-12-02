@@ -11,7 +11,6 @@ use App\Modules\Gym\Models\ClassSession;
 use App\Modules\Gym\Models\MembershipPlan;
 use App\Modules\Gym\Models\Program;
 use App\Modules\Gym\Models\PtPackage;
-use App\Modules\Gym\Models\Trainer;
 use App\Modules\Website\Content\SiteContent;
 use App\Modules\Website\Content\SiteRenderer;
 use App\Modules\Website\Http\RendersSite;
@@ -83,7 +82,8 @@ class SiteController extends Controller
     public function trainers(): Response
     {
         return $this->sitePage('trainers', 'Site/Trainers', [
-            'trainers' => Trainer::public()->orderBy('sort')->get()->map(fn ($t) => $this->trainer($t)),
+            // Trainers, then nutritionists; each group's heading comes from the team section (chrome.team_labels).
+            'groups' => SiteRenderer::teamGroups(null, []),
         ]);
     }
 
@@ -193,12 +193,5 @@ class SiteController extends Controller
     {
         return ['name' => SiteLanguage::pick($p->name, $p->name_en), 'description' => SiteLanguage::pick($p->description, $p->description_en)]
             + $p->only('id', 'slug', 'category', 'level', 'color', 'duration_minutes') + ['image_url' => $p->imageUrl()];
-    }
-
-    /** @return array<string, mixed> */
-    private function trainer(Trainer $t): array
-    {
-        return ['name' => SiteLanguage::pick($t->name, $t->name_en), 'bio' => SiteLanguage::pick($t->bio, $t->bio_en), 'specialties' => SiteLanguage::pickList($t->specialties, $t->specialties_en)]
-            + $t->only('id', 'color') + ['photo_url' => $t->photoUrl()];
     }
 }

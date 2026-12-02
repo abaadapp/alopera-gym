@@ -11,7 +11,7 @@ import { cn } from '@/lib/cn';
 import { currencyLabel, date as fmtDate, phone as fmtPhone, whatsappUrl } from '@/lib/format';
 import { useLocale, useT } from '@/lib/i18n';
 import { planAccess, say } from '@/lib/plan-access';
-import type { PlanFeed, PostFeed, ProductFeed, ProgramFeed, SessionFeed, TrainerFeed } from '@/types/site';
+import type { PlanFeed, PostFeed, ProductFeed, ProgramFeed, SessionFeed, TeamGroupFeed, TrainerFeed } from '@/types/site';
 import { Diamond, PhotoFrame, SectionHeading, SectionShell, bodyText, hairline, isDark, metaText, priceText, siteCard, twoDigits } from '../ui';
 import { bool, link, str, type SectionProps } from './types';
 
@@ -146,17 +146,57 @@ export function Schedule({ section, joined }: SectionProps) {
     );
 }
 
+/** A member of the team without a photo gets the first letter of her name, never a stand-in picture of a person. */
+export const teamInitial = (name: string) => name.replace(/^(الكوتش|كوتش|المدربة|الأخصائية|Coach)\s+/u, '').trim().charAt(0);
+
+/** The job title under the name: the one written in the panel, else (records from before titles) her first specialty. */
+export const jobTitle = (t: TrainerFeed): string => (t.title ?? '').trim() || ((t.specialties ?? [])[0] ?? '');
+
+/** Her specialties as pills, less the one already shown as her title. */
+export const teamTags = (t: TrainerFeed): string[] => ((t.title ?? '').trim() ? (t.specialties ?? []) : (t.specialties ?? []).slice(1));
+
+/**
+ * The team in its groups, trainers then nutritionists, as the server sends them. A feed from before the groups is one
+ * group without a heading.
+ */
+export function teamGroups(feed: Record<string, unknown> | undefined): TeamGroupFeed[] {
+    const groups = arr<TeamGroupFeed>(feed?.groups).map((g) => ({ ...g, trainers: arr<TrainerFeed>(g.trainers) })).filter((g) => g.trainers.length > 0);
+    if (groups.length > 0) return groups;
+    const all = arr<TrainerFeed>(feed?.trainers);
+    return all.length > 0 ? [{ role: 'trainer', label: '', trainers: all }] : [];
+}
+
+function TeamCard({ t, tone, framed }: { t: TrainerFeed; tone: SectionProps['section']['tone']; framed: boolean }) {
+    const title = jobTitle(t);
+    const tags = teamTags(t);
+    return (
+        <article className="flex min-w-0 flex-col gap-3">
+            {t.photo_url ? (
+                <PhotoFrame src={t.photo_url} alt={t.name} className="aspect-[4/5] w-full" />
+            ) : (
+                <span aria-hidden data-placeholder="initial" className={cn('grid place-items-center font-bold text-[var(--site-gold)]', framed ? 'aspect-[4/5] w-full rounded-[18px] text-[56px]' : 'size-16 rounded-full text-2xl', isDark(tone) ? 'bg-white/5' : framed ? 'bg-[#F1ECE3]' : 'bg-[#1A1612]')}>{teamInitial(t.name)}</span>
+            )}
+            <div className="flex flex-col gap-0.5 px-0.5">
+                <h4 className="m-0 text-[19px] font-bold break-words sm:text-[21px]">{t.name}</h4>
+                {title && <span className="text-[15px] text-[var(--site-accent)]">{title}</span>}
+            </div>
+            {tags.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                    {tags.map((tag) => <span key={tag} className={cn('rounded-full border px-2.5 py-0.5 text-xs', isDark(tone) ? 'border-white/20 text-[#CFC7B8]' : 'border-[rgba(26,22,18,0.14)] text-[#5E5648]')}>{tag}</span>)}
+                </div>
+            )}
+            {t.bio && <p className={cn('m-0 line-clamp-4 text-sm leading-6 whitespace-pre-line', metaText(tone))}>{t.bio}</p>}
+        </article>
+    );
+}
+
 export function Trainers({ section, joined }: SectionProps) {
     const d = section.data;
-    const trainers = arr<TrainerFeed>(section.feed?.trainers);
-    if (trainers.length === 0) return null;
-    const role = (t: TrainerFeed) => (t.specialties ?? [])[0] ?? '';
-    const tags = (t: TrainerFeed) => (t.specialties ?? []).slice(1);
+    const groups = teamGroups(section.feed);
+    if (groups.length === 0) return null;
     const tone = section.tone;
-    // No photo is invented: a trainer without one gets her initial on the soft frame, and when none has a photo
-    // the frames go and the initials sit in small circles instead.
-    const anyPhoto = trainers.some((t) => !!t.photo_url);
-    const initial = (t: TrainerFeed) => t.name.replace(/^(الكوتش|كوتش|المدربة|Coach)\s+/u, '').trim().charAt(0);
+    // Each group's heading shows when both groups are there; one group alone needs none under the section's title.
+    const headed = groups.length > 1;
     return (
         <SectionShell section={section} joined={joined}>
             <div className="flex flex-col gap-10 lg:gap-12">
@@ -164,28 +204,16 @@ export function Trainers({ section, joined }: SectionProps) {
                     <SectionHeading eyebrow={str(d.eyebrow)} title={str(d.title)} tone={tone} />
                     {str(d.subtitle) && <p className={cn('m-0 max-w-[460px] text-[17px] leading-8 whitespace-pre-line', bodyText(tone))}>{str(d.subtitle)}</p>}
                 </div>
-                {/* The design's row of trainer cards: the whole photo, the name, the role in gold, then her specialties as pills. */}
-                <div className="grid grid-cols-2 gap-x-4 gap-y-9 sm:gap-x-5 lg:grid-cols-4">
-                    {trainers.map((t) => (
-                        <article key={t.id} className="flex min-w-0 flex-col gap-3">
-                            {t.photo_url ? (
-                                <PhotoFrame src={t.photo_url} alt={t.name} className="aspect-[4/5] w-full" />
-                            ) : (
-                                <span aria-hidden className={cn('grid place-items-center font-bold text-[var(--site-gold)]', anyPhoto ? 'aspect-[4/5] w-full rounded-[18px] text-[56px]' : 'size-16 rounded-full text-2xl', isDark(tone) ? 'bg-white/5' : anyPhoto ? 'bg-[#F1ECE3]' : 'bg-[#1A1612]')}>{initial(t)}</span>
-                            )}
-                            <div className="flex flex-col gap-0.5 px-0.5">
-                                <h3 className="m-0 text-[19px] font-bold break-words sm:text-[21px]">{t.name}</h3>
-                                {role(t) && <span className="text-[15px] text-[var(--site-accent)]">{role(t)}</span>}
-                            </div>
-                            {tags(t).length > 0 && (
-                                <div className="flex flex-wrap gap-1.5">
-                                    {tags(t).map((tag) => <span key={tag} className={cn('rounded-full border px-2.5 py-0.5 text-xs', isDark(tone) ? 'border-white/20 text-[#CFC7B8]' : 'border-[rgba(26,22,18,0.14)] text-[#5E5648]')}>{tag}</span>)}
-                                </div>
-                            )}
-                            {!tags(t).length && t.bio && <p className={cn('m-0 line-clamp-3 text-sm leading-6', metaText(tone))}>{t.bio}</p>}
-                        </article>
-                    ))}
-                </div>
+                {groups.map((g) => (
+                    <div key={g.role} data-team-group={g.role} className="flex flex-col gap-6">
+                        {headed && g.label && <h3 className={cn('m-0 border-b pb-3 text-[20px] font-bold sm:text-[22px]', hairline(tone))}>{g.label}</h3>}
+                        {/* The design's row of cards: the whole photo (or her initial), the name, the title in gold, specialties, then the bio.
+                            When nobody in the group has a photo the frames go and the initials sit in small circles. */}
+                        <div className="grid grid-cols-2 gap-x-4 gap-y-9 sm:gap-x-5 lg:grid-cols-4">
+                            {g.trainers.map((t) => <TeamCard key={t.id} t={t} tone={tone} framed={g.trainers.some((x) => !!x.photo_url)} />)}
+                        </div>
+                    </div>
+                ))}
             </div>
         </SectionShell>
     );
