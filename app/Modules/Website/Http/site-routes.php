@@ -54,6 +54,9 @@ Route::get('/invoice/{token}/pdf', [PayController::class, 'invoicePdf'])->where(
 // Gift memberships (#192): buy a published plan as a gift, its card at a secret link, and claiming it.
 Route::get('/gift/plan/{plan}', [GiftSiteController::class, 'create'])->whereNumber('plan')->name('site.gift.create');
 Route::post('/gift/plan/{plan}', [GiftSiteController::class, 'store'])->whereNumber('plan')->middleware('throttle:public-forms')->name('site.gift.store');
+// The same for a published training or nutrition package (package gifts, 2026-12-02).
+Route::get('/gift/package/{package}', [GiftSiteController::class, 'createPackage'])->whereNumber('package')->name('site.gift.package.create');
+Route::post('/gift/package/{package}', [GiftSiteController::class, 'storePackage'])->whereNumber('package')->middleware('throttle:public-forms')->name('site.gift.package.store');
 Route::get('/gift/{token}', [GiftSiteController::class, 'show'])->where('token', '[A-Za-z0-9]{48}')->middleware(['throttle:portal', PrivateLinkPage::class])->name('site.gift.show');
 // The recipient's WhatsApp number, confirmed by her message from it before the gift is paid (the buyer's own page).
 Route::get('/gift/{token}/verify', [GiftSiteController::class, 'verify'])->where('token', '[A-Za-z0-9]{48}')->middleware(['throttle:portal', PrivateLinkPage::class])->name('site.gift.verify');

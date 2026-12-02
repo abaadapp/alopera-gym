@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GIFT_DELIVERY_TONE, GIFT_EVENTS, GIFT_FILTERS, GIFT_LANGUAGES, defaultGiftPayment, giftCancelReason, giftForAnotherNumber, giftPaymentChoices, giftSource, redeemErrorStep, redeemGeneralErrors } from '@/lib/gifts';
+import { GIFT_DELIVERY_TONE, GIFT_EVENTS, GIFT_FILTERS, GIFT_KINDS, GIFT_LANGUAGES, defaultGiftPayment, giftKindsOffered, giftCancelReason, giftForAnotherNumber, giftPaymentChoices, giftSource, redeemErrorStep, redeemGeneralErrors } from '@/lib/gifts';
 import { giftStatus, invoiceType, label } from '@/lib/labels';
 
 const STATUSES = ['pending', 'paid', 'redeemed', 'expired', 'cancelled', 'refunded'];
@@ -74,5 +74,13 @@ describe('«هدايا الاشتراكات» in the panel (#192)', () => {
         // #203/#204: may have arrived — never shown as a failure.
         expect(GIFT_DELIVERY_TONE.uncertain).not.toBe('red');
         for (const e of ['gift.phone_verified', 'gift.recipient_changed', 'gift.whatsapp_queued', 'gift.whatsapp_resent', 'gift.whatsapp_failed', 'gift.whatsapp_uncertain']) expect(GIFT_EVENTS[e]).toBeTruthy();
+    });
+
+    it('offers a gift type only when something of it can be given: membership, training, nutrition, in that order', () => {
+        expect(GIFT_KINDS.map((k) => k.value)).toEqual(['membership', 'training', 'nutrition']);
+        expect(giftKindsOffered([{}], [])).toEqual(['membership']);
+        expect(giftKindsOffered([], [{ kind: 'nutrition' }])).toEqual(['nutrition']);
+        expect(giftKindsOffered([{}], [{ kind: 'nutrition' }, { kind: 'training' }])).toEqual(['membership', 'training', 'nutrition']);
+        expect(giftKindsOffered([], [])).toEqual([]);
     });
 });

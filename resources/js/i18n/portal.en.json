@@ -127,5 +127,9 @@
     "هذه الهدية مخصصة لرقم جوال آخر. استلميها بالحساب المسجّل برقم المستلمة، أو اطلبي تفعيلها من استقبال النادي.": "This gift is meant for another mobile number. Redeem it with the account registered with the recipient's number, or ask the club's reception to activate it.",
     "اشتراك لم يكتمل دفعه": "A membership not paid yet",
     "لم يُصدر اشتراككِ بعد: يُصدر ويُفعَّل فور تأكيد الدفع.": "Your membership is not issued yet: it is issued and activated as soon as the payment is confirmed.",
-    "أكملي الدفع": "Complete the payment"
+    "أكملي الدفع": "Complete the payment",
+    "تبدأ الباقة اليوم عند تأكيد الاستلام، وتُحسب صلاحيتها من اليوم.": "The package starts today when you confirm, and its validity counts from today.",
+    "نوع الهدية": "Gift type",
+    "الجلسات والصلاحية": "Sessions and validity",
+    "اليوم": "Today"
 }

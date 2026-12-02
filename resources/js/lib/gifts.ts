@@ -22,7 +22,15 @@ export interface GiftRow {
     /** The giver asked not to be named to the recipient: she reads public_giver_name; staff see giver_name. */
     is_anonymous: boolean;
     public_giver_name: string;
+    /** What is given: a club membership plan, or a training / nutrition package (package gifts). */
+    kind: GiftKind;
+    kind_label: string;
+    kind_label_en: string;
+    /** The plan or the package, as bought (`duration_label`: a plan's length, or a package's sessions and validity). */
     plan: { id: number; name: string; name_en: string | null; duration_label: string | null };
+    /** A package gift's terms as bought; null for a membership. */
+    package: { id: number; service: string; sessions_count: number; session_minutes: number; validity_days: number | null } | null;
+    pt_subscription_id: number | null;
     price: string;
     invoice: { id: number; number: string; status: string; total: string; paid_total: string; balance: string } | null;
     paid_at: string | null;
@@ -42,6 +50,20 @@ export interface GiftRow {
     phone_verified_at: string | null;
     /** Where the gift's WhatsApp message is (GiftWhatsApp::stateOf). */
     delivery: { state: GiftDeliveryState; label: string };
+}
+
+export type GiftKind = 'membership' | 'training' | 'nutrition';
+
+/** The gift types offered when issuing one, in this order (a type shows only when something of it is giftable). */
+export const GIFT_KINDS: { value: GiftKind; label: string }[] = [
+    { value: 'membership', label: 'اشتراك النادي' },
+    { value: 'training', label: 'باقة تدريب شخصي' },
+    { value: 'nutrition', label: 'باقة تغذية' },
+];
+
+/** The gift types that have something to give, in order (a plan open to gifting, or a package of that service). */
+export function giftKindsOffered(plans: readonly unknown[], packages: readonly { kind: GiftKind }[]): GiftKind[] {
+    return GIFT_KINDS.map((k) => k.value).filter((k) => (k === 'membership' ? plans.length > 0 : packages.some((p) => p.kind === k)));
 }
 
 export type GiftDeliveryState = 'not_due' | 'waiting' | 'sending' | 'sent' | 'delivered' | 'read' | 'failed' | 'uncertain' | 'closed';

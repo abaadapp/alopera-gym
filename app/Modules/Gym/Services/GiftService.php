@@ -16,13 +16,18 @@ use App\Modules\Finance\Services\InvoiceService;
 use App\Modules\Gym\Models\GiftMembership;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\MembershipPlan;
+use App\Modules\Gym\Models\PtPackage;
+use App\Modules\Gym\Models\Trainer;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Gift memberships (#192): an existing plan bought for someone else, redeemed once into a membership.
+ * Gift memberships (#192): an existing plan bought for someone else, redeemed once into a membership — or, since the
+ * client's change request of 2026-12-02, a personal-training or nutrition package (PtPackage), redeemed once into a
+ * PtSubscription sold through PtService with the gift (zero invoice, activated by ActivatePaidItems). Same table,
+ * same invoice, payment, link, WhatsApp, expiry, cancellation and credit-note rules for every kind.
  *
  * Money: the gift is sold on its own invoice (one line, `gift_membership`) and paid only through PaymentService or a
  * signed Paymob notice. InvoicePaid → ActivatePaidItems → {@see markPaid()} is the only way a gift becomes redeemable.
@@ -56,10 +61,13 @@ final class GiftService
      *
      * @param  array{giver_name: string, giver_phone?: string|null, giver_email?: string|null, recipient_name: string, recipient_phone: string, message?: string|null, message_language?: string|null, is_anonymous?: bool|null, branch_id?: int|null}  $data
      */
-    public function issue(MembershipPlan $plan, array $data, string $source): GiftMembership
+    public function issue(MembershipPlan|PtPackage $item, array $data, string $source): GiftMembership
     {
-        if (! $plan->is_active || ! $plan->giftable) {
-            throw new BusinessRuleException('gift.plan', 'هذه الباقة غير متاحة للإهداء.', 'membership_plan_id');
+        $package = $item instanceof PtPackage ? $item : null;
+        if (! $item->is_active || ! $item->giftable) {
+            throw $package
+                ? new BusinessRuleException('gift.package', 'هذه الباقة غير متاحة للإهداء.', 'pt_package_id')
+                : new BusinessRuleException('gift.plan', 'هذه الباقة غير متاحة للإهداء.', 'membership_plan_id');
         }
         if ($refusal = $plan->offerRefusal()) {
             throw new BusinessRuleException('gift.offer_window', $refusal, 'membership_plan_id');
@@ -69,14 +77,21 @@ final class GiftService
             throw new BusinessRuleException('gift.recipient_phone', 'أدخل رقم واتساب صحيحًا للمستلمة.', 'recipient_phone');
         }
 
-        return DB::transaction(function () use ($plan, $data, $source, $recipientPhone) {
+        return DB::transaction(function () use ($item, $package, $data, $source, $recipientPhone) {
             $token = Str::random(48);
-            $gift = GiftMembership::create([
+            $gift = new GiftMembership([
+                'kind' => $package ? $package->serviceKind() : GiftMembership::KIND_MEMBERSHIP,
+                'membership_plan_id' => $package ? null : $item->id,
+                'pt_package_id' => $package?->id,
+            ]);
+            // The terms as bought: a plan's snapshot (its length and access), or the package's (sessions, validity).
+            $snapshot = $package ? $package->snapshot() : $item->snapshot() + ['name_en' => $item->name_en, 'duration_label' => $item->durationLabel()];
+            $gift->plan_snapshot = $snapshot;
+            $gift->fill([
                 'branch_id' => $data['branch_id'] ?? null,
                 'number' => NumberSequence::next('gift'),
-                'membership_plan_id' => $plan->id,
-                'plan_snapshot' => $plan->snapshot() + ['name_en' => $plan->name_en, 'duration_label' => $plan->durationLabel()],
-                'price' => Money::normalize($plan->price),
+                'plan_snapshot' => $package ? $snapshot + ['duration_label' => $gift->itemDuration()] : $snapshot,
+                'price' => Money::normalize($item->price),
                 'source' => $source === 'site' ? 'site' : 'staff',
                 'giver_name' => trim($data['giver_name']),
                 'giver_phone' => filled($data['giver_phone'] ?? null) ? Phone::normalize($data['giver_phone']) : null,
@@ -91,12 +106,12 @@ final class GiftService
                 'token_hash' => GiftMembership::hashToken($token),
                 'token' => $token,
                 'created_by' => Auth::guard('web')->id(),
-            ]);
+            ])->save();
 
             // A free plan is paid on issue: InvoicePaid reaches markPaid() through the invoice's line, before invoice_id
             // is saved below (only that column is written, so the paid status stays).
             $invoice = $this->invoices->issue(null, [[
-                'description' => 'هدية اشتراك '.$gift->number.' — '.$plan->name.' ('.$plan->durationLabel().')، إلى '.$gift->recipient_name,
+                'description' => ($package ? 'هدية '.GiftMembership::KIND_LABELS[$gift->kind()] : 'هدية اشتراك').' '.$gift->number.' — '.$item->name.' ('.$gift->itemDuration().')، إلى '.$gift->recipient_name,
                 'unit_price' => $gift->price,
                 'itemable' => $gift,
             ]], [
@@ -104,11 +119,11 @@ final class GiftService
                 'branch_id' => $gift->branch_id,
                 'customer_phone' => $gift->giver_phone,
                 'customer_email' => $gift->giver_email,
-                'notes' => 'تبدأ مدة الباقة يوم يختاره المستلم عند استرداد الهدية.',
+                'notes' => $package ? 'تبدأ الباقة يوم تستلم المستلمة الهدية.' : 'تبدأ مدة الباقة يوم يختاره المستلم عند استرداد الهدية.',
             ], $gift->giver_name);
 
             $gift->forceFill(['invoice_id' => $invoice->id])->save();
-            $this->audit->log('gift.created', $gift, ['number' => $gift->number, 'source' => $gift->source, 'invoice' => $invoice->number, 'language' => $gift->messageLanguage(), 'anonymous' => $gift->is_anonymous]);
+            $this->audit->log('gift.created', $gift, ['number' => $gift->number, 'kind' => $gift->kind(), 'source' => $gift->source, 'invoice' => $invoice->number, 'language' => $gift->messageLanguage(), 'anonymous' => $gift->is_anonymous]);
 
             return app(GiftWhatsApp::class)->newCode($gift->refresh());
         });
@@ -141,19 +156,21 @@ final class GiftService
     }
 
     /**
-     * Redeem the gift into a membership for $member starting on $startsOn — once, whoever asks first.
+     * Redeem the gift for $member — once, whoever asks first. A plan becomes a membership starting on $startsOn; a
+     * package becomes a PtSubscription that starts the day it is redeemed (as a sold package starts the day it is
+     * paid), with $trainer as its coach when staff pick one (else the package's as bought).
      *
      * @param  'link'|'staff'  $via
      */
-    public function redeem(GiftMembership $gift, Member $member, string $startsOn, string $via, ?CarbonImmutable $today = null): GiftMembership
+    public function redeem(GiftMembership $gift, Member $member, ?string $startsOn, string $via, ?CarbonImmutable $today = null, ?Trainer $trainer = null): GiftMembership
     {
         $today ??= CarbonImmutable::today();
-        $start = CarbonImmutable::parse($startsOn)->startOfDay();
-        if ($start->lt($today) || $start->gt($today->addDays(self::MAX_START_DAYS))) {
+        $start = $gift->isPackage() ? $today : CarbonImmutable::parse((string) $startsOn)->startOfDay();
+        if (! $gift->isPackage() && (blank($startsOn) || $start->lt($today) || $start->gt($today->addDays(self::MAX_START_DAYS)))) {
             throw new BusinessRuleException('gift.start', 'اختر تاريخ بداية من اليوم وحتى 90 يومًا بعده.', 'starts_on');
         }
 
-        return DB::transaction(function () use ($gift, $member, $start, $via, $today) {
+        return DB::transaction(function () use ($gift, $member, $start, $via, $today, $trainer) {
             $invoice = $gift->invoice_id ? Invoice::whereKey($gift->invoice_id)->lockForUpdate()->first() : null;
             $gift = GiftMembership::whereKey($gift->id)->lockForUpdate()->firstOrFail();
 
@@ -162,6 +179,10 @@ final class GiftService
             // is in front of them, may redeem it for another member (the panel shows the number it was meant for).
             if ($via === 'link' && $gift->recipient_phone !== null && Phone::normalize((string) $member->phone) !== $gift->recipient_phone) {
                 throw new BusinessRuleException('gift.not_recipient', 'هذه الهدية مخصصة لرقم جوال آخر. استلميها بالحساب المسجّل برقم المستلمة، أو اطلبي تفعيلها من استقبال النادي.');
+            }
+
+            if ($gift->isPackage()) {
+                return $this->redeemPackage($gift, $member, $via, $trainer);
             }
 
             $plan = MembershipPlan::withTrashed()->findOrFail($gift->membership_plan_id);
@@ -193,6 +214,38 @@ final class GiftService
 
             return $gift;
         });
+    }
+
+    /**
+     * A package gift, inside redeem()'s transaction and locks: the package sold to the recipient through PtService with
+     * the gift (a zero invoice paid on issue; ActivatePaidItems activates it). pt_subscription_id is unique, so a
+     * second redemption that got past the locks still cannot give a second package.
+     */
+    private function redeemPackage(GiftMembership $gift, Member $member, string $via, ?Trainer $trainer): GiftMembership
+    {
+        if ($member->status === Member::BLOCKED) {
+            throw new BusinessRuleException('member.blocked', 'حساب العضو موقوف.');
+        }
+        try {
+            $subscription = app(PtService::class)->sellGift($member, $gift, $trainer, $gift->branch_id ?? $member->branch_id);
+        } catch (BusinessRuleException $e) {
+            throw $e->rule === 'pt.pending'
+                ? new BusinessRuleException('pt.pending', 'لهذا الحساب الباقة نفسها بانتظار الدفع. أكمل دفعها أو ألغِها قبل استلام الهدية.')
+                : $e;
+        }
+
+        $gift->forceFill([
+            'status' => GiftMembership::REDEEMED,
+            'redeemed_at' => now(),
+            'member_id' => $member->id,
+            'pt_subscription_id' => $subscription->id,
+            'redeemed_via' => $via === 'link' ? 'link' : 'staff',
+            'redeemed_by' => Auth::guard('web')->id(),
+        ])->save();
+        $this->audit->log('gift.redeemed', $gift, ['number' => $gift->number, 'kind' => $gift->kind(), 'member_id' => $member->id,
+            'pt_subscription_id' => $subscription->id, 'via' => $gift->redeemed_via, 'trainer_id' => $subscription->trainer_id]);
+
+        return $gift;
     }
 
     /** Why this gift cannot be redeemed now, as the BusinessRuleException a screen shows; nothing when it can. */

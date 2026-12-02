@@ -29,13 +29,40 @@ class PtPackage extends Model
 
     protected $guarded = ['id', 'tenant_id'];
 
-    protected $attributes = ['is_active' => true, 'is_public' => true, 'session_minutes' => 60, 'validity_days' => 60, 'service' => 'training', 'sort' => 0, 'whatsapp_group' => false];
+    protected $attributes = ['is_active' => true, 'is_public' => true, 'session_minutes' => 60, 'validity_days' => 60, 'service' => 'training', 'sort' => 0, 'whatsapp_group' => false, 'giftable' => true];
 
     protected function casts(): array
     {
         return [
-            'price' => 'decimal:3', 'is_public' => 'boolean', 'is_active' => 'boolean', 'whatsapp_group' => 'boolean',
+            'price' => 'decimal:3', 'is_public' => 'boolean', 'is_active' => 'boolean', 'whatsapp_group' => 'boolean', 'giftable' => 'boolean',
             'features' => 'array', 'features_en' => 'array', 'validity_months' => 'integer', 'validity_days' => 'integer',
+        ];
+    }
+
+    /** Nutrition, or personal training (every package from before the service existed). */
+    public function serviceKind(): string
+    {
+        return $this->service === 'nutrition' ? 'nutrition' : 'training';
+    }
+
+    /**
+     * The package's terms as a gift keeps them (#192, package gifts): what the recipient is given whatever the package
+     * becomes later.
+     *
+     * @return array<string, mixed>
+     */
+    public function snapshot(): array
+    {
+        return [
+            'name' => $this->name,
+            'name_en' => $this->name_en,
+            'service' => $this->serviceKind(),
+            'sessions_count' => (int) $this->sessions_count,
+            'session_minutes' => (int) $this->session_minutes,
+            'validity_days' => $this->validity_days !== null ? (int) $this->validity_days : null,
+            'validity_months' => $this->validity_months !== null ? (int) $this->validity_months : null,
+            'price' => (string) $this->price,
+            'trainer_id' => $this->trainer_id,
         ];
     }
 

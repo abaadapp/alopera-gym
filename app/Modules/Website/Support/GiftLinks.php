@@ -28,13 +28,10 @@ final class GiftLinks
         return $plan->giftable ? route('site.gift.create', ['plan' => $plan->id]) : null;
     }
 
-    /**
-     * «إهداء هذه الباقة» on a training or nutrition package. Package gifts are not sold yet, so there is none: when
-     * they are, their page's link is returned here, and the website's package cards show it as they do for plans.
-     */
+    /** «إهداء هذه الباقة» on a training or nutrition package the club offers as a gift (shown on the site). */
     public function buyPackage(PtPackage $package): ?string
     {
-        return null;
+        return $package->giftable ? route('site.gift.package.create', ['package' => $package->id]) : null;
     }
 
     public function siteSells(): bool
@@ -51,12 +48,13 @@ final class GiftLinks
     public function whatsapp(GiftMembership $gift, bool $english = false): string
     {
         $club = $this->tenants->require()->name;
-        $plan = $english ? (($gift->plan_snapshot['name_en'] ?? null) ?: ($gift->plan_snapshot['name'] ?? '')) : ($gift->plan_snapshot['name'] ?? '');
+        $plan = $gift->itemName($english ? 'en' : 'ar');
         // The giver as the recipient may see them: the anonymous wording when they hid their name.
         $giver = $gift->publicGiverName($english ? 'en' : 'ar');
+        $package = $gift->isPackage();
         $text = $english
-            ? "🎁 {$gift->recipient_name}, {$giver} sent you a gift: the {$plan} membership at {$club}. Open it here:"
-            : "🎁 {$gift->recipient_name}، لديكِ هدية من {$giver}: اشتراك {$plan} في {$club}. افتحيها من هنا:";
+            ? "🎁 {$gift->recipient_name}, {$giver} sent you a gift: the {$plan} ".($package ? 'package' : 'membership')." at {$club}. Open it here:"
+            : "🎁 {$gift->recipient_name}، لديكِ هدية من {$giver}: ".($package ? 'باقة' : 'اشتراك')." {$plan} في {$club}. افتحيها من هنا:";
 
         return 'https://wa.me/?text='.rawurlencode($text.' '.$this->card($gift));
     }

@@ -31,6 +31,7 @@ type PtPackage = {
     whatsapp_group: boolean;
     is_public: boolean;
     is_active: boolean;
+    giftable?: boolean;
     trainer: string | null;
 };
 
@@ -52,6 +53,7 @@ type PackageForm = {
     whatsapp_group: boolean;
     is_public: boolean;
     is_active: boolean;
+    giftable: boolean;
 };
 
 const SERVICE_LABEL: Record<Service, string> = { training: 'التدريب الشخصي', nutrition: 'المتابعة الغذائية' };
@@ -60,7 +62,7 @@ const blankFor = (service: Service): PackageForm => ({
     name: '', description: '', name_en: '', description_en: '',
     sessions_count: service === 'nutrition' ? 0 : 8, session_minutes: service === 'nutrition' ? 30 : 60, price: '',
     validity_days: service === 'nutrition' ? '' : 60, validity_months: service === 'nutrition' ? 1 : '',
-    trainer_id: null, service, features: [], features_en: [], sort: 0, whatsapp_group: false, is_public: true, is_active: true,
+    trainer_id: null, service, features: [], features_en: [], sort: 0, whatsapp_group: false, is_public: true, is_active: true, giftable: true,
 });
 
 export default function PtPackages({ packages, trainers }: { packages: PtPackage[]; trainers: TeamOption[] }) {
@@ -81,7 +83,7 @@ export default function PtPackages({ packages, trainers }: { packages: PtPackage
         form.setData(p ? {
             name: p.name, description: p.description ?? '', name_en: p.name_en ?? '', description_en: p.description_en ?? '', sessions_count: p.sessions_count, session_minutes: p.session_minutes,
             price: p.price, validity_days: p.validity_days ?? '', validity_months: p.validity_months ?? '', trainer_id: p.trainer_id, service: p.service ?? 'training',
-            features: p.features ?? [], features_en: p.features_en ?? [], sort: p.sort ?? 0, whatsapp_group: p.whatsapp_group, is_public: p.is_public, is_active: p.is_active,
+            features: p.features ?? [], features_en: p.features_en ?? [], sort: p.sort ?? 0, whatsapp_group: p.whatsapp_group, is_public: p.is_public, is_active: p.is_active, giftable: p.giftable ?? true,
         } : blankFor(tab));
         setFeaturesEn((p?.features_en ?? []).join('\n'));
         setFeature('');
@@ -244,6 +246,7 @@ export default function PtPackages({ packages, trainers }: { packages: PtPackage
                         )}
                         <Toggle checked={form.data.is_public} onChange={(v) => form.setData('is_public', v)} label="تظهر في الموقع" />
                         <Toggle checked={form.data.is_active} onChange={(v) => form.setData('is_active', v)} label="متاحة للبيع" />
+                        <Toggle checked={form.data.giftable} onChange={(v) => form.setData('giftable', v)} label="متاحة للإهداء" />
                     </div>
                 </form>
             </Modal>
