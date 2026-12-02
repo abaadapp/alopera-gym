@@ -60,6 +60,30 @@ final class SystemRoleSync
         private readonly AuditLogger $audit,
     ) {}
 
+    /**
+     * What one stored system role becomes (a pure function, used by the migration too): its stored list with its
+     * definition's permissions added (the manager: only the NEW ones its definition holds) and NEVER taken off; an old
+     * default description replaced by the new one.
+     *
+     * @param  list<string>  $stored
+     * @return array{permissions: list<string>, added: list<string>, removed: list<string>, description: ?string}
+     */
+    public static function plan(string $key, array $stored, ?string $description): array
+    {
+        $definition = SystemRoles::definitions()[$key];
+        $wanted = $key === SystemRoles::MANAGER
+            ? array_values(array_intersect(self::NEW, $definition['permissions']))
+            : $definition['permissions'];
+        $next = array_values(array_diff(array_values(array_unique([...$stored, ...$wanted])), self::NEVER[$key] ?? []));
+
+        return [
+            'permissions' => $next,
+            'added' => array_values(array_diff($next, $stored)),
+            'removed' => array_values(array_diff($stored, $next)),
+            'description' => isset(self::OLD_DESCRIPTIONS[$key]) && $description === self::OLD_DESCRIPTIONS[$key] ? $definition['description'] : $description,
+        ];
+    }
+
     /** @return array<string, string> each system role's key => created, updated or unchanged */
     public function sync(Tenant $tenant): array
     {
@@ -101,16 +125,7 @@ final class SystemRoleSync
                     continue;
                 }
 
-                $wanted = $key === SystemRoles::MANAGER
-                    ? array_values(array_intersect(self::NEW, $definition['permissions']))
-                    : $definition['permissions'];
-                $never = self::NEVER[$key] ?? [];
-                $next = array_values(array_diff(array_values(array_unique([...$stored, ...$wanted])), $never));
-                $added = array_values(array_diff($next, $stored));
-                $removed = array_values(array_diff($stored, $next));
-
-                $description = isset(self::OLD_DESCRIPTIONS[$key]) && $role->description === self::OLD_DESCRIPTIONS[$key]
-                    ? $definition['description'] : $role->description;
+                ['permissions' => $next, 'added' => $added, 'removed' => $removed, 'description' => $description] = self::plan($key, $stored, $role->description);
 
                 if ($added === [] && $removed === [] && $description === $role->description) {
                     $result[$key] = 'unchanged';

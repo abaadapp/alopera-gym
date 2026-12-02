@@ -360,6 +360,37 @@ class StaffRolesTest extends TestCase
         $this->assertSame($before, DB::table('audit_logs')->count());
     }
 
+    public function test_the_migration_updates_an_existing_club_the_same_way_and_audits_it(): void
+    {
+        $club = $this->club();
+        $this->asTenant($club, function () {
+            Role::where('key', SystemRoles::RECEPTION)->update(['permissions' => json_encode(['members.view', 'checkin.perform', 'dashboard.view', 'payments.refund'])]);
+            Role::where('key', SystemRoles::TRAINER)->update(['permissions' => json_encode(['classes.view', 'attendance.mark'])]);
+            Role::where('key', SystemRoles::NUTRITIONIST)->delete();
+            Role::create(['key' => 'custom_x', 'name' => 'X', 'permissions' => ['dashboard.view'], 'is_system' => false]);
+        });
+
+        $migration = require database_path('migrations/2026_12_02_000100_staff_roles_reception_trainer_nutritionist.php');
+        $migration->up();
+
+        $roles = $this->asTenant($club, fn () => Role::pluck('permissions', 'key'));
+        $this->assertContains('pt.sell', $roles[SystemRoles::RECEPTION]);
+        $this->assertContains('checkin.perform', $roles[SystemRoles::RECEPTION]);
+        $this->assertNotContains('dashboard.view', $roles[SystemRoles::RECEPTION]);
+        $this->assertNotContains('payments.refund', $roles[SystemRoles::RECEPTION]);
+        $this->assertEqualsCanonicalizing(SystemRoles::definitions()[SystemRoles::TRAINER]['permissions'], $roles[SystemRoles::TRAINER]);
+        $this->assertSame(['nutrition.view'], $roles[SystemRoles::NUTRITIONIST]);
+        $this->assertSame(['dashboard.view'], $roles['custom_x']);
+        $this->assertSame(3, DB::table('audit_logs')->where('tenant_id', $club->id)->where('event', 'roles.synced')->count());
+        $this->assertSame(2, DB::table('audit_logs')->where('tenant_id', $club->id)->where('event', 'role.updated')->where('subject_type', 'Role')->count());
+
+        // Run again (and the command after it): nothing more to do.
+        $before = DB::table('audit_logs')->count();
+        $migration->up();
+        $this->assertSame(['reception' => 'unchanged', 'trainer' => 'unchanged', 'nutritionist' => 'unchanged', 'manager' => 'unchanged'], app(SystemRoleSync::class)->sync($club));
+        $this->assertSame($before, DB::table('audit_logs')->count());
+    }
+
     private function subscription(Tenant $club, Member $member, Trainer $trainer, string $service): PtSubscription
     {
         return $this->asTenant($club, function () use ($member, $trainer, $service) {

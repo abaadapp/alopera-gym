@@ -47,7 +47,7 @@ class AccessSwitchesTest extends TestCase
         $gym = Tenant::where('slug', 'nadi-fit')->firstOrFail();
         $this->assertTrue(User::where('email', 'sara@nadi.om')->where('tenant_id', $gym->id)->exists());
         $this->assertSame(Tenant::STATUS_ACTIVE, $gym->status);
-        $this->assertSame(['cashier', 'finance', 'manager', 'owner', 'reception', 'trainer'], $this->asTenant($gym, fn () => Role::orderBy('key')->pluck('key')->all()));
+        $this->assertSame(['cashier', 'finance', 'manager', 'nutritionist', 'owner', 'reception', 'trainer'], $this->asTenant($gym, fn () => Role::orderBy('key')->pluck('key')->all()));
 
         $this->assertSame(1, Artisan::call('gym:install', ['--name' => 'Second', '--owner-name' => 'X', '--owner-email' => 'x@nadi.om', '--owner-password' => 'Str0ng-Passw0rd!']));
         $this->assertSame(1, Tenant::count());

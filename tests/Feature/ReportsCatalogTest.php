@@ -200,7 +200,7 @@ class ReportsCatalogTest extends TestCase
 
         // No report permission at all: no reports page.
         $this->actingAs($this->roleWith($club, ['members.view', 'classes.view']))->get(route('club.reports.index'))->assertForbidden();
-        $this->actingAs($this->staff($club, 'trainer'))->get(route('club.reports.index'))->assertForbidden();
+        $this->actingAs($this->staff($club, 'nutritionist'))->get(route('club.reports.index'))->assertForbidden();
     }
 
     public function test_the_dues_file_carries_the_by_type_table_its_page_shows(): void
