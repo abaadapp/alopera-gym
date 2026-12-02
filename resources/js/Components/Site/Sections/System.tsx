@@ -284,11 +284,11 @@ export function PlansGrid({ plans, currency, featuredLabel, buttonLabel, join = 
 }
 
 /** «إهداء هذه الباقة», under a card's button. */
-function GiftLink({ href, dark = false }: { href: string; dark?: boolean }) {
+function GiftLink({ href, dark = false, pkg = false }: { href: string; dark?: boolean; pkg?: boolean }) {
     const t = useT();
     return (
         <a href={href} className={cn('inline-flex items-center gap-1.5 border-b pb-0.5 text-[13px] font-medium transition-colors', dark ? 'border-[var(--site-gold)]/60 text-[var(--site-gold)] hover:border-[#DDB85C] hover:text-[#DDB85C]' : 'border-[var(--site-ink)]/25 text-[var(--site-ink)] hover:border-[var(--site-accent)] hover:text-[var(--site-accent)]')}>
-            <span aria-hidden>🎁</span> {t('إهداء هذه الباقة')}
+            <span aria-hidden>🎁</span> {t(pkg ? 'إهداء الباقة' : 'إهداء هذه الباقة')}
         </a>
     );
 }
@@ -352,7 +352,7 @@ export function PackagesGrid({ packages, currency, contactUrl }: { packages: Pac
                                     {t('اسألي عن الباقة')}
                                 </a>
                             )}
-                            {giftable && <div className="flex h-7 items-center justify-center">{p.gift_url && <GiftLink href={p.gift_url} />}</div>}
+                            {giftable && <div className="flex h-7 items-center justify-center">{p.gift_url && <GiftLink href={p.gift_url} pkg />}</div>}
                         </div>
                     </article>
                 );
