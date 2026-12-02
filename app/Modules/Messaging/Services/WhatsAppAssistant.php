@@ -22,10 +22,10 @@ use Illuminate\Support\Str;
 
 /**
  * The WhatsApp assistant (owner's decision, 2026-11-28): customer service and a membership bought from the chat, with
- * buttons and lists — in Arabic or English, as she chooses.
+ * reply buttons (2026-12-02: buttons throughout; a list only for more than three plans) — in Arabic or English.
  *
- *   a message      → her language (once), then the menu: subscribe or renew, plans and prices, the timetable, location
- *                    and hours, talk to the team
+ *   a message      → her language (once), then the menu's three buttons: plans and subscribing, the club's details
+ *                    (three more: the timetable, location and hours, back), talk to the team
  *   subscribe      → the public plans, as the system has them now → a plan's details → «اشتركي الآن» → a member by her
  *                    number renews; anyone else writes her name and is registered → «ادفعي الآن», a link to the plan's
  *                    payment page on the website. Paid, it is sold and activated there (MembershipCheckouts), and the
@@ -47,10 +47,10 @@ final class WhatsAppAssistant
     private const TEXT = [
         'welcome' => ['ar' => "أهلًا بكِ في :club 👋\nاختاري اللغة المفضلة\nChoose your preferred language", 'en' => "Welcome to :club 👋\nاختاري اللغة المفضلة\nChoose your preferred language"],
         'menu' => ['ar' => 'كيف نقدر نساعدك اليوم؟ اختاري من القائمة 👇', 'en' => 'How can we help you today? Choose from the menu 👇'],
-        'menu_button' => ['ar' => 'القائمة', 'en' => 'Menu'],
-        'subscribe' => ['ar' => 'الاشتراك أو التجديد', 'en' => 'Subscribe or renew'],
+        'subscribe' => ['ar' => 'الاشتراك والباقات', 'en' => 'Plans & subscribe'],
+        'info' => ['ar' => 'معلومات النادي', 'en' => 'Club info'],
+        'info_q' => ['ar' => 'ماذا تريدين أن تعرفي؟ 👇', 'en' => 'What would you like to know? 👇'],
         'subscribe_d' => ['ar' => 'اختاري باقتك وادفعي أونلاين', 'en' => 'Pick a plan and pay online'],
-        'plans' => ['ar' => 'الباقات والأسعار', 'en' => 'Plans and prices'],
         'schedule' => ['ar' => 'جدول الحصص', 'en' => 'Class timetable'],
         'contact' => ['ar' => 'الموقع وأوقات العمل', 'en' => 'Location and hours'],
         'human' => ['ar' => 'التحدث مع موظفة', 'en' => 'Talk to our team'],
@@ -143,9 +143,10 @@ final class WhatsAppAssistant
         match ($what) {
             'lang' => $this->remember($conversation, ['lang' => $arg === 'en' ? 'en' : 'ar'], fn () => $this->menu($conversation, $arg === 'en' ? 'en' : 'ar')),
             'menu' => $this->menu($conversation, $lang),
-            'subscribe', 'plans' => $this->plans($conversation, $lang),
+            'subscribe', 'plans' => $this->plans($conversation, $lang), // 'plans': a menu sent before 2026-12-02
             'plan' => $this->plan($conversation, $lang, (int) $arg),
             'buy' => $this->buy($conversation, $lang, (int) $arg),
+            'info' => $this->info($conversation, $lang),
             'schedule' => $this->schedule($conversation, $lang),
             'contact' => $this->contact($conversation, $lang),
             'human' => $this->human($conversation, $lang),
@@ -160,15 +161,23 @@ final class WhatsAppAssistant
         $this->buttons($conversation, self::t('welcome', 'ar', ['club' => $tenant->name]), [['a:lang:ar', 'عربي'], ['a:lang:en', 'English']]);
     }
 
+    /** The main menu: three reply buttons (WhatsApp's most); the club's details are one more tap away. */
     private function menu(Conversation $conversation, string $lang): void
     {
         $this->remember($conversation, ['step' => null]);
-        $this->list($conversation, self::t('menu', $lang), self::t('menu_button', $lang), [
-            ['a:subscribe', self::t('subscribe', $lang), self::t('subscribe_d', $lang)],
-            ['a:plans', self::t('plans', $lang), null],
-            ['a:schedule', self::t('schedule', $lang), null],
-            ['a:contact', self::t('contact', $lang), null],
-            ['a:human', self::t('human', $lang), null],
+        $this->buttons($conversation, self::t('menu', $lang), [
+            ['a:subscribe', self::t('subscribe', $lang)],
+            ['a:info', self::t('info', $lang)],
+            ['a:human', self::t('human', $lang)],
+        ]);
+    }
+
+    private function info(Conversation $conversation, string $lang): void
+    {
+        $this->buttons($conversation, self::t('info_q', $lang), [
+            ['a:schedule', self::t('schedule', $lang)],
+            ['a:contact', self::t('contact', $lang)],
+            ['a:menu', self::t('back', $lang)],
         ]);
     }
 
@@ -178,6 +187,13 @@ final class WhatsAppAssistant
             ->map(fn (MembershipPlan $p) => ['a:plan:'.$p->id, SiteLanguage::pick($p->name, $p->name_en), Money::normalize($p->price).' '.self::currency($lang).' · '.$p->siteDurationLabel()])->all());
         if ($plans === []) {
             $this->text($conversation, self::t('no_plans', $lang));
+
+            return;
+        }
+        // Three plans or fewer: buttons, with each one's price in the message; more than three only fit a list.
+        if (count($plans) <= 3) {
+            $lines = array_map(fn ($p) => '• '.$p[1].' — '.$p[2], $plans);
+            $this->buttons($conversation, self::t('choose_plan', $lang)."\n\n".implode("\n", $lines), array_map(fn ($p) => [$p[0], $p[1]], $plans));
 
             return;
         }

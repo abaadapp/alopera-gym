@@ -93,14 +93,22 @@ class WhatsAppAssistantTest extends TestCase
         $this->assertSame(['a:lang:ar', 'a:lang:en'], array_column(array_column($sent['interactive']['action']['buttons'], 'reply'), 'id'));
 
         $this->tap('a:lang:ar', 'عربي');
-        $this->assertSame('list', $this->lastSent($club)['interactive']['type']);
+        $menu = $this->lastSent($club)['interactive'];
+        $this->assertSame('button', $menu['type']);
+        $this->assertSame(['a:subscribe', 'a:info', 'a:human'], array_column(array_column($menu['action']['buttons'], 'reply'), 'id'));
 
-        $this->tap('a:subscribe', 'الاشتراك أو التجديد', 'list_reply');
-        $rows = $this->lastSent($club)['interactive']['action']['sections'][0]['rows'];
-        $this->assertSame('a:plan:'.$plan->id, $rows[0]['id']);
-        $this->assertSame('الشهرية', $rows[0]['title']);
+        // The club's details: three more buttons.
+        $this->tap('a:info', 'معلومات النادي');
+        $this->assertSame(['a:schedule', 'a:contact', 'a:menu'], array_column(array_column($this->lastSent($club)['interactive']['action']['buttons'], 'reply'), 'id'));
 
-        $this->tap('a:plan:'.$plan->id, 'الشهرية', 'list_reply');
+        // Up to three plans: buttons, each one's price in the message.
+        $this->tap('a:subscribe', 'الاشتراك والباقات');
+        $sent = $this->lastSent($club)['interactive'];
+        $this->assertSame('button', $sent['type']);
+        $this->assertSame([['id' => 'a:plan:'.$plan->id, 'title' => 'الشهرية']], array_column($sent['action']['buttons'], 'reply'));
+        $this->assertStringContainsString('25.000', $sent['body']['text']);
+
+        $this->tap('a:plan:'.$plan->id, 'الشهرية');
         $this->assertContains('a:buy:'.$plan->id, array_column(array_column($this->lastSent($club)['interactive']['action']['buttons'], 'reply'), 'id'));
 
         $this->tap('a:buy:'.$plan->id, 'اشتركي الآن');
@@ -140,6 +148,20 @@ class WhatsAppAssistantTest extends TestCase
         $this->asTenant($club, fn () => $this->assertSame('renewal', MembershipCheckout::sole()->kind));
     }
 
+    public function test_more_than_three_plans_come_as_a_list(): void
+    {
+        $club = $this->assistantClub();
+        foreach (['أ', 'ب', 'ج', 'د'] as $i => $name) {
+            $this->plan($club, ['name' => 'باقة '.$name, 'price' => 10 + $i, 'is_public' => true]);
+        }
+        $this->say('مرحبا');
+        $this->tap('a:lang:ar', 'عربي');
+        $this->tap('a:subscribe', 'الاشتراك والباقات');
+        $sent = $this->lastSent($club)['interactive'];
+        $this->assertSame('list', $sent['type']);
+        $this->assertCount(4, $sent['action']['sections'][0]['rows']);
+    }
+
     public function test_it_is_quiet_when_off_while_a_person_answers_and_after_she_asks_for_the_team(): void
     {
         $off = $this->assistantClub(false);
@@ -152,7 +174,7 @@ class WhatsAppAssistantTest extends TestCase
         $club = $this->assistantClub();
         $this->say('مرحبا');
         $this->tap('a:lang:ar', 'عربي');
-        $this->tap('a:human', 'التحدث مع موظفة', 'list_reply');
+        $this->tap('a:human', 'التحدث مع موظفة');
         $count = $this->asTenant($club, fn () => Message::where('direction', 'outbound')->count());
         $this->say('متى تفتحون؟');
         $this->assertSame($count, $this->asTenant($club, fn () => Message::where('direction', 'outbound')->count()), 'quiet: a person will answer');
