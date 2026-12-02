@@ -51,7 +51,7 @@ class GiftPanelTest extends TestCase
     {
         $club = $this->club();
         $plan = $this->plan($club);
-        $this->actingAs($this->staff($club, 'reception'))->get(route('club.gifts.index'))->assertForbidden();
+        $this->actingAs($this->staff($club, 'trainer'))->get(route('club.gifts.index'))->assertForbidden();
 
         $viewer = $this->roleWith($club, ['gifts.view']);
         $this->actingAs($viewer)->get(route('club.gifts.index'))->assertOk()

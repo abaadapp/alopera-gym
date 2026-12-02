@@ -189,6 +189,13 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('reports.any', fn (User $user) => app(ReportCatalog::class)->any($user));
         // The sales list: for whoever follows sales or handles website orders (the latter sees the orders only).
         Gate::define('sales.records', fn (User $user) => $user->canAny(['sales.view', 'orders.manage']));
+        // Viewing what a manage permission edits: the view permission, or the manage one (which always shows it too).
+        Gate::define('plans.records', fn (User $user) => $user->canAny(['plans.view', 'plans.manage']));
+        Gate::define('pt.records', fn (User $user) => $user->canAny(['pt.view', 'pt.sessions', 'pt.manage']));
+        // Scheduling and closing personal-training sessions: whoever manages them, or schedules them (reception).
+        Gate::define('pt.schedule', fn (User $user) => $user->canAny(['pt.sessions', 'pt.manage']));
+        // The nutrition subscribers page: her own assigned ones (nutrition.view) or every one (nutrition.view_all).
+        Gate::define('nutrition.access', fn (User $user) => $user->canAny(['nutrition.view', 'nutrition.view_all']));
         // The WhatsApp section: whoever sees a chat (theirs or every one); its settings: whoever holds them or the
         // integrations. Each conversation is checked again on its own (ConversationAccess).
         Gate::define('whatsapp.access', fn (User $user) => $user->canAny(['whatsapp.view_all', 'whatsapp.view_assigned']));

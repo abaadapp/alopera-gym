@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { AlertTriangle, Check, Layers, Pencil, Plus, Star, Trash2, X } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
 import { Badge, Button, Card, CardFooter, Checkbox, ConfirmAction, EmptyState, EnglishFields, Field, Input, linesOf, Modal, PageHeader, Select, Textarea, Toggle } from '@/Components/ui';
-import { useCurrency } from '@/hooks/useShared';
+import { useCan, useCurrency } from '@/hooks/useShared';
 import { date, money, dayCount } from '@/lib/format';
 import { tr } from '@/lib/i18n';
 import { durationUnit } from '@/lib/labels';
@@ -53,6 +53,8 @@ interface Plan {
 
 export default function PlansIndex({ plans, programs, categories }: { plans: Plan[]; programs: Option[]; categories: Record<string, string> }) {
     const currency = useCurrency();
+    // plans.view reads the list (reception, trainers); adding, editing and removing a plan needs plans.manage.
+    const manages = useCan()('plans.manage');
     const [editing, setEditing] = useState<Plan | null>(null);
     const [creating, setCreating] = useState(false);
 
@@ -61,11 +63,11 @@ export default function PlansIndex({ plans, programs, categories }: { plans: Pla
             <PageHeader
                 title="الباقات والأسعار"
                 subtitle="أنواع العضويات ومددها وأسعارها وقواعد التجميد والبرامج المشمولة. تعديل الباقة لا يغيّر شروط العضويات المباعة سابقًا."
-                actions={<Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>باقة جديدة</Button>}
+                actions={manages ? <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>باقة جديدة</Button> : undefined}
             />
 
             {plans.length === 0 ? (
-                <Card><EmptyState icon={<Layers className="size-6" />} title="لا توجد باقات" description="أضف أول باقة لبدء بيع العضويات." action={<Button onClick={() => setCreating(true)}>إضافة باقة</Button>} /></Card>
+                <Card><EmptyState icon={<Layers className="size-6" />} title="لا توجد باقات" description={manages ? 'أضف أول باقة لبدء بيع العضويات.' : undefined} action={manages ? <Button onClick={() => setCreating(true)}>إضافة باقة</Button> : undefined} /></Card>
             ) : (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     {plans.map((p) => (
@@ -76,10 +78,10 @@ export default function PlansIndex({ plans, programs, categories }: { plans: Pla
                                     <h3 className="text-[15px] font-semibold text-[#111]">{p.name}</h3>
                                     {p.is_featured && <Star className="size-4 fill-amber-400 text-amber-400" />}
                                 </div>
-                                <div className="flex gap-1">
+                                {manages && <div className="flex gap-1">
                                     <button className="grid size-8 place-items-center rounded-lg text-muted hover:bg-[#f2f2f0] hover:text-[#111]" onClick={() => setEditing(p)} title="تعديل"><Pencil className="size-4" /></button>
                                     <ConfirmAction url={route('club.plans.destroy', p.id)} method="delete" title="حذف الباقة" message="تُزال الباقة من البيع، وتبقى العضويات السابقة كما هي." confirmLabel="حذف" variant="ghost" icon={<Trash2 className="size-4" />}>{''}</ConfirmAction>
-                                </div>
+                                </div>}
                             </div>
                             <p className="mt-3 text-[22px] font-bold leading-8 tracking-tight text-[#111]"><span className="num">{money(p.price, currency)}</span></p>
                             <p className="text-sm text-muted">{p.duration_label}{Number(p.signup_fee) > 0 && <> · رسوم تسجيل <span className="num">{money(p.signup_fee, currency)}</span></>}</p>

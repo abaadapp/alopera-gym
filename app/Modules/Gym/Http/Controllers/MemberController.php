@@ -202,11 +202,14 @@ class MemberController extends Controller
             // Door cards only to whom «وسائل الدخول» shows them (members.manage), as the QR above: a card number opens the door.
             'credentials' => $user->can('members.manage') ? AccessCredential::where('holder_type', 'member')->where('holder_id', $member->id)->get(['id', 'type', 'identifier', 'label', 'is_active'])
                 ->map(fn (AccessCredential $c) => ['identifier' => $c->shownIdentifier()] + $c->only('id', 'type', 'label', 'is_active')) : [],
+            // The price each was sold at: for whoever sells packages or sees the invoices (not a view-only trainer).
             'pt' => $member->ptSubscriptions()->with(['package:id,name,service,whatsapp_group', 'trainer:id,name'])->latest()->get()
-                ->map(fn ($s) => $s->only('id', 'status', 'sessions_total', 'sessions_used', 'price') + ['package' => $s->package?->name, 'trainer' => $s->trainer?->name, 'expires_on' => $s->expires_on?->toDateString(),
+                ->map(fn ($s) => $s->only('id', 'status', 'sessions_total', 'sessions_used') + ['price' => $user->canAny(['pt.manage', 'pt.sell', 'invoices.view']) ? $s->price : null,
+                    'package' => $s->package?->name, 'trainer' => $s->trainer?->name, 'expires_on' => $s->expires_on?->toDateString(),
                     'starts_on' => $s->starts_on?->toDateString(), 'service' => $s->package?->service ?? 'training', 'whatsapp_group' => (bool) $s->package?->whatsapp_group]),
             'plans' => MembershipPlan::active()->with('programs:id')->orderBy('sort')->get()->map(fn ($p) => GymPresenter::plan($p)),
-            'ptPackages' => $user->can('pt.manage') ? PtPackage::where('is_active', true)->get(['id', 'name', 'sessions_count', 'price', 'service', 'trainer_id']) : [],
+            // The sale form's packages (training and nutrition): for whoever sells them.
+            'ptPackages' => $user->can('pt.sell') ? PtPackage::where('is_active', true)->get(['id', 'name', 'sessions_count', 'price', 'service', 'trainer_id']) : [],
             'trainers' => Trainer::where('is_active', true)->orderBy('sort')->orderBy('name')->get(['id', 'name', 'role']),
             // An invoice's templates are sent from «إرسال الفاتورة» (the invoice's own values), not from this list.
             'templates' => $user->can('whatsapp.send') ? MessageTemplate::where('status', 'approved')->where('is_active', true)->get(['key', 'name', 'body', 'variables'])

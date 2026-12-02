@@ -302,7 +302,7 @@ class PanelChromeTest extends TestCase
         $this->assertSame(['أحمد البلوشي'], array_column($search($owner, '٩١٢٣٤')['members']['items'], 'label'), 'Arabic-Indic digits search phones');
 
         $this->assertTrue($search($this->staff($club, 'reception'), 'احمد')->has('members'));
-        $this->assertTrue($search($this->staff($club, 'trainer'), 'احمد')->isEmpty(), 'the trainer sees no members');
+        $this->assertTrue($search($this->staff($club, 'nutritionist'), 'احمد')->isEmpty(), 'the nutritionist (no members.view) sees no members');
         $this->actingAs($this->staff($club, 'trainer'))->getJson(route('club.search', ['q' => 'a']))->assertOk()->assertJson(['groups' => []]);
     }
 

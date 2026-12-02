@@ -6,7 +6,7 @@
 app/
 ├── Core/                 خدمات مشتركة (مرشحة للدمج مع أبعاد)
 │   ├── Tenancy/          TenantContext · TenantScope · BelongsToTenant · TenantRule · TenantProvisioner (إعداد النادي، gym:install)
-│   ├── Auth/             PermissionRegistry · SystemRoles
+│   ├── Auth/             PermissionRegistry · SystemRoles · SystemRoleSync (gym:sync-roles)
 │   ├── Audit/            AuditLogger · Auditable
 │   ├── Backup/           TenantTables · TenantBackupService
 │   ├── Export/           TableExporter (CSV/XLSX)

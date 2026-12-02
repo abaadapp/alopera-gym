@@ -3,7 +3,7 @@ import { useForm } from '@inertiajs/react';
 import { Check, MessageCircle, Package, Pencil, Plus, Trash2, X } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
 import { Badge, Button, Card, CardFooter, ConfirmAction, EmptyState, EnglishFields, Field, Input, linesOf, Modal, PageHeader, Select, Tabs, Textarea, Toggle, BackLink } from '@/Components/ui';
-import { useCurrency } from '@/hooks/useShared';
+import { useCan, useCurrency } from '@/hooks/useShared';
 import { money } from '@/lib/format';
 import { roleForService, teamFor, type TeamOption } from '@/lib/team';
 
@@ -68,6 +68,8 @@ const blankFor = (service: Service): PackageForm => ({
 export default function PtPackages({ packages, trainers }: { packages: PtPackage[]; trainers: TeamOption[] }) {
     const currency = useCurrency();
     const [tab, setTab] = useState<Service>('training');
+    // Viewing needs pt.view (or scheduling); changing a package, its sessions or its price needs pt.manage.
+    const manages = useCan()('pt.manage');
     const [editing, setEditing] = useState<PtPackage | null>(null);
     const [open, setOpen] = useState(false);
     const [featuresEn, setFeaturesEn] = useState('');
@@ -114,7 +116,7 @@ export default function PtPackages({ packages, trainers }: { packages: PtPackage
                 back={<BackLink href={route('club.pt.index')}>التدريب الشخصي</BackLink>}
                 title="باقات التدريب الشخصي والتغذية"
                 subtitle="السعر والجلسات ومدة الباقة وما تشمله — تظهر في صفحة الأسعار على الموقع إن كانت عامة ومتاحة"
-                actions={<Button icon={<Plus className="size-4" />} onClick={() => openForm(null)}>باقة {tab === 'nutrition' ? 'تغذية' : 'تدريب'} جديدة</Button>}
+                actions={manages ? <Button icon={<Plus className="size-4" />} onClick={() => openForm(null)}>باقة {tab === 'nutrition' ? 'تغذية' : 'تدريب'} جديدة</Button> : undefined}
             />
 
             <Tabs
@@ -125,7 +127,7 @@ export default function PtPackages({ packages, trainers }: { packages: PtPackage
             />
 
             {shown.length === 0 ? (
-                <Card><EmptyState icon={<Package className="size-6" />} title={tab === 'nutrition' ? 'لا توجد باقات تغذية' : 'لا توجد باقات تدريب'} action={<Button onClick={() => openForm(null)}>إضافة باقة</Button>} /></Card>
+                <Card><EmptyState icon={<Package className="size-6" />} title={tab === 'nutrition' ? 'لا توجد باقات تغذية' : 'لا توجد باقات تدريب'} action={manages ? <Button onClick={() => openForm(null)}>إضافة باقة</Button> : undefined} /></Card>
             ) : (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     {shown.map((p) => (
@@ -156,10 +158,12 @@ export default function PtPackages({ packages, trainers }: { packages: PtPackage
                             )}
                             {p.whatsapp_group && <p className="mt-2 flex items-center gap-1.5 text-xs text-emerald-700"><MessageCircle className="size-3.5" />مجموعة واتساب مع أخصائيات التغذية</p>}
                             {p.description && <p className="mt-3 line-clamp-2 text-sm text-muted">{p.description}</p>}
-                            <CardFooter>
-                                <Button size="sm" variant="outline" icon={<Pencil className="size-3.5" />} onClick={() => openForm(p)}>تعديل</Button>
-                                <ConfirmAction url={route('club.pt-packages.destroy', p.id)} method="delete" title="حذف الباقة" message="الاشتراكات المباعة سابقًا لا تتأثر." variant="ghost" icon={<Trash2 className="size-3.5" />} confirmLabel="حذف">حذف</ConfirmAction>
-                            </CardFooter>
+                            {manages && (
+                                <CardFooter>
+                                    <Button size="sm" variant="outline" icon={<Pencil className="size-3.5" />} onClick={() => openForm(p)}>تعديل</Button>
+                                    <ConfirmAction url={route('club.pt-packages.destroy', p.id)} method="delete" title="حذف الباقة" message="الاشتراكات المباعة سابقًا لا تتأثر." variant="ghost" icon={<Trash2 className="size-3.5" />} confirmLabel="حذف">حذف</ConfirmAction>
+                                </CardFooter>
+                            )}
                         </Card>
                     ))}
                 </div>

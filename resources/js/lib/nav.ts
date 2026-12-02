@@ -1,6 +1,6 @@
 import { usePage } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
-import { BarChart3, Blocks, Boxes, Briefcase, ClipboardList, DoorOpen, Dumbbell, FolderOpen, Globe, LayoutGrid, MessageCircle, Package, ScanLine, Settings, ShoppingBag, Ticket, Users, Wallet } from 'lucide-react';
+import { Apple, BarChart3, Blocks, Boxes, Briefcase, ClipboardList, DoorOpen, Dumbbell, FolderOpen, Globe, LayoutGrid, MessageCircle, Package, ScanLine, Settings, ShoppingBag, Ticket, Users, Wallet } from 'lucide-react';
 import { useCan, useShared } from '@/hooks/useShared';
 
 /**
@@ -45,7 +45,7 @@ export const NAV: NavGroup[] = [
                 tabs: [
                     { label: 'العضويات', route: 'club.memberships.index', permission: 'memberships.view', match: 'club.memberships.*' },
                     { label: 'هدايا الاشتراكات', route: 'club.gifts.index', permission: 'gifts.view', match: 'club.gifts.*' },
-                    { label: 'الباقات والأسعار', route: 'club.plans.index', permission: 'plans.manage', match: 'club.plans.*' },
+                    { label: 'الباقات والأسعار', route: 'club.plans.index', permission: ['plans.view', 'plans.manage'], match: 'club.plans.*' },
                     { label: 'الخصومات والعروض', route: 'club.coupons.index', permission: 'plans.manage', match: 'club.coupons.*' },
                 ],
             },
@@ -58,9 +58,15 @@ export const NAV: NavGroup[] = [
                     { label: 'الحصص والحجوزات', route: 'club.sessions.index', permission: 'classes.view', match: ['club.sessions.*', 'club.bookings.*'] },
                     { label: 'البرامج', route: 'club.programs.index', permission: 'classes.manage', match: 'club.programs.*' },
                     { label: 'فريق التدريب', route: 'club.trainers.index', permission: 'trainers.manage', match: 'club.trainers.*' },
-                    { label: 'التدريب الشخصي', route: 'club.pt.index', permission: 'pt.manage', match: 'club.pt.*' },
-                    { label: 'باقات التدريب الشخصي', route: 'club.pt-packages.index', permission: 'pt.manage', match: 'club.pt-packages.*' },
+                    { label: 'التدريب الشخصي', route: 'club.pt.index', permission: ['pt.view', 'pt.sessions', 'pt.manage'], match: 'club.pt.*' },
+                    { label: 'باقات التدريب الشخصي', route: 'club.pt-packages.index', permission: ['pt.view', 'pt.sessions', 'pt.manage'], match: 'club.pt-packages.*' },
                 ],
+            },
+            {
+                // The nutritionist's own page: the nutrition packages' subscribers assigned to her (or all, view_all).
+                label: 'التغذية',
+                icon: Apple,
+                tabs: [{ label: 'مشتركات التغذية', route: 'club.nutrition.index', permission: ['nutrition.view', 'nutrition.view_all'], match: 'club.nutrition.*' }],
             },
             {
                 label: 'دخول الأعضاء والحضور',
