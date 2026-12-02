@@ -216,13 +216,11 @@ final class ClientSetup
     {
         // The site's programs section: the three, and nothing else.
         foreach (ClientCatalogue::LISTED_PROGRAMS as $name => $en) {
-            $program = Program::where('name', $name)->first();
-            if (! $program) {
-                $this->note('programs', 'missing', "$name (لم يُعثر عليه؛ يُضاف من «البرامج» إن أردتِه في الموقع)");
-
-                continue;
+            $program = Program::where('name', $name)->first() ?? new Program;
+            $values = ['name' => $name, 'is_public' => true, 'in_programs_section' => true, 'is_active' => true];
+            if (! $program->exists) {
+                $values += ['slug' => $this->slug($en), 'category' => $name === 'التدريب الشخصي' ? 'pt' : 'program', 'level' => 'all', 'sort' => count($this->log)];
             }
-            $values = ['is_public' => true, 'in_programs_section' => true, 'is_active' => true];
             if (blank($program->name_en)) {
                 $values['name_en'] = $en;
             }
