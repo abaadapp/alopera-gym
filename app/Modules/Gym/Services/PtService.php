@@ -81,7 +81,7 @@ final class PtService
             ]);
 
             return [$subscription, [
-                'description' => 'تدريب شخصي — '.$package->name.' ('.$package->sessions_count.' جلسات)',
+                'description' => $package->invoiceDescription(),
                 'unit_price' => $package->price,
                 'itemable' => $subscription,
             ]];
@@ -105,11 +105,15 @@ final class PtService
             return $subscription;
         }
 
-        $validity = (int) PtPackage::withTrashed()->whereKey($subscription->pt_package_id)->value('validity_days');
+        $package = PtPackage::withTrashed()->find($subscription->pt_package_id);
+        // No validity on the package: no end date. A package without sessions and without an end date has nothing
+        // left to give once it is paid, so it completes at once; with an end date it stays active until then
+        // (expireDue), as the follow-up it is.
+        $expires = $package?->expiryFrom($today);
         $subscription->forceFill([
-            'status' => PtSubscription::ACTIVE,
+            'status' => (int) $subscription->sessions_total === 0 && $expires === null ? PtSubscription::COMPLETED : PtSubscription::ACTIVE,
             'starts_on' => $today,
-            'expires_on' => $today->addDays(max(1, $validity)),
+            'expires_on' => $expires,
             'activated_at' => now(),
         ])->save();
 
@@ -138,6 +142,9 @@ final class PtService
                 $this->fail('pt.expired', 'موعد الجلسة بعد انتهاء صلاحية الباقة.');
             }
 
+            if ((int) $subscription->sessions_total === 0) {
+                $this->fail('pt.no_follow_up', 'هذه الباقة بلا جلسات متابعة، فلا تُجدول عليها جلسة.');
+            }
             $booked = PtSession::where('pt_subscription_id', $subscription->id)
                 ->whereIn('status', [PtSession::SCHEDULED, PtSession::COMPLETED, PtSession::NO_SHOW])->count();
             if ($booked >= $subscription->sessions_total) {

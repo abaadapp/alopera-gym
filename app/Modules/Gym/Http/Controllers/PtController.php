@@ -27,12 +27,12 @@ class PtController extends Controller
     public function index(Request $request): Response
     {
         return Inertia::render('Gym/Pt/Index', [
-            'subscriptions' => PtSubscription::with(['member:id,full_name,member_no', 'package:id,name,session_minutes', 'trainer:id,name'])
+            'subscriptions' => PtSubscription::with(['member:id,full_name,member_no', 'package:id,name,session_minutes,service', 'trainer:id,name'])
                 ->when($request->string('status')->toString() ?: 'active', fn ($q, $s) => $s === 'all' ? $q : $q->where('status', $s))
                 ->latest()->paginate(25)->withQueryString()
                 ->through(fn (PtSubscription $s) => $s->only('id', 'status', 'sessions_total', 'sessions_used', 'price', 'trainer_id', 'invoice_id') + [
                     'member' => $s->member?->only('id', 'full_name', 'member_no'), 'package' => $s->package?->name, 'trainer' => $s->trainer?->name,
-                    'expires_on' => $s->expires_on?->toDateString(), 'remaining' => $s->sessionsRemaining(),
+                    'expires_on' => $s->expires_on?->toDateString(), 'remaining' => $s->sessionsRemaining(), 'service' => $s->package?->service ?? 'training',
                 ]),
             'upcoming' => BranchContext::scope(PtSession::with(['member:id,full_name', 'trainer:id,name']))->where('status', PtSession::SCHEDULED)
                 ->where('starts_at', '>=', now()->startOfDay())->orderBy('starts_at')->limit(50)->get()

@@ -128,7 +128,7 @@ interface Props {
     notes: { id: number; channel: string; direction: string; body: string; user: string | null; at: string; follow_up_on: string | null }[];
     messages: { id: number; direction: string; type: string; template_key: string | null; body: string | null; status: string; error_code: string | null; at: string }[];
     credentials: { id: number; type: string; identifier: string; label: string | null; is_active: boolean }[];
-    pt: { id: number; status: string; sessions_total: number; sessions_used: number; price: string; package: string | null; trainer: string | null; expires_on: string | null }[];
+    pt: { id: number; status: string; sessions_total: number; sessions_used: number; price: string; package: string | null; trainer: string | null; expires_on: string | null; starts_on?: string | null; service?: 'training' | 'nutrition'; whatsapp_group?: boolean }[];
     plans: PlanItem[];
     ptPackages: { id: number; name: string; sessions_count: number; price: string }[];
     trainers: Option[];
@@ -1060,16 +1060,28 @@ function PtTab({ pt, ptPackages, trainers, member }: Props) {
                 {pt.length === 0 ? <EmptyState title="لا توجد باقات تدريب شخصي" /> : (
                     <div className="overflow-x-auto">
                         <table className="table-base">
-                            <thead><tr><th>الباقة</th><th>المدرب</th><th>الجلسات</th><th>تنتهي</th><th>الحالة</th></tr></thead>
+                            <thead><tr><th>الباقة</th><th>المدرب / الأخصائية</th><th>الجلسات</th><th>تنتهي</th><th>الحالة</th></tr></thead>
                             <tbody>
                                 {pt.map((s) => {
                                     const [l, tone] = PT_STATUS[s.status] ?? [s.status, 'gray'];
                                     return (
                                         <tr key={s.id}>
-                                            <td>{s.package}<span className="block text-xs text-muted num">{money(s.price, currency)}</span></td>
+                                            <td>
+                                                {s.package}
+                                                <span className="block text-xs text-muted"><span className="num">{money(s.price, currency)}</span> · {s.service === 'nutrition' ? 'متابعة غذائية' : 'تدريب شخصي'}</span>
+                                                {s.whatsapp_group && <span className="mt-1 block text-xs text-emerald-700">تُضاف المشتركة إلى مجموعة واتساب تفاعلية مع أخصائيات التغذية طوال فترة الاشتراك</span>}
+                                            </td>
                                             <td>{s.trainer ?? '—'}</td>
-                                            <td className="num">{s.sessions_used} / {s.sessions_total}</td>
-                                            <td>{date(s.expires_on)}</td>
+                                            <td>
+                                                {s.sessions_total === 0 ? <span className="text-xs text-muted">بلا جلسات متابعة</span> : (
+                                                    <>
+                                                        {s.service === 'nutrition' && <span className="block text-[11px] text-muted">جلسات المتابعة</span>}
+                                                        <span className="num">{s.sessions_used} / {s.sessions_total}</span>
+                                                        <span className="block text-[11px] text-muted">متبقي <span className="num">{Math.max(0, s.sessions_total - s.sessions_used)}</span></span>
+                                                    </>
+                                                )}
+                                            </td>
+                                            <td>{s.expires_on ? date(s.expires_on) : s.status === 'pending' ? '—' : 'بلا انتهاء'}</td>
                                             <td><Badge tone={tone}>{l}</Badge></td>
                                         </tr>
                                     );
@@ -1085,7 +1097,7 @@ function PtTab({ pt, ptPackages, trainers, member }: Props) {
                     <form onSubmit={submit} className="space-y-4">
                         <Field label="الباقة" error={form.errors.pt_package_id} required>
                             <Select value={form.data.pt_package_id} onChange={(e) => form.setData('pt_package_id', e.target.value)} placeholder="اختر الباقة">
-                                {ptPackages.map((p) => <option key={p.id} value={p.id}>{p.name} — {p.sessions_count} جلسات — {money(p.price, currency)}</option>)}
+                                {ptPackages.map((p) => <option key={p.id} value={p.id}>{p.name} — {p.sessions_count > 0 ? `${p.sessions_count} جلسات` : 'بلا جلسات متابعة'} — {money(p.price, currency)}</option>)}
                             </Select>
                         </Field>
                         <Field label="المدرب" error={form.errors.trainer_id}>

@@ -252,7 +252,7 @@ class InvoiceController extends Controller
                     'note' => Money::isZero($p->signup_fee) ? null : 'رسوم تسجيل '.Money::normalize($p->signup_fee).' لأول اشتراك'])->values()->all() : [],
             'pt' => $user->can('pt.sell') ? PtPackage::where('is_active', true)->orderBy('name')->get()
                 ->map(fn (PtPackage $p) => ['id' => $p->id, 'name' => $p->name, 'price' => Money::normalize($p->price),
-                    'detail' => $p->sessions_count.' جلسات · '.$p->session_minutes.' دقيقة · صالحة '.$p->validity_days.' يومًا', 'note' => null])->values()->all() : [],
+                    'detail' => ((int) $p->sessions_count === 0 ? 'دون جلسات متابعة' : $p->sessions_count.' جلسات · '.$p->session_minutes.' دقيقة').' · '.$p->validityLabel(), 'note' => null])->values()->all() : [],
             'programs' => Program::where('is_active', true)->orderBy('sort')->orderBy('name')->get()
                 ->map(fn (Program $p) => ['id' => $p->id, 'name' => $p->name, 'price' => $p->price !== null ? Money::normalize($p->price) : null,
                     'detail' => ($kinds[$p->category] ?? 'برنامج').' · '.$p->duration_minutes.' دقيقة', 'note' => null])->values()->all(),
