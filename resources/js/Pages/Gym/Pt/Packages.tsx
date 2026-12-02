@@ -3,7 +3,7 @@ import { useForm } from '@inertiajs/react';
 import { Package, Pencil, Plus, Trash2 } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
 import { Badge, Button, Card, CardFooter, ConfirmAction, EmptyState, EnglishFields, Field, Input, Modal, PageHeader, Select, Textarea, Toggle, BackLink } from '@/Components/ui';
-import { useCurrency } from '@/hooks/useShared';
+import { useCan, useCurrency } from '@/hooks/useShared';
 import { money } from '@/lib/format';
 import type { Option } from '@/types';
 
@@ -43,6 +43,8 @@ const blank: PackageForm = { name: '', description: '', name_en: '', description
 
 export default function PtPackages({ packages, trainers }: { packages: PtPackage[]; trainers: Option[] }) {
     const currency = useCurrency();
+    // Viewing needs pt.view (or scheduling); changing a package, its sessions or its price needs pt.manage.
+    const manages = useCan()('pt.manage');
     const [editing, setEditing] = useState<PtPackage | null>(null);
     const [open, setOpen] = useState(false);
     const form = useForm<PackageForm>(blank);
@@ -72,11 +74,11 @@ export default function PtPackages({ packages, trainers }: { packages: PtPackage
                 back={<BackLink href={route('club.pt.index')}>التدريب الشخصي</BackLink>}
                 title="باقات التدريب الشخصي والتغذية"
                 subtitle="عدد الجلسات والسعر ومدة الصلاحية — تظهر في صفحة الأسعار على الموقع إن كانت عامة"
-                actions={<Button icon={<Plus className="size-4" />} onClick={() => openForm(null)}>باقة جديدة</Button>}
+                actions={manages ? <Button icon={<Plus className="size-4" />} onClick={() => openForm(null)}>باقة جديدة</Button> : undefined}
             />
 
             {packages.length === 0 ? (
-                <Card><EmptyState icon={<Package className="size-6" />} title="لا توجد باقات" action={<Button onClick={() => openForm(null)}>إضافة باقة</Button>} /></Card>
+                <Card><EmptyState icon={<Package className="size-6" />} title="لا توجد باقات" action={manages ? <Button onClick={() => openForm(null)}>إضافة باقة</Button> : undefined} /></Card>
             ) : (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     {packages.map((p) => (
@@ -98,10 +100,12 @@ export default function PtPackages({ packages, trainers }: { packages: PtPackage
                                 <div className="rounded-xl bg-canvas p-2"><p className="text-lg font-semibold num">{p.validity_days}</p><p className="text-[11px] text-muted">يوم صلاحية</p></div>
                             </div>
                             {p.description && <p className="mt-3 line-clamp-2 text-sm text-muted">{p.description}</p>}
-                            <CardFooter>
-                                <Button size="sm" variant="outline" icon={<Pencil className="size-3.5" />} onClick={() => openForm(p)}>تعديل</Button>
-                                <ConfirmAction url={route('club.pt-packages.destroy', p.id)} method="delete" title="حذف الباقة" message="الاشتراكات المباعة سابقًا لا تتأثر." variant="ghost" icon={<Trash2 className="size-3.5" />} confirmLabel="حذف">حذف</ConfirmAction>
-                            </CardFooter>
+                            {manages && (
+                                <CardFooter>
+                                    <Button size="sm" variant="outline" icon={<Pencil className="size-3.5" />} onClick={() => openForm(p)}>تعديل</Button>
+                                    <ConfirmAction url={route('club.pt-packages.destroy', p.id)} method="delete" title="حذف الباقة" message="الاشتراكات المباعة سابقًا لا تتأثر." variant="ghost" icon={<Trash2 className="size-3.5" />} confirmLabel="حذف">حذف</ConfirmAction>
+                                </CardFooter>
+                            )}
                         </Card>
                     ))}
                 </div>

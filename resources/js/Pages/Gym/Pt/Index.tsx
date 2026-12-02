@@ -13,7 +13,7 @@ type Subscription = {
     status: string;
     sessions_total: number;
     sessions_used: number;
-    price: string;
+    price: string | null;
     trainer_id: number | null;
     invoice_id: number | null;
     member: { id: number; full_name: string; member_no: string } | null;
@@ -44,6 +44,8 @@ const TABS = [
 export default function PtIndex({ subscriptions, upcoming, trainers, filters }: { subscriptions: Paginated<Subscription>; upcoming: Upcoming[]; trainers: Option[]; filters: { status?: string } }) {
     const can = useCan();
     const currency = useCurrency();
+    // Scheduling and closing sessions: pt.sessions or pt.manage; pt.view alone reads (a trainer: their own, from the server).
+    const schedules = can('pt.sessions') || can('pt.manage');
     const [target, setTarget] = useState<Subscription | null>(null);
     const form = useForm({ starts_at: '', trainer_id: '' as number | string, notes: '' });
 
@@ -93,12 +95,12 @@ export default function PtIndex({ subscriptions, upcoming, trainers, filters }: 
                                         return (
                                             <tr key={s.id}>
                                                 <td>
-                                                    {s.member ? <Link href={route('club.members.show', s.member.id)} className="font-medium hover:text-brand">{s.member.full_name}</Link> : '—'}
+                                                    {s.member && can('members.view') ? <Link href={route('club.members.show', s.member.id)} className="font-medium hover:text-brand">{s.member.full_name}</Link> : <span className="font-medium">{s.member?.full_name ?? '—'}</span>}
                                                     <p className="text-xs text-muted num">{s.member?.member_no}</p>
                                                 </td>
                                                 <td>
                                                     {s.package}
-                                                    <p className="text-xs text-muted">{money(s.price, currency)}</p>
+                                                    {s.price !== null && <p className="text-xs text-muted">{money(s.price, currency)}</p>}
                                                 </td>
                                                 <td>{s.trainer ?? '—'}</td>
                                                 <td>
@@ -110,7 +112,7 @@ export default function PtIndex({ subscriptions, upcoming, trainers, filters }: 
                                                 <td>{date(s.expires_on)}</td>
                                                 <td><Badge tone={st}>{sl}</Badge></td>
                                                 <td className="text-end">
-                                                    {s.status === 'active' && s.remaining > 0 && (
+                                                    {schedules && s.status === 'active' && s.remaining > 0 && (
                                                         <Button size="sm" variant="secondary" icon={<CalendarPlus className="size-3.5" />} onClick={() => openSchedule(s)}>جدولة جلسة</Button>
                                                     )}
                                                     {s.status === 'pending' && s.invoice_id && can('invoices.view') && (
@@ -145,12 +147,12 @@ export default function PtIndex({ subscriptions, upcoming, trainers, filters }: 
                                                         <p className="text-xs text-muted">{time(s.starts_at)} – {time(s.ends_at)} · {s.trainer}</p>
                                                     </div>
                                                 </div>
-                                                <div className="mt-2 flex flex-wrap gap-1.5">
+                                                {schedules && <div className="mt-2 flex flex-wrap gap-1.5">
                                                     <PtCloseActions id={s.id} started={s.started} />
                                                     <ConfirmAction url={route('club.pt.close', s.id)} data={{ status: 'cancelled' }} title="إلغاء الجلسة" message="الجلسة الملغاة لا تُستهلك من الباقة." confirmLabel="إلغاء الجلسة" variant="ghost" icon={<X className="size-3.5" />}>
                                                         إلغاء
                                                     </ConfirmAction>
-                                                </div>
+                                                </div>}
                                             </li>
                                         ))}
                                     </ul>

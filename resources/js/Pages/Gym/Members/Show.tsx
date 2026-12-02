@@ -128,7 +128,7 @@ interface Props {
     notes: { id: number; channel: string; direction: string; body: string; user: string | null; at: string; follow_up_on: string | null }[];
     messages: { id: number; direction: string; type: string; template_key: string | null; body: string | null; status: string; error_code: string | null; at: string }[];
     credentials: { id: number; type: string; identifier: string; label: string | null; is_active: boolean }[];
-    pt: { id: number; status: string; sessions_total: number; sessions_used: number; price: string; package: string | null; trainer: string | null; expires_on: string | null }[];
+    pt: { id: number; status: string; sessions_total: number; sessions_used: number; price: string | null; package: string | null; trainer: string | null; expires_on: string | null }[];
     plans: PlanItem[];
     ptPackages: { id: number; name: string; sessions_count: number; price: string }[];
     trainers: Option[];
@@ -201,7 +201,7 @@ export default function MemberShow(props: Props) {
         if (can('invoices.view')) list.push({ key: 'finance', label: 'الفواتير والدفعات', count: props.invoices.length });
         list.push({ key: 'attendance', label: 'الحضور والحجوزات', count: props.bookings.length });
         if ('balance' in props.loyalty) list.push({ key: 'loyalty', label: 'نقاط الولاء', count: props.loyalty.balance });
-        if (can('pt.manage') || props.pt.length > 0) list.push({ key: 'pt', label: 'التدريب الشخصي', count: props.pt.length });
+        if (can('pt.sell') || props.pt.length > 0) list.push({ key: 'pt', label: 'التدريب الشخصي', count: props.pt.length });
         if (can('members.documents')) list.push({ key: 'documents', label: 'المستندات', count: props.documents.length });
         list.push({ key: 'crm', label: 'سجل التواصل', count: props.notes.length });
         if (can('whatsapp.view_all') || can('whatsapp.view_reports') || can('whatsapp.send')) list.push({ key: 'whatsapp', label: 'واتساب', count: props.messages.length });
@@ -1056,7 +1056,7 @@ function PtTab({ pt, ptPackages, trainers, member }: Props) {
     return (
         <div className="grid gap-6 lg:grid-cols-3">
             <Card padded={false} className="lg:col-span-2">
-                <div className="p-5 pb-0"><CardHeader title="باقات التدريب الشخصي" actions={can('pt.manage') ? <Link href={route('club.pt.index')} className="text-sm text-brand">جدولة الجلسات</Link> : undefined} /></div>
+                <div className="p-5 pb-0"><CardHeader title="باقات التدريب الشخصي" actions={can('pt.sessions') || can('pt.manage') ? <Link href={route('club.pt.index')} className="text-sm text-brand">جدولة الجلسات</Link> : undefined} /></div>
                 {pt.length === 0 ? <EmptyState title="لا توجد باقات تدريب شخصي" /> : (
                     <div className="overflow-x-auto">
                         <table className="table-base">
@@ -1066,7 +1066,7 @@ function PtTab({ pt, ptPackages, trainers, member }: Props) {
                                     const [l, tone] = PT_STATUS[s.status] ?? [s.status, 'gray'];
                                     return (
                                         <tr key={s.id}>
-                                            <td>{s.package}<span className="block text-xs text-muted num">{money(s.price, currency)}</span></td>
+                                            <td>{s.package}{s.price !== null && <span className="block text-xs text-muted num">{money(s.price, currency)}</span>}</td>
                                             <td>{s.trainer ?? '—'}</td>
                                             <td className="num">{s.sessions_used} / {s.sessions_total}</td>
                                             <td>{date(s.expires_on)}</td>
@@ -1079,9 +1079,9 @@ function PtTab({ pt, ptPackages, trainers, member }: Props) {
                     </div>
                 )}
             </Card>
-            {can('pt.manage') && (
+            {can('pt.sell') && (
                 <Card>
-                    <CardHeader title="بيع باقة تدريب شخصي" subtitle="تُدفع كاملة الآن وتُفعَّل مباشرة" />
+                    <CardHeader title="بيع باقة تدريب شخصي أو تغذية" subtitle="تُدفع كاملة الآن وتُفعَّل مباشرة" />
                     <form onSubmit={submit} className="space-y-4">
                         <Field label="الباقة" error={form.errors.pt_package_id} required>
                             <Select value={form.data.pt_package_id} onChange={(e) => form.setData('pt_package_id', e.target.value)} placeholder="اختر الباقة">
