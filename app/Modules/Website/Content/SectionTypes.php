@@ -143,11 +143,11 @@ final class SectionTypes
             ],
             'plans' => [
                 'label' => 'الباقات',
-                'description' => 'باقات العضوية وأسعارها، والاشتراك من صفحة التسجيل.',
+                'description' => 'قائمة الأسعار في مجموعاتها: اشتراكات اللياقة، عروض الافتتاح، التدريب الشخصي، المتابعة الغذائية.',
                 'group' => 'system',
-                'source' => 'من «باقات العضوية» في النظام: المنشورة والمفعّلة فقط.',
+                'source' => 'من «الباقات والأسعار» و«باقات التدريب الشخصي والتغذية» في النظام: المنشورة والمتاحة فقط، والعروض في فترتها. المجموعة الفارغة لا تظهر.',
                 'tone' => 'white',
-                'fields' => [$eyebrow, $title, $subtitle, self::number('limit', 'أقصى عدد', 1, 12), self::text('featured_label', 'وسم الباقة المميزة', 30), self::text('button_label', 'نص زر الاشتراك', 30), $button('button', 'زر «كل الباقات»')],
+                'fields' => [$eyebrow, $title, $subtitle, self::number('limit', 'أقصى عدد في كل مجموعة', 1, 12), self::text('featured_label', 'وسم الباقة المميزة', 30), self::text('button_label', 'نص زر الاشتراك', 30), $button('button', 'زر «كل الباقات»')],
                 'defaults' => ['eyebrow' => '', 'title' => '', 'subtitle' => '', 'limit' => 3, 'featured_label' => 'باقة مميزة', 'button_label' => 'اختاري الباقة', 'button' => ['label' => '', 'href' => '@plans']],
             ],
             'products' => [

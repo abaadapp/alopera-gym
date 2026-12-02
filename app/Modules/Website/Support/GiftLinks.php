@@ -5,6 +5,7 @@ namespace App\Modules\Website\Support;
 use App\Core\Tenancy\TenantContext;
 use App\Modules\Gym\Models\GiftMembership;
 use App\Modules\Gym\Models\MembershipPlan;
+use App\Modules\Gym\Models\PtPackage;
 use App\Modules\Gym\Services\GiftWhatsApp;
 use App\Modules\Payments\Services\OnlinePaymentService;
 
@@ -25,6 +26,15 @@ final class GiftLinks
     public function buy(MembershipPlan $plan, ?bool $siteSells = null): ?string
     {
         return $plan->giftable ? route('site.gift.create', ['plan' => $plan->id]) : null;
+    }
+
+    /**
+     * «إهداء هذه الباقة» on a training or nutrition package. Package gifts are not sold yet, so there is none: when
+     * they are, their page's link is returned here, and the website's package cards show it as they do for plans.
+     */
+    public function buyPackage(PtPackage $package): ?string
+    {
+        return null;
     }
 
     public function siteSells(): bool
