@@ -54,6 +54,13 @@ final class GiftWhatsApp
     /** The template each language's gift goes with: the same Meta name, alopera_gift_received, in ar and en. */
     public const TEMPLATES = ['ar' => 'gift_received', 'en' => 'gift_received_en'];
 
+    /**
+     * A giver who hid their name: the client's wording that names nobody (alopera_gift_received_anonymous, ar and en),
+     * whose values carry no giver at all. Until Meta approved it in the gift's language, the gift goes with TEMPLATES
+     * and the anonymous wording as the giver, as it always did; never with the real name, never in another language.
+     */
+    public const ANONYMOUS_TEMPLATES = ['ar' => 'gift_received_anonymous', 'en' => 'gift_received_anonymous_en'];
+
     public const CODE_HOURS = 24;
 
     /** No 0/O, 1/I/L: read back from a phone screen without doubt. */
@@ -233,7 +240,7 @@ final class GiftWhatsApp
      * Why a gift's message cannot go now: the club's connection and switch, then — for a language — that language's
      * template: there, approved, and carrying the three values sent (an older text approved with four is not used).
      */
-    public function sendRefusal(?string $language = null): ?string
+    public function sendRefusal(?string $language = null, bool $anonymous = false): ?string
     {
         if (! $this->whatsapp->enabled()) {
             return 'not_connected';
@@ -242,6 +249,9 @@ final class GiftWhatsApp
             return 'automation_off';
         }
         if ($language === null) {
+            return null;
+        }
+        if ($anonymous && self::usable(self::ANONYMOUS_TEMPLATES[$language] ?? null)) {
             return null;
         }
         $template = MessageTemplate::where('key', self::TEMPLATES[$language] ?? self::TEMPLATE)->first();
@@ -261,12 +271,13 @@ final class GiftWhatsApp
     public function queue(GiftMembership $gift, bool $again = false): ?Message
     {
         $language = $gift->messageLanguage();
-        if (! $gift->isRedeemable() || ! $gift->phoneVerified() || (! $again && $gift->whatsapp_message_id !== null) || $this->sendRefusal($language) !== null) {
+        if (! $gift->isRedeemable() || ! $gift->phoneVerified() || (! $again && $gift->whatsapp_message_id !== null) || $this->sendRefusal($language, (bool) $gift->is_anonymous) !== null) {
             return null;
         }
 
         $attempt = $gift->whatsapp_attempts + 1;
-        $message = $this->whatsapp->queuePhoneTemplate($gift->recipient_phone, self::TEMPLATES[$language], $this->values($gift), $gift,
+        $key = $this->templateFor($gift);
+        $message = $this->whatsapp->queuePhoneTemplate($gift->recipient_phone, $key, $this->values($gift, $key), $gift,
             'gift:'.$gift->id.':'.$attempt, ['gift_link' => $language === 'en' ? '[gift link]' : '[رابط الهدية]']);
         if (! $message) {
             return null;
@@ -293,7 +304,7 @@ final class GiftWhatsApp
             if (! $gift->phoneVerified()) {
                 throw new BusinessRuleException('gift.not_verified', self::REASONS['not_verified']);
             }
-            if ($refusal = $this->sendRefusal($gift->messageLanguage())) {
+            if ($refusal = $this->sendRefusal($gift->messageLanguage(), (bool) $gift->is_anonymous)) {
                 throw new BusinessRuleException('gift.whatsapp_'.$refusal, self::reasonText($refusal, $gift->messageLanguage()));
             }
 
@@ -369,21 +380,44 @@ final class GiftWhatsApp
     }
 
     /**
-     * The three values the template is sent with, in the gift's language: the giver as the recipient may see them
-     * (the anonymous wording when hidden), the plan, the link. One line each (WhatsApp refuses a line break in a
-     * parameter). No free text from the giver: a message from an older gift stays on its card only.
+     * The template the gift goes with: its language's, and for a giver who hid their name the anonymous one when Meta
+     * approved it in that language (else the named one, carrying the anonymous wording as the giver).
      */
-    public function values(GiftMembership $gift): array
+    public function templateFor(GiftMembership $gift): string
+    {
+        $language = $gift->messageLanguage();
+        $anonymous = self::ANONYMOUS_TEMPLATES[$language];
+
+        return $gift->is_anonymous && self::usable($anonymous) ? $anonymous : self::TEMPLATES[$language];
+    }
+
+    /** A gift template there, approved by Meta and carrying the values its event sends. */
+    private static function usable(?string $key): bool
+    {
+        $template = $key !== null ? MessageTemplate::where('key', $key)->first() : null;
+
+        return $template !== null && $template->isUsable() && TemplateCatalog::isCurrent($template);
+    }
+
+    /**
+     * The values the template is sent with, in the gift's language: the giver as the recipient may see them (the
+     * anonymous wording when hidden), the plan or package, the link — and with the anonymous template, no giver at all.
+     * One line each (WhatsApp refuses a line break in a parameter). No free text from the giver: a message from an
+     * older gift stays on its card only.
+     */
+    public function values(GiftMembership $gift, ?string $template = null): array
     {
         $line = fn (?string $v) => trim((string) preg_replace('/\s+/u', ' ', (string) $v));
         $language = $gift->messageLanguage();
-        $plan = $gift->plan_snapshot ?? [];
-
-        return [
+        $values = [
             'giver_name' => $line($gift->publicGiverName($language)),
-            'plan_name' => $line($language === 'en' ? (($plan['name_en'] ?? null) ?: ($plan['name'] ?? '')) : ($plan['name'] ?? '')),
+            'plan_name' => $line($gift->itemName($language)),
             'gift_link' => $this->links->card($gift),
         ];
+
+        return in_array($template ?? $this->templateFor($gift), self::ANONYMOUS_TEMPLATES, true)
+            ? array_diff_key($values, ['giver_name' => true])
+            : $values;
     }
 
     // ---- Delivery --------------------------------------------------------------------------------------------------
@@ -404,7 +438,7 @@ final class GiftWhatsApp
     public function delivery(GiftMembership $gift): array
     {
         $message = $gift->whatsapp_message_id ? Message::find($gift->whatsapp_message_id) : null;
-        $waitingFor = ! $gift->phoneVerified() ? 'not_verified' : $this->sendRefusal($gift->messageLanguage());
+        $waitingFor = ! $gift->phoneVerified() ? 'not_verified' : $this->sendRefusal($gift->messageLanguage(), (bool) $gift->is_anonymous);
         $state = self::stateOf($gift, $message);
         $reason = match ($state) {
             'waiting' => match (true) {

@@ -17,7 +17,7 @@ class PtPackageController extends Controller
     public function index(): Response
     {
         return Inertia::render('Gym/Pt/Packages', [
-            'packages' => PtPackage::with('trainer:id,name')->orderBy('price')->get()->map(fn ($p) => $p->only('id', 'name', 'name_en', 'description', 'description_en', 'sessions_count', 'session_minutes', 'price', 'validity_days', 'trainer_id', 'service', 'is_public', 'is_active') + ['trainer' => $p->trainer?->name]),
+            'packages' => PtPackage::with('trainer:id,name')->orderBy('price')->get()->map(fn ($p) => $p->only('id', 'name', 'name_en', 'description', 'description_en', 'sessions_count', 'session_minutes', 'price', 'validity_days', 'trainer_id', 'service', 'is_public', 'is_active', 'giftable') + ['trainer' => $p->trainer?->name]),
             'trainers' => Trainer::where('is_active', true)->get(['id', 'name']),
         ]);
     }
@@ -60,6 +60,8 @@ class PtPackageController extends Controller
             'service' => ['nullable', Rule::in(['training', 'nutrition'])],
             'is_public' => ['boolean'],
             'is_active' => ['boolean'],
+            // «متاحة للإهداء» (package gifts): offered in «هدايا» and, when shown on the site, «إهداء هذه الباقة».
+            'giftable' => ['boolean'],
         ]);
         $data['service'] ??= 'training';
 

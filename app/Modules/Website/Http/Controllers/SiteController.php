@@ -61,8 +61,10 @@ class SiteController extends Controller
             // A plan without classes lists no programs, even one linked before its classes were taken off.
             'plans' => $plans->map(fn ($p) => GymPresenter::sitePlan($p, $giftsOnline) + ['programs' => $p->allowsClasses()
                 ? $p->programs->map(fn ($g) => SiteLanguage::pick($g->name, $g->name_en))->values() : []]),
-            'ptPackages' => PtPackage::where('is_active', true)->where('is_public', true)->orderBy('price')->get(['id', 'name', 'name_en', 'description', 'description_en', 'sessions_count', 'session_minutes', 'price', 'validity_days'])
-                ->map(fn (PtPackage $p) => ['name' => SiteLanguage::pick($p->name, $p->name_en), 'description' => SiteLanguage::pick($p->description, $p->description_en)] + $p->only('id', 'sessions_count', 'session_minutes', 'price', 'validity_days')),
+            // «إهداء هذه الباقة» on a package the club offers as a gift (package gifts, 2026-12-02), as on a plan.
+            'ptPackages' => PtPackage::where('is_active', true)->where('is_public', true)->orderBy('price')->get(['id', 'name', 'name_en', 'description', 'description_en', 'sessions_count', 'session_minutes', 'price', 'validity_days', 'service', 'giftable'])
+                ->map(fn (PtPackage $p) => ['name' => SiteLanguage::pick($p->name, $p->name_en), 'description' => SiteLanguage::pick($p->description, $p->description_en),
+                    'service' => $p->serviceKind(), 'gift_url' => app(GiftLinks::class)->buyPackage($p)] + $p->only('id', 'sessions_count', 'session_minutes', 'price', 'validity_days')),
         ], [
             '@context' => 'https://schema.org',
             '@type' => 'ItemList',
