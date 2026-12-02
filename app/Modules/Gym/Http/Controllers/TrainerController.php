@@ -24,8 +24,9 @@ class TrainerController extends Controller
     {
         return Inertia::render('Gym/Trainers/Index', [
             'trainers' => BranchContext::scope(Trainer::with(['availabilities', 'user:id,name,email']))->orderBy('sort')->orderBy('name')->get()->map(fn (Trainer $t) => $t->only(
-                'id', 'name', 'name_en', 'phone', 'email', 'bio', 'bio_en', 'specialties', 'specialties_en', 'color', 'is_public', 'is_active', 'sort', 'user_id', 'branch_id'
+                'id', 'name', 'name_en', 'title', 'title_en', 'phone', 'email', 'bio', 'bio_en', 'specialties', 'specialties_en', 'color', 'is_public', 'is_active', 'sort', 'user_id', 'branch_id'
             ) + [
+                'role' => $t->roleKey(),
                 'photo_url' => $t->photoThumbUrl(),
                 'photo_download_url' => $t->photo_path ? route('club.trainers.photo', $t) : null,
                 'photo_has_original' => ImageStore::hasOriginal($t->photo_path),
@@ -35,6 +36,7 @@ class TrainerController extends Controller
             // Staff accounts that can be linked so the trainer can sign in to her own screen.
             'users' => User::ofTenant($tenants->require()->id)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'email']),
             'branches' => app(BranchContext::class)->choices(),
+            'roles' => Trainer::ROLES,
         ]);
     }
 
@@ -115,6 +117,9 @@ class TrainerController extends Controller
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
+            'role' => ['nullable', Rule::in(array_keys(Trainer::ROLES))],
+            'title' => ['nullable', 'string', 'max:120'],
+            'title_en' => ['nullable', 'string', 'max:120'],
             'phone' => ['nullable', 'string', 'max:32'],
             'email' => ['nullable', 'email'],
             'bio' => ['nullable', 'string', 'max:2000'],
@@ -135,6 +140,7 @@ class TrainerController extends Controller
             'photo_direct' => ImageRule::ticketRules(),
         ]);
 
+        $data['role'] = $data['role'] ?? $trainer?->roleKey() ?? Trainer::TRAINER;
         // Same format as members (968XXXXXXXX), so the number dials and links to WhatsApp correctly.
         if (filled($data['phone'] ?? null)) {
             $data['phone'] = Phone::normalize($data['phone']);

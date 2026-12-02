@@ -18,7 +18,7 @@ class PtPackageController extends Controller
     {
         return Inertia::render('Gym/Pt/Packages', [
             'packages' => PtPackage::with('trainer:id,name')->orderBy('price')->get()->map(fn ($p) => $p->only('id', 'name', 'name_en', 'description', 'description_en', 'sessions_count', 'session_minutes', 'price', 'validity_days', 'trainer_id', 'service', 'is_public', 'is_active') + ['trainer' => $p->trainer?->name]),
-            'trainers' => Trainer::where('is_active', true)->get(['id', 'name']),
+            'trainers' => Trainer::where('is_active', true)->orderBy('sort')->orderBy('name')->get(['id', 'name', 'role']),
         ]);
     }
 

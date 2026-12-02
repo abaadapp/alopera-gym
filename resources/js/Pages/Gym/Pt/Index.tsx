@@ -6,7 +6,8 @@ import PtCloseActions from '@/Components/PtCloseActions';
 import { Badge, Button, Card, CardHeader, ConfirmAction, EmptyState, Field, Input, Modal, PageHeader, Pagination, Select, Tabs, Textarea } from '@/Components/ui';
 import { useCan, useCurrency } from '@/hooks/useShared';
 import { date, dayName, money, time } from '@/lib/format';
-import type { Option, Paginated } from '@/types';
+import { roleForService, teamFor, type TeamOption } from '@/lib/team';
+import type { Paginated } from '@/types';
 
 type Subscription = {
     id: number;
@@ -18,6 +19,7 @@ type Subscription = {
     invoice_id: number | null;
     member: { id: number; full_name: string; member_no: string } | null;
     package: string | null;
+    service?: string;
     trainer: string | null;
     expires_on: string | null;
     remaining: number;
@@ -41,7 +43,7 @@ const TABS = [
     { key: 'all', label: 'الكل' },
 ];
 
-export default function PtIndex({ subscriptions, upcoming, trainers, filters }: { subscriptions: Paginated<Subscription>; upcoming: Upcoming[]; trainers: Option[]; filters: { status?: string } }) {
+export default function PtIndex({ subscriptions, upcoming, trainers, filters }: { subscriptions: Paginated<Subscription>; upcoming: Upcoming[]; trainers: TeamOption[]; filters: { status?: string } }) {
     const can = useCan();
     const currency = useCurrency();
     const [target, setTarget] = useState<Subscription | null>(null);
@@ -182,8 +184,8 @@ export default function PtIndex({ subscriptions, upcoming, trainers, filters }: 
                         <Input type="datetime-local" dir="ltr" value={form.data.starts_at} onChange={(e) => form.setData('starts_at', e.target.value)} required />
                     </Field>
                     <Field label="المدرب" error={form.errors.trainer_id}>
-                        <Select value={form.data.trainer_id} onChange={(e) => form.setData('trainer_id', e.target.value)} placeholder="مدرب الباقة">
-                            {trainers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                        <Select value={form.data.trainer_id} onChange={(e) => form.setData('trainer_id', e.target.value)} placeholder={target?.service === 'nutrition' ? 'أخصائية الباقة' : 'مدرب الباقة'}>
+                            {teamFor(trainers, roleForService(target?.service), form.data.trainer_id).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                         </Select>
                     </Field>
                     <Field label="ملاحظات" error={form.errors.notes}>

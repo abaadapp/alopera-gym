@@ -39,7 +39,7 @@ class SessionController extends Controller
                 ->when($request->integer('program_id'), fn ($q, $id) => $q->where('program_id', $id))
                 ->orderBy('starts_at')->get()->map(fn ($s) => GymPresenter::session($s)),
             'programs' => Program::where('is_active', true)->orderBy('name')->get(['id', 'name', 'color', 'duration_minutes', 'default_capacity']),
-            'trainers' => Trainer::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'trainers' => Trainer::where('is_active', true)->orderBy('name')->get(['id', 'name', 'role']),
             'filters' => $request->only('trainer_id', 'program_id'),
             'own_trainer_id' => $this->rosterLimitedTo($request),
         ]);
@@ -60,7 +60,7 @@ class SessionController extends Controller
                     'member' => $b->member?->only('id', 'full_name', 'member_no', 'phone'),
                     'attended_at' => $b->attended_at?->format('H:i'), 'created_at' => $b->created_at->format('Y-m-d H:i'),
                 ]),
-            'trainers' => Trainer::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'trainers' => Trainer::where('is_active', true)->orderBy('name')->get(['id', 'name', 'role']),
         ]);
     }
 

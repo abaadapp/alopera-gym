@@ -205,8 +205,8 @@ class MemberController extends Controller
             'pt' => $member->ptSubscriptions()->with(['package:id,name', 'trainer:id,name'])->latest()->get()
                 ->map(fn ($s) => $s->only('id', 'status', 'sessions_total', 'sessions_used', 'price') + ['package' => $s->package?->name, 'trainer' => $s->trainer?->name, 'expires_on' => $s->expires_on?->toDateString()]),
             'plans' => MembershipPlan::active()->with('programs:id')->orderBy('sort')->get()->map(fn ($p) => GymPresenter::plan($p)),
-            'ptPackages' => $user->can('pt.manage') ? PtPackage::where('is_active', true)->get(['id', 'name', 'sessions_count', 'price']) : [],
-            'trainers' => Trainer::where('is_active', true)->get(['id', 'name']),
+            'ptPackages' => $user->can('pt.manage') ? PtPackage::where('is_active', true)->get(['id', 'name', 'sessions_count', 'price', 'service', 'trainer_id']) : [],
+            'trainers' => Trainer::where('is_active', true)->orderBy('sort')->orderBy('name')->get(['id', 'name', 'role']),
             // An invoice's templates are sent from «إرسال الفاتورة» (the invoice's own values), not from this list.
             'templates' => $user->can('whatsapp.send') ? MessageTemplate::where('status', 'approved')->where('is_active', true)->get(['key', 'name', 'body', 'variables'])
                 ->reject(fn (MessageTemplate $t) => array_intersect((array) $t->variables, InvoiceMessage::INVOICE_VALUES) !== [])

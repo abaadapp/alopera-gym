@@ -5,7 +5,7 @@ import ClubLayout from '@/Layouts/ClubLayout';
 import { Badge, Button, Card, CardFooter, ConfirmAction, EmptyState, EnglishFields, Field, Input, Modal, PageHeader, Select, Textarea, Toggle, BackLink } from '@/Components/ui';
 import { useCurrency } from '@/hooks/useShared';
 import { money } from '@/lib/format';
-import type { Option } from '@/types';
+import { roleForService, teamFor, type TeamOption } from '@/lib/team';
 
 type PtPackage = {
     id: number;
@@ -41,7 +41,7 @@ type PackageForm = {
 
 const blank: PackageForm = { name: '', description: '', name_en: '', description_en: '', sessions_count: 8, session_minutes: 60, price: '', validity_days: 60, trainer_id: null, service: 'training', is_public: true, is_active: true };
 
-export default function PtPackages({ packages, trainers }: { packages: PtPackage[]; trainers: Option[] }) {
+export default function PtPackages({ packages, trainers }: { packages: PtPackage[]; trainers: TeamOption[] }) {
     const currency = useCurrency();
     const [editing, setEditing] = useState<PtPackage | null>(null);
     const [open, setOpen] = useState(false);
@@ -138,8 +138,8 @@ export default function PtPackages({ packages, trainers }: { packages: PtPackage
                         </div>
                     </Field>
                     <Field label={form.data.service === 'nutrition' ? 'الأخصائية' : 'المدرب'} error={form.errors.trainer_id} className="sm:col-span-2">
-                        <Select value={form.data.trainer_id ?? ''} onChange={(e) => form.setData('trainer_id', e.target.value || null)} placeholder="أي مدرب">
-                            {trainers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                        <Select value={form.data.trainer_id ?? ''} onChange={(e) => form.setData('trainer_id', e.target.value || null)} placeholder={form.data.service === 'nutrition' ? 'أي أخصائية' : 'أي مدرب'}>
+                            {teamFor(trainers, roleForService(form.data.service), form.data.trainer_id).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                         </Select>
                     </Field>
                     <Field label="الوصف" error={form.errors.description} className="sm:col-span-2">
