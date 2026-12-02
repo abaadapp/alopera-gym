@@ -51,7 +51,7 @@ final class SiteRenderer
         'programs' => 'لا توجد برامج ظاهرة في الموقع بعد.',
         'schedule' => 'لا توجد حصص مجدولة في الأيام القادمة.',
         'trainers' => 'لا يوجد مدربون ظاهرون في الموقع بعد.',
-        'plans' => 'لا توجد باقات عضوية منشورة بعد.',
+        'plans' => 'لا توجد باقات عضوية منشورة بعد.', // nor training or nutrition packages: the section lists both
         'products' => 'لا توجد منتجات معروضة في الموقع، أو المتجر مغلق.',
         'posts' => 'لا توجد أخبار أو عروض منشورة بعد.',
         'join' => 'لا توجد باقات منشورة للتسجيل بعد، أو التسجيل الإلكتروني متوقف.',
@@ -263,7 +263,12 @@ final class SiteRenderer
             case 'trainers':
                 return ['trainers' => Trainer::public()->orderBy('sort')->limit($limit(4))->get()->map(fn (Trainer $t) => ['id' => $t->id, 'name' => SiteLanguage::pick($t->name, $t->name_en), 'bio' => SiteLanguage::pick($t->bio, $t->bio_en), 'specialties' => SiteLanguage::pickList($t->specialties, $t->specialties_en), 'photo_url' => $t->photoUrl()])->all(), 'all_url' => route('site.trainers')];
             case 'plans':
-                return ['plans' => $this->plans($limit(3)), 'all_url' => route('site.plans'), 'currency' => $this->tenant->currency];
+                // The price list in its groups (SiteCatalogue); «أقصى عدد» is per group, so no group is left out for it.
+                // `plans` keeps the membership plans in one list, as before, for a page that does not read the groups.
+                $groups = app(SiteCatalogue::class)->groups($limit(3));
+
+                return ['groups' => $groups, 'plans' => collect($groups)->where('kind', 'plans')->flatMap(fn ($g) => $g['items'])->values()->all(),
+                    'all_url' => route('site.plans'), 'contact_url' => route('site.contact'), 'currency' => $this->tenant->currency];
             case 'join':
                 return $this->pageShows('@join') ? ['plans' => ($data['show_plans'] ?? false) ? $this->plans(6) : [], 'join_url' => route('site.join'), 'currency' => $this->tenant->currency] : null;
             case 'schedule':
@@ -306,7 +311,7 @@ final class SiteRenderer
             'video' => ! empty($feed['embed_url']),
             'programs' => ($feed['programs'] ?? []) !== [],
             'trainers' => ($feed['trainers'] ?? []) !== [],
-            'plans' => ($feed['plans'] ?? []) !== [],
+            'plans' => ($feed['groups'] ?? []) !== [],
             'products' => ($feed['products'] ?? []) !== [],
             'posts' => ($feed['posts'] ?? []) !== [],
             'schedule' => collect($feed['days'] ?? [])->sum(fn ($d) => count($d['sessions'])) > 0,

@@ -20,6 +20,7 @@ type Subscription = {
     package: string | null;
     trainer: string | null;
     expires_on: string | null;
+    service?: 'training' | 'nutrition';
     remaining: number;
 };
 
@@ -102,12 +103,17 @@ export default function PtIndex({ subscriptions, upcoming, trainers, filters }: 
                                                 </td>
                                                 <td>{s.trainer ?? '—'}</td>
                                                 <td>
-                                                    <span className="num">{s.sessions_used}/{s.sessions_total}</span>
-                                                    <div className="mt-1 h-1.5 w-20 overflow-hidden rounded-full bg-brand-50">
-                                                        <div className="h-full rounded-full bg-brand" style={{ width: `${(s.sessions_used / Math.max(1, s.sessions_total)) * 100}%` }} />
-                                                    </div>
+                                                    {s.sessions_total === 0 ? <span className="text-xs text-muted">بلا جلسات متابعة</span> : (
+                                                        <>
+                                                            {s.service === 'nutrition' && <span className="block text-[11px] text-muted">جلسات المتابعة</span>}
+                                                            <span className="num">{s.sessions_used}/{s.sessions_total}</span>
+                                                            <div className="mt-1 h-1.5 w-20 overflow-hidden rounded-full bg-brand-50">
+                                                                <div className="h-full rounded-full bg-brand" style={{ width: `${(s.sessions_used / Math.max(1, s.sessions_total)) * 100}%` }} />
+                                                            </div>
+                                                        </>
+                                                    )}
                                                 </td>
-                                                <td>{date(s.expires_on)}</td>
+                                                <td>{s.expires_on ? date(s.expires_on) : s.status === 'pending' ? '—' : 'بلا انتهاء'}</td>
                                                 <td><Badge tone={st}>{sl}</Badge></td>
                                                 <td className="text-end">
                                                     {s.status === 'active' && s.remaining > 0 && (

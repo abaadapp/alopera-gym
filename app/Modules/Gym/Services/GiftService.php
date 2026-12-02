@@ -61,6 +61,9 @@ final class GiftService
         if (! $plan->is_active || ! $plan->giftable) {
             throw new BusinessRuleException('gift.plan', 'هذه الباقة غير متاحة للإهداء.', 'membership_plan_id');
         }
+        if ($refusal = $plan->offerRefusal()) {
+            throw new BusinessRuleException('gift.offer_window', $refusal, 'membership_plan_id');
+        }
         $recipientPhone = Phone::normalize($data['recipient_phone'] ?? '');
         if (! Phone::isMobile($recipientPhone)) {
             throw new BusinessRuleException('gift.recipient_phone', 'أدخل رقم واتساب صحيحًا للمستلمة.', 'recipient_phone');

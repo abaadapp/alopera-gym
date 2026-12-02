@@ -361,5 +361,18 @@
     "يتفعّل اشتراكك فور تأكيد الدفع، وتصلك الفاتورة على واتساب.": "Your membership starts as soon as the payment is confirmed, and the invoice reaches you on WhatsApp.",
     "تم الدفع وتفعيل اشتراكك. شكرًا لك!": "Paid, and your membership is active. Thank you!",
     "لم يعد هذا الرابط صالحًا للدفع.": "This link can no longer be paid.",
-    "تواصلي مع النادي ليرسل لك رابطًا جديدًا.": "Contact the club for a new link."
+    "تواصلي مع النادي ليرسل لك رابطًا جديدًا.": "Contact the club for a new link.",
+    "العرض حتى :date": "Offer ends :date",
+    "جلسة واحدة": "1 session",
+    "جلستان": "2 sessions",
+    ":count جلسات": ":count sessions",
+    ":count جلسة": ":count sessions",
+    "جلسات المتابعة": "Follow-up sessions",
+    "بلا جلسات متابعة": "No follow-up sessions",
+    ":count دقيقة للجلسة": ":count min per session",
+    "مدة المتابعة": "Follow-up",
+    "الصلاحية": "Valid for",
+    "تُضاف المشتركة إلى مجموعة واتساب تفاعلية مع أخصائيات التغذية طوال فترة الاشتراك": "Subscribers join an interactive WhatsApp group with our nutritionists for the whole subscription.",
+    "اسألي عن الباقة": "Ask about this package",
+    "مجموعات الأسعار": "Price groups"
 }

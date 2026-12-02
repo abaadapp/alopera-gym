@@ -386,7 +386,7 @@ final class ManualInvoices
             return $lines;
         }
         if ($item instanceof PtPackage) {
-            return [['description' => 'تدريب شخصي — '.$item->name.' ('.$item->sessions_count.' جلسات)', 'quantity' => 1, 'unit_price' => Money::normalize($item->price), 'discount' => $discount, 'itemable' => $item, 'field' => $field]];
+            return [['description' => $item->invoiceDescription(), 'quantity' => 1, 'unit_price' => Money::normalize($item->price), 'discount' => $discount, 'itemable' => $item, 'field' => $field]];
         }
 
         // A program: its price, or the one typed by whoever manages programs when it has none. Selling it books nothing.
