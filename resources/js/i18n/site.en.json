@@ -361,5 +361,10 @@
     "يتفعّل اشتراكك فور تأكيد الدفع، وتصلك الفاتورة على واتساب.": "Your membership starts as soon as the payment is confirmed, and the invoice reaches you on WhatsApp.",
     "تم الدفع وتفعيل اشتراكك. شكرًا لك!": "Paid, and your membership is active. Thank you!",
     "لم يعد هذا الرابط صالحًا للدفع.": "This link can no longer be paid.",
-    "تواصلي مع النادي ليرسل لك رابطًا جديدًا.": "Contact the club for a new link."
+    "تواصلي مع النادي ليرسل لك رابطًا جديدًا.": "Contact the club for a new link.",
+    "تبدأ الباقة يوم تستلمها المستلمة، وتُحسب صلاحيتها منه.": "The package starts on the day the recipient redeems it, and its validity counts from that day.",
+    "تؤكد المستلمة رقم واتسابها برسالة منها، ثم يتم الدفع، ونرسل لها الهدية على واتساب بعد تأكيد الدفع، وتبدأ الباقة يوم تستلمها.": "The recipient confirms her WhatsApp number with a message from it, then you pay; we send her the gift on WhatsApp once the payment is confirmed, and the package starts on the day she redeems it.",
+    ":n جلسات × :m دقيقة": ":n sessions × :m min",
+    "صالحة :n يومًا من الاستلام": "Valid for :n days from redemption",
+    "إهداء الباقة": "Gift this package"
 }

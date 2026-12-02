@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Check, Clock, Crown, Dumbbell, Info, Snowflake, Sparkles, UserRound } from 'lucide-react';
+import { Check, Clock, Crown, Dumbbell, Gift, Info, Snowflake, Sparkles, UserRound } from 'lucide-react';
 import SiteLayout, { type SiteInfo } from '@/Layouts/SiteLayout';
 import { phrase } from '@/Components/Site/ui';
 import { useCurrency } from '@/hooks/useShared';
@@ -42,6 +42,8 @@ interface PtPackage {
     session_minutes: number;
     price: string;
     validity_days: number;
+    /** «إهداء هذه الباقة» (package gifts): the gift page, only on a package the club offers as a gift. */
+    gift_url?: string | null;
 }
 
 /** Plan card used on the home page, plans page, sign-up and portal renewal. */
@@ -254,6 +256,11 @@ export default function Plans({ site, seo, plans, ptPackages }: { site: SiteInfo
                                 <Link href={route('site.contact')} className="mt-5 block rounded-full border border-brand-200 py-2.5 text-center text-sm font-medium text-brand-700 hover:bg-brand-50">
                                     {t('احجز استشارة')}
                                 </Link>
+                                {p.gift_url && (
+                                    <a href={p.gift_url} className="mt-3 flex items-center justify-center gap-1.5 text-center text-[13px] font-medium text-brand-700 hover:underline">
+                                        <Gift className="size-4" /> {t('إهداء الباقة')}
+                                    </a>
+                                )}
                             </div>
                         ))}
                     </div>

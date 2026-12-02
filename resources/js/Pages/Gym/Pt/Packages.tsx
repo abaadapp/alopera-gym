@@ -21,6 +21,7 @@ type PtPackage = {
     service: 'training' | 'nutrition';
     is_public: boolean;
     is_active: boolean;
+    giftable?: boolean;
     trainer: string | null;
 };
 
@@ -37,9 +38,10 @@ type PackageForm = {
     service: 'training' | 'nutrition';
     is_public: boolean;
     is_active: boolean;
+    giftable: boolean;
 };
 
-const blank: PackageForm = { name: '', description: '', name_en: '', description_en: '', sessions_count: 8, session_minutes: 60, price: '', validity_days: 60, trainer_id: null, service: 'training', is_public: true, is_active: true };
+const blank: PackageForm = { name: '', description: '', name_en: '', description_en: '', sessions_count: 8, session_minutes: 60, price: '', validity_days: 60, trainer_id: null, service: 'training', is_public: true, is_active: true, giftable: true };
 
 export default function PtPackages({ packages, trainers }: { packages: PtPackage[]; trainers: Option[] }) {
     const currency = useCurrency();
@@ -52,7 +54,7 @@ export default function PtPackages({ packages, trainers }: { packages: PtPackage
         form.clearErrors();
         form.setData(p ? {
             name: p.name, description: p.description ?? '', name_en: p.name_en ?? '', description_en: p.description_en ?? '', sessions_count: p.sessions_count, session_minutes: p.session_minutes,
-            price: p.price, validity_days: p.validity_days, trainer_id: p.trainer_id, service: p.service ?? 'training', is_public: p.is_public, is_active: p.is_active,
+            price: p.price, validity_days: p.validity_days, trainer_id: p.trainer_id, service: p.service ?? 'training', is_public: p.is_public, is_active: p.is_active, giftable: p.giftable ?? true,
         } : blank);
         setOpen(true);
     };
@@ -156,6 +158,7 @@ export default function PtPackages({ packages, trainers }: { packages: PtPackage
                     <div className="space-y-2 sm:col-span-2">
                         <Toggle checked={form.data.is_public} onChange={(v) => form.setData('is_public', v)} label="تظهر في الموقع" />
                         <Toggle checked={form.data.is_active} onChange={(v) => form.setData('is_active', v)} label="متاحة للبيع" />
+                        <Toggle checked={form.data.giftable} onChange={(v) => form.setData('giftable', v)} label="متاحة للإهداء" />
                     </div>
                 </form>
             </Modal>

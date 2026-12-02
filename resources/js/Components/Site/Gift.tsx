@@ -33,8 +33,14 @@ export interface GiftCardData {
     recipient_name: string;
     giver_name: string;
     message: string | null;
+    /** What is given: a club membership, or a training / nutrition package (older cards: a membership). */
+    kind?: 'membership' | 'training' | 'nutrition';
+    kind_label?: string;
     plan_name: string;
+    /** A plan's length, or a package's sessions and validity. */
     duration_label: string;
+    /** A package gift's terms; null for a membership. */
+    package?: { sessions_count: number; session_minutes: number; validity_days: number | null } | null;
     /** The last day to redeem it; null until it is paid. */
     expires_on: string | null;
     club: string;
@@ -62,10 +68,13 @@ export function giftStatusText(status: string, t: ReturnType<typeof useT>): stri
 }
 
 /** The gift's conditions, as every gift page states them. */
-export function giftTerms(terms: GiftTermsData, t: ReturnType<typeof useT>): string[] {
+export function giftTerms(terms: GiftTermsData, t: ReturnType<typeof useT>, packageGift = false): string[] {
     return [
         t('تُستلم الهدية خلال :days من تاريخ الدفع.', { days: dayCount(terms.redeem_days) }),
-        t('يبدأ الاشتراك في يوم تختاره المستلمة، حتى :max بعد استلام الهدية.', { max: dayCount(terms.max_start_days) }),
+        // A package starts the day it is taken; a membership on a day she picks.
+        packageGift
+            ? t('تبدأ الباقة يوم تستلمها المستلمة، وتُحسب صلاحيتها منه.')
+            : t('يبدأ الاشتراك في يوم تختاره المستلمة، حتى :max بعد استلام الهدية.', { max: dayCount(terms.max_start_days) }),
         t('تُستخدم الهدية مرة واحدة.'),
         t('لا تُردّ قيمة الهدية بعد انتهاء مهلتها أو بعد استلامها، ولا يُردّ جزء منها.'),
         t('لا رسوم إضافية على المستلمة.'),
@@ -85,11 +94,11 @@ export function GiftForNumberNote({ gift, className }: { gift: Pick<GiftCardData
     );
 }
 
-export function GiftTermsList({ terms, className }: { terms: GiftTermsData; className?: string }) {
+export function GiftTermsList({ terms, className, packageGift = false }: { terms: GiftTermsData; className?: string; packageGift?: boolean }) {
     const t = useT();
     return (
         <ul className={cn('m-0 flex list-none flex-col gap-2 p-0', className)}>
-            {giftTerms(terms, t).map((line) => (
+            {giftTerms(terms, t, packageGift).map((line) => (
                 <li key={line} className="flex items-start gap-2.5 text-sm leading-6 text-[#4A443A]">
                     <span className="mt-1 grid size-4 shrink-0 place-items-center rounded-full bg-[var(--site-gold)]/20 text-[#8A6A1F]"><Check className="size-3" strokeWidth={3} /></span>
                     {line}
@@ -153,6 +162,7 @@ export function GiftArt({ gift, compact = false }: { gift: GiftCardData; compact
             </dl>
 
             <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[#C9A042]/25', compact ? 'mt-5 pt-4' : 'mt-8 pt-6')}>
+                {gift.kind && gift.kind !== 'membership' && gift.kind_label && <span className="w-full text-xs font-semibold text-[#C9A042]">{gift.kind_label}</span>}
                 <span className="text-lg font-bold break-words">{gift.plan_name}</span>
                 {gift.duration_label && <span className="rounded-full border border-[#C9A042]/50 px-3 py-0.5 text-sm text-[#E9DFC8]">{gift.duration_label}</span>}
             </div>
