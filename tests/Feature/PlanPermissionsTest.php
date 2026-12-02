@@ -259,7 +259,8 @@ class PlanPermissionsTest extends TestCase
 
         // Reception, and a manager the owner has not granted the plans to: refused, nothing changed.
         foreach (['reception' => $reception, 'manager' => $manager] as $who => $staff) {
-            $this->actingAs($staff)->get(route('club.plans.index'))->assertForbidden();
+            // They read the plans (plans.view), and change nothing.
+            $this->actingAs($staff)->get(route('club.plans.index'))->assertOk();
             $this->actingAs($staff)->post(route('club.plans.store'), $form)->assertForbidden();
             $this->actingAs($staff)->put(route('club.plans.update', $plan), $form)->assertForbidden();
             $this->assertFalse($staff->hasPermission('plans.manage'), $who);
@@ -314,7 +315,7 @@ class PlanPermissionsTest extends TestCase
         $this->actingAs($manager->fresh())->put(route('club.users.update', $reception), $account($reception) + ['custom' => true, 'permissions' => [...$reception->permissions(), 'plans.manage']])
             ->assertSessionHasNoErrors();
         $this->assertFalse($reception->fresh()->hasPermission('plans.manage'));
-        $this->actingAs($reception->fresh())->get(route('club.plans.index'))->assertForbidden();
+        $this->actingAs($reception->fresh())->post(route('club.plans.store'), [])->assertForbidden();
 
         // The owner takes it off the manager role in the roles screen: only that permission goes, the owner keeps everything.
         $this->actingAs($owner)->put(route('club.roles.update', $role), ['name' => $role->name, 'permissions' => array_values(array_diff($roleBefore, ['plans.manage']))])
@@ -324,7 +325,7 @@ class PlanPermissionsTest extends TestCase
 
         // The manager's next request (the account read again, as every request does) is refused, and nothing changes.
         $form = ['name' => $plan->name, 'allows_gym' => true, 'allows_classes' => true, 'duration_value' => 1, 'duration_unit' => 'month', 'price' => 20];
-        $this->actingAs($manager->fresh())->get(route('club.plans.index'))->assertForbidden();
+        $this->actingAs($manager->fresh())->post(route('club.plans.store'), [])->assertForbidden();
         $this->actingAs($manager->fresh())->put(route('club.plans.update', $plan), $form)->assertForbidden();
         $this->actingAs($manager->fresh())->post(route('club.plans.store'), $form)->assertForbidden();
         $this->assertSame('classes', $this->asTenant($club, fn () => $plan->fresh()->type));
@@ -333,7 +334,7 @@ class PlanPermissionsTest extends TestCase
         // The owner still edits plans, and can give it back the same way.
         $this->editInPanel($owner->fresh(), $plan, ['allows_gym' => true]);
         $this->actingAs($owner)->put(route('club.roles.update', $role), ['name' => $role->name, 'permissions' => $roleBefore])->assertSessionHasNoErrors();
-        $this->actingAs($manager->fresh())->get(route('club.plans.index'))->assertOk();
+        $this->actingAs($manager->fresh())->post(route('club.plans.store'), [])->assertSessionHasErrors();
     }
 
     // 13. A person's own list (it replaces the role's): the owner takes plans.manage off it, and it holds from the next request.
@@ -344,13 +345,13 @@ class PlanPermissionsTest extends TestCase
         $manager = $this->staff($club, 'manager');
         $mine = [...$manager->permissions(), 'plans.manage'];
         $manager->forceFill(['custom_permissions' => $mine])->save();
-        $this->actingAs($manager->fresh())->get(route('club.plans.index'))->assertOk();
+        $this->actingAs($manager->fresh())->post(route('club.plans.store'), [])->assertSessionHasErrors();
 
         $this->actingAs($owner)->put(route('club.users.update', $manager), ['name' => $manager->name, 'email' => $manager->email, 'role_id' => $manager->role_id,
             'is_active' => true, 'custom' => true, 'permissions' => array_values(array_diff($mine, ['plans.manage']))])->assertSessionHasNoErrors();
 
         $this->assertNotContains('plans.manage', $manager->fresh()->custom_permissions);
-        $this->actingAs($manager->fresh())->get(route('club.plans.index'))->assertForbidden();
+        $this->actingAs($manager->fresh())->post(route('club.plans.store'), [])->assertForbidden();
         $this->assertTrue($owner->fresh()->hasPermission('plans.manage'));
     }
 
@@ -377,12 +378,12 @@ class PlanPermissionsTest extends TestCase
         // So the owner taking the plans off the role reaches the colleague at once.
         $this->actingAs($owner)->put(route('club.roles.update', $role), ['name' => $role->name, 'permissions' => array_values(array_diff($list, ['plans.manage']))])
             ->assertSessionHasNoErrors();
-        $this->actingAs($colleague->fresh())->get(route('club.plans.index'))->assertForbidden();
-        $this->actingAs($manager->fresh())->get(route('club.plans.index'))->assertForbidden();
+        $this->actingAs($colleague->fresh())->post(route('club.plans.store'), [])->assertForbidden();
+        $this->actingAs($manager->fresh())->post(route('club.plans.store'), [])->assertForbidden();
 
         // The owner starts one, and decides what is on it.
         $this->actingAs($owner)->put(route('club.users.update', $colleague), $form($colleague, $list))->assertSessionHasNoErrors();
-        $this->actingAs($colleague->fresh())->get(route('club.plans.index'))->assertOk();
+        $this->actingAs($colleague->fresh())->post(route('club.plans.store'), [])->assertSessionHasErrors();
     }
 
     // 4 (owner's choice). The owner gives plans.manage to whoever the owner chooses: a role, or one person's own list.
@@ -402,7 +403,7 @@ class PlanPermissionsTest extends TestCase
         $cashiers = $this->asTenant($club, fn () => Role::where('key', 'cashier')->sole());
         $this->actingAs($owner)->put(route('club.roles.update', $cashiers), ['name' => $cashiers->name, 'permissions' => [...$cashiers->permissions, 'plans.manage']])
             ->assertSessionHasNoErrors();
-        $this->actingAs($cashier->fresh())->get(route('club.plans.index'))->assertOk();
+        $this->actingAs($cashier->fresh())->post(route('club.plans.store'), [])->assertSessionHasErrors();
     }
 
     // 14. One club's owner or plans holder reaches nothing of another club's: its roles, accounts or plans.
