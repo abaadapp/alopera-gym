@@ -145,7 +145,8 @@ final class MembershipCheckouts
         $problem = null;
         try {
             // Its own savepoint: a sale refused here leaves nothing half-made, and the money still gets an invoice below.
-            $membership = DB::transaction(fn () => $this->sell($member, $plan, $checkout->kind, $checkout->coupon_code, $checkout->options ?? []));
+            // The offer's window was checked when the page was opened: money paid for it then is not refused for the date.
+            $membership = DB::transaction(fn () => $this->sell($member, $plan, $checkout->kind, $checkout->coupon_code, ($checkout->options ?? []) + ['offer_honoured' => true]));
             $invoice = Invoice::whereKey($membership->invoice_id)->firstOrFail();
             if (Money::cmp($invoice->balance(), $intent->amount) !== 0) {
                 $problem = 'checkout_amount_changed';

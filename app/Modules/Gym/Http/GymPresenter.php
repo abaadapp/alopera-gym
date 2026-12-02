@@ -73,7 +73,11 @@ final class GymPresenter
     public static function plan(MembershipPlan $p): array
     {
         return $p->only('id', 'name', 'name_en', 'type', 'description', 'description_en', 'duration_value', 'duration_unit', 'price', 'signup_fee', 'sessions_limit',
-            'freeze_allowed', 'max_freeze_days', 'max_freezes', 'features', 'features_en', 'color', 'is_public', 'is_featured', 'is_active', 'giftable', 'sort') + [
+            'freeze_allowed', 'max_freeze_days', 'max_freezes', 'features', 'features_en', 'color', 'is_public', 'is_featured', 'is_active', 'giftable', 'sort', 'category') + [
+                'offer_starts_on' => $p->offer_starts_on?->toDateString(),
+                'offer_ends_on' => $p->offer_ends_on?->toDateString(),
+                // Inside its offer window today (always, without one): outside it the plan is not sold.
+                'on_offer' => $p->onOffer(),
                 'duration_label' => $p->durationLabel(),
                 'type_label' => MembershipPlan::TYPES[$p->type] ?? $p->type,
                 // What a sale of it gives now (the panel's switches, the website's and portal's lists).

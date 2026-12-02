@@ -4,7 +4,7 @@ import { AlertTriangle, Check, Layers, Pencil, Plus, Star, Trash2, X } from 'luc
 import ClubLayout from '@/Layouts/ClubLayout';
 import { Badge, Button, Card, CardFooter, Checkbox, ConfirmAction, EmptyState, EnglishFields, Field, Input, linesOf, Modal, PageHeader, Select, Textarea, Toggle } from '@/Components/ui';
 import { useCurrency } from '@/hooks/useShared';
-import { money, dayCount } from '@/lib/format';
+import { date, money, dayCount } from '@/lib/format';
 import { tr } from '@/lib/i18n';
 import { durationUnit } from '@/lib/labels';
 import { PLAN_ACCESS_FORM } from '@/lib/plan-access';
@@ -36,6 +36,12 @@ interface Plan {
     /** «متاحة للإهداء» (#192): it can be issued as a gift in the panel, and offered as one on the website when public. */
     giftable: boolean;
     sort: number;
+    /** The website's group (MembershipPlan::CATEGORIES). */
+    category: string;
+    /** An offer's dates: outside them it is not on the website and not sold. */
+    offer_starts_on: string | null;
+    offer_ends_on: string | null;
+    on_offer: boolean;
     program_ids: number[];
     /** «صلاحيات الباقة»: what a sale of it gives now. */
     allows_gym: boolean;
@@ -45,7 +51,7 @@ interface Plan {
     live_count: number;
 }
 
-export default function PlansIndex({ plans, programs }: { plans: Plan[]; programs: Option[] }) {
+export default function PlansIndex({ plans, programs, categories }: { plans: Plan[]; programs: Option[]; categories: Record<string, string> }) {
     const currency = useCurrency();
     const [editing, setEditing] = useState<Plan | null>(null);
     const [creating, setCreating] = useState(false);
@@ -86,6 +92,14 @@ export default function PlansIndex({ plans, programs }: { plans: Plan[]; program
                                 {!p.is_public && <Badge tone="amber">غير ظاهرة بالموقع</Badge>}
                                 {!p.is_active && <Badge tone="red">موقوفة</Badge>}
                                 {!p.giftable && <Badge tone="gray">غير متاحة للإهداء</Badge>}
+                                <Badge tone="gray">{categories[p.category] ?? p.category}</Badge>
+                                {(p.offer_starts_on || p.offer_ends_on) && (
+                                    <Badge tone={p.on_offer ? 'green' : 'red'}>
+                                        {p.on_offer ? 'العرض ساري' : 'خارج فترة العرض — لا تُباع'}
+                                        {p.offer_starts_on && <> · من <span className="num">{date(p.offer_starts_on)}</span></>}
+                                        {p.offer_ends_on && <> · حتى <span className="num">{date(p.offer_ends_on)}</span></>}
+                                    </Badge>
+                                )}
                             </div>
                             {p.features && p.features.length > 0 && (
                                 <ul className="mt-3 space-y-1 text-sm text-ink/80">
@@ -105,13 +119,14 @@ export default function PlansIndex({ plans, programs }: { plans: Plan[]; program
                 open={creating || editing !== null}
                 plan={editing}
                 programs={programs}
+                categories={categories}
                 onClose={() => { setCreating(false); setEditing(null); }}
             />
         </ClubLayout>
     );
 }
 
-function PlanModal({ open, plan, programs, onClose }: { open: boolean; plan: Plan | null; programs: Option[]; onClose: () => void }) {
+function PlanModal({ open, plan, programs, categories, onClose }: { open: boolean; plan: Plan | null; programs: Option[]; categories: Record<string, string>; onClose: () => void }) {
     const form = useForm({
         name: plan?.name ?? '',
         // A new plan starts with neither: the owner chooses what it gives, nothing is assumed.
@@ -136,11 +151,15 @@ function PlanModal({ open, plan, programs, onClose }: { open: boolean; plan: Pla
         is_active: plan?.is_active ?? true,
         giftable: plan?.giftable ?? true,
         sort: String(plan?.sort ?? 0),
+        category: plan?.category ?? 'regular',
+        offer_starts_on: plan?.offer_starts_on ?? '',
+        offer_ends_on: plan?.offer_ends_on ?? '',
         program_ids: plan?.program_ids ?? [],
     });
     const [feature, setFeature] = useState('');
     const [featuresEn, setFeaturesEn] = useState(() => (plan?.features_en ?? []).join('\n'));
     const err = form.errors as Record<string, string | undefined>;
+    const hourly = form.data.duration_unit === 'hour';
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -181,7 +200,7 @@ function PlanModal({ open, plan, programs, onClose }: { open: boolean; plan: Pla
                     />
                     <div className="grid grid-cols-2 gap-3">
                         <Field label="المدة" error={err.duration_value} required>
-                            <Input type="number" min={1} value={form.data.duration_value} onChange={(e) => form.setData('duration_value', e.target.value)} />
+                            <Input type="number" min={1} max={hourly ? 24 : undefined} value={form.data.duration_value} onChange={(e) => form.setData('duration_value', e.target.value)} />
                         </Field>
                         <Field label="الوحدة" error={err.duration_unit}>
                             <Select value={form.data.duration_unit} onChange={(e) => form.setData('duration_unit', e.target.value)}>
@@ -189,6 +208,11 @@ function PlanModal({ open, plan, programs, onClose }: { open: boolean; plan: Pla
                             </Select>
                         </Field>
                     </div>
+                    {hourly && (
+                        <p className="-mt-2 rounded-xl bg-brand-50 px-3 py-2 text-[13px] text-brand-900">
+                            باقة ساعات: مدتها يوم واحد هو يوم بدايتها، ويفتح الباب من أول دخول في ذلك اليوم حتى انقضاء عدد الساعات. لا تجميد لها.
+                        </p>
+                    )}
                     <div className="grid grid-cols-2 gap-3">
                         <Field label="السعر" error={err.price} required>
                             <Input type="number" step="0.001" min={0} value={form.data.price} onChange={(e) => form.setData('price', e.target.value)} />
@@ -229,6 +253,23 @@ function PlanModal({ open, plan, programs, onClose }: { open: boolean; plan: Pla
 
                 <div className="space-y-4">
                     <div className="rounded-2xl border border-line p-4">
+                        <Field label="المجموعة في الموقع" error={err.category}>
+                            <Select value={form.data.category} onChange={(e) => form.setData('category', e.target.value)}>
+                                {Object.entries(categories).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                            </Select>
+                        </Field>
+                        <div className="mt-3 grid grid-cols-2 gap-3">
+                            <Field label="بداية العرض" error={err.offer_starts_on} hint="اختياري">
+                                <Input type="date" value={form.data.offer_starts_on} onChange={(e) => form.setData('offer_starts_on', e.target.value)} />
+                            </Field>
+                            <Field label="نهاية العرض" error={err.offer_ends_on} hint="اختياري — آخر يوم للبيع">
+                                <Input type="date" value={form.data.offer_ends_on} onChange={(e) => form.setData('offer_ends_on', e.target.value)} />
+                            </Field>
+                        </div>
+                        <p className="mt-2 text-[12px] text-muted">خارج هذه الفترة لا تظهر الباقة في الموقع ولا تُباع، والعضويات المباعة تبقى كما هي.</p>
+                    </div>
+
+                    {!hourly && <div className="rounded-2xl border border-line p-4">
                         <Toggle checked={form.data.freeze_allowed} onChange={(v) => form.setData('freeze_allowed', v)} label="السماح بالتجميد" hint="يُمدَّد تاريخ الانتهاء بعدد أيام التجميد" />
                         {form.data.freeze_allowed && (
                             <div className="mt-3 grid grid-cols-2 gap-3">
@@ -240,7 +281,7 @@ function PlanModal({ open, plan, programs, onClose }: { open: boolean; plan: Pla
                                 </Field>
                             </div>
                         )}
-                    </div>
+                    </div>}
 
                     {form.data.allows_classes && (
                         <Field label="البرامج المشمولة" hint="بدون اختيار = كل البرامج متاحة للحجز">
