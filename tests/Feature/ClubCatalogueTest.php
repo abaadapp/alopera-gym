@@ -203,7 +203,8 @@ class ClubCatalogueTest extends TestCase
         $this->assertSame(6, $nutrition['sessions_count']);
         $this->assertTrue($nutrition['whatsapp_group']);
         $this->assertSame('45.000', $nutrition['price']);
-        $this->assertNull($nutrition['gift_url'], 'package gifts are not sold yet');
+        // A giftable package offers its gift page, as a plan does (package gifts).
+        $this->assertStringEndsWith('/gift/package/'.$nutrition['id'], (string) $nutrition['gift_url']);
 
         // The plans page lists every item of every group.
         $page = collect($this->visit($club, 'site.plans')['groups']);

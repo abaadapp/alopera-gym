@@ -154,7 +154,7 @@ class PackageGiftTest extends TestCase
 
         // The plans page offers it as a gift, and its gift page shows the package (sessions, validity), bilingual.
         $this->get(route('site.plans', ['club' => $club->slug]))->assertInertia(fn (AssertableInertia $p) => $p
-            ->where('ptPackages.0.gift_url', route('site.gift.package.create', ['club' => $club->slug, 'package' => $package->id])));
+            ->where('groups.0.kind', 'packages')->where('groups.0.items.0.gift_url', route('site.gift.package.create', ['club' => $club->slug, 'package' => $package->id])));
         $this->get(route('site.gift.package.create', ['club' => $club->slug, 'package' => $package->id]))->assertOk()->assertInertia(fn (AssertableInertia $p) => $p
             ->component('Site/GiftBuy')->where('plan', null)->where('package.kind', 'nutrition')->where('package.sessions_count', 4)->where('summary.total', '40.000'));
         $this->get('/c/'.$club->slug.'/en/gift/package/'.$package->id)->assertInertia(fn (AssertableInertia $p) => $p

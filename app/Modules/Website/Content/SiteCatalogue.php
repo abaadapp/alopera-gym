@@ -91,7 +91,7 @@ final class SiteCatalogue
             // Its length in the page's language («3 أشهر», "60 days"); null when it does not expire.
             'duration_label' => self::packageDuration($p),
             'whatsapp_group' => (bool) $p->whatsapp_group,
-            // A gift of a package is not sold yet: GiftLinks::buyPackage() is where its link will come from.
+            // «إهداء الباقة» on a package the club offers as a gift (package gifts).
             'gift_url' => $this->gifts->buyPackage($p),
         ];
     }

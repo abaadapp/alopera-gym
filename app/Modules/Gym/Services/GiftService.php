@@ -69,7 +69,7 @@ final class GiftService
                 ? new BusinessRuleException('gift.package', 'هذه الباقة غير متاحة للإهداء.', 'pt_package_id')
                 : new BusinessRuleException('gift.plan', 'هذه الباقة غير متاحة للإهداء.', 'membership_plan_id');
         }
-        if ($refusal = $plan->offerRefusal()) {
+        if (! $package && ($refusal = $item->offerRefusal())) {
             throw new BusinessRuleException('gift.offer_window', $refusal, 'membership_plan_id');
         }
         $recipientPhone = Phone::normalize($data['recipient_phone'] ?? '');
