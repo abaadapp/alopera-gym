@@ -37,7 +37,7 @@ class PtController extends Controller
             'upcoming' => BranchContext::scope(PtSession::with(['member:id,full_name', 'trainer:id,name']))->where('status', PtSession::SCHEDULED)
                 ->where('starts_at', '>=', now()->startOfDay())->orderBy('starts_at')->limit(50)->get()
                 ->map(fn (PtSession $s) => ['id' => $s->id, 'member' => $s->member?->full_name, 'trainer' => $s->trainer?->name, 'starts_at' => $s->starts_at->format('Y-m-d H:i'), 'ends_at' => $s->ends_at->format('H:i'), 'status' => $s->status, 'started' => $s->starts_at->lte(now())]),
-            'trainers' => Trainer::where('is_active', true)->get(['id', 'name']),
+            'trainers' => Trainer::where('is_active', true)->orderBy('sort')->orderBy('name')->get(['id', 'name', 'role']),
             'filters' => $request->only('status'),
         ]);
     }

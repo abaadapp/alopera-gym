@@ -6,6 +6,7 @@ import { Badge, Button, Card, cardActive, Field, Input, Modal, PageHeader, Selec
 import { useCan } from '@/hooks/useShared';
 import { WEEKDAYS, time } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { teamFor, type TeamOption } from '@/lib/team';
 import type { Option } from '@/types';
 
 export type SessionItem = {
@@ -43,7 +44,7 @@ function dayLabel(day: string): { weekday: string; date: string } {
 
 const today = new Date().toLocaleDateString('en-CA');
 
-export default function SessionsIndex({ week, sessions, programs, trainers, filters, own_trainer_id }: { week: string; sessions: SessionItem[]; programs: ProgramOption[]; trainers: Option[]; filters: { trainer_id?: string | number; program_id?: string | number }; own_trainer_id: number | null }) {
+export default function SessionsIndex({ week, sessions, programs, trainers, filters, own_trainer_id }: { week: string; sessions: SessionItem[]; programs: ProgramOption[]; trainers: TeamOption[]; filters: { trainer_id?: string | number; program_id?: string | number }; own_trainer_id: number | null }) {
     const can = useCan();
     const manage = can('classes.manage');
     const [open, setOpen] = useState(false);
@@ -100,7 +101,7 @@ export default function SessionsIndex({ week, sessions, programs, trainers, filt
                     </div>
                     <div className="flex flex-wrap gap-2">
                         <Select value={filters.trainer_id ?? ''} onChange={(e) => go({ trainer_id: e.target.value || undefined })} placeholder="كل المدربين" className="h-9 w-44 py-1.5">
-                            {trainers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                            {teamFor(trainers, 'trainer', filters.trainer_id).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                         </Select>
                         <Select value={filters.program_id ?? ''} onChange={(e) => go({ program_id: e.target.value || undefined })} placeholder="كل البرامج" className="h-9 w-44 py-1.5">
                             {programs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -191,7 +192,7 @@ export default function SessionsIndex({ week, sessions, programs, trainers, filt
                     </Field>
                     <Field label="المدرب" error={form.errors.trainer_id}>
                         <Select value={form.data.trainer_id} onChange={(e) => form.setData('trainer_id', e.target.value)} placeholder="— بدون —">
-                            {trainers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                            {teamFor(trainers, 'trainer', form.data.trainer_id).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                         </Select>
                     </Field>
                     <Field label="المدة (دقيقة)" error={form.errors.duration_minutes}>

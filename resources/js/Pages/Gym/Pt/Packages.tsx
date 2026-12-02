@@ -5,7 +5,7 @@ import ClubLayout from '@/Layouts/ClubLayout';
 import { Badge, Button, Card, CardFooter, ConfirmAction, EmptyState, EnglishFields, Field, Input, linesOf, Modal, PageHeader, Select, Tabs, Textarea, Toggle, BackLink } from '@/Components/ui';
 import { useCurrency } from '@/hooks/useShared';
 import { money } from '@/lib/format';
-import type { Option } from '@/types';
+import { roleForService, teamFor, type TeamOption } from '@/lib/team';
 
 type Service = 'training' | 'nutrition';
 
@@ -63,7 +63,7 @@ const blankFor = (service: Service): PackageForm => ({
     trainer_id: null, service, features: [], features_en: [], sort: 0, whatsapp_group: false, is_public: true, is_active: true,
 });
 
-export default function PtPackages({ packages, trainers }: { packages: PtPackage[]; trainers: Option[] }) {
+export default function PtPackages({ packages, trainers }: { packages: PtPackage[]; trainers: TeamOption[] }) {
     const currency = useCurrency();
     const [tab, setTab] = useState<Service>('training');
     const [editing, setEditing] = useState<PtPackage | null>(null);
@@ -203,7 +203,7 @@ export default function PtPackages({ packages, trainers }: { packages: PtPackage
                     )}
                     <Field label={nutrition ? 'الأخصائية' : 'المدرب'} error={err.trainer_id}>
                         <Select value={form.data.trainer_id ?? ''} onChange={(e) => form.setData('trainer_id', e.target.value || null)} placeholder={nutrition ? 'أي أخصائية' : 'أي مدرب'}>
-                            {trainers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                            {teamFor(trainers, roleForService(form.data.service), form.data.trainer_id).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                         </Select>
                     </Field>
                     <Field label="الوصف" error={err.description} className="sm:col-span-2">

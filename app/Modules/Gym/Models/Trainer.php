@@ -22,7 +22,14 @@ class Trainer extends Model implements BranchOwned
 
     protected $guarded = ['id', 'tenant_id'];
 
-    protected $attributes = ['is_active' => true, 'is_public' => true, 'color' => '#be185d', 'sort' => 0];
+    /** What she does in the team: trainers teach classes and personal training, nutritionists sell nutrition packages. */
+    public const ROLES = ['trainer' => 'مدربة', 'nutritionist' => 'أخصائية تغذية'];
+
+    public const TRAINER = 'trainer';
+
+    public const NUTRITIONIST = 'nutritionist';
+
+    protected $attributes = ['is_active' => true, 'is_public' => true, 'color' => '#be185d', 'sort' => 0, 'role' => self::TRAINER];
 
     protected function casts(): array
     {
@@ -52,6 +59,18 @@ class Trainer extends Model implements BranchOwned
     public function scopePublic(Builder $query): Builder
     {
         return $query->where('is_active', true)->where('is_public', true);
+    }
+
+    /** The role that serves a personal package of this service (PtPackage::service): nutrition → nutritionists. */
+    public static function roleForService(?string $service): string
+    {
+        return $service === 'nutrition' ? self::NUTRITIONIST : self::TRAINER;
+    }
+
+    /** A known role; anything else (an old or empty value) reads as a trainer, the default. */
+    public function roleKey(): string
+    {
+        return isset(self::ROLES[$this->role ?? '']) ? $this->role : self::TRAINER;
     }
 
     public function photoUrl(): ?string

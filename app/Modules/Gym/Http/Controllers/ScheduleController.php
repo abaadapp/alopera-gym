@@ -29,7 +29,7 @@ class ScheduleController extends Controller
                     'valid_from' => $s->valid_from->toDateString(), 'valid_until' => $s->valid_until?->toDateString(),
                 ]),
             'programs' => Program::where('is_active', true)->orderBy('name')->get(['id', 'name', 'color', 'duration_minutes', 'default_capacity']),
-            'trainers' => Trainer::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'trainers' => Trainer::where('is_active', true)->orderBy('name')->get(['id', 'name', 'role']),
             'branches' => app(BranchContext::class)->choices(),
         ]);
     }

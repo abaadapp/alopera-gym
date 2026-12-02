@@ -116,4 +116,29 @@ describe('the official home page', () => {
         expect(container.querySelector('main script')).toBeNull();
         expect(container.textContent).toContain('<script>alert(1)</script>');
     });
+
+    it('shows the team in two headed groups, with the job title and bio, and an initial where there is no photo', () => {
+        const groups = [
+            { role: 'trainer', label: 'المدربات', trainers: [{ id: 1, role: 'trainer', name: 'نورة', title: 'مدربة لياقة', bio: 'نبذة نورة', specialties: ['يوغا'], photo_url: '/storage/n.webp' }, { id: 2, role: 'trainer', name: 'ريم', title: null, bio: null, specialties: [], photo_url: null }] },
+            { role: 'nutritionist', label: 'أخصائيات التغذية', trainers: [{ id: 3, role: 'nutritionist', name: 'منى', title: 'أخصائية تغذية', bio: 'نبذة منى', specialties: null, photo_url: null }] },
+        ];
+        const { container } = page([sec('trainers', { title: 'فريق التدريب والتغذية' }, { groups, trainers: groups.flatMap((g) => g.trainers) })]);
+        const found = [...container.querySelectorAll('[data-team-group]')];
+        expect(found.map((g) => g.getAttribute('data-team-group'))).toEqual(['trainer', 'nutritionist']);
+        expect(found.map((g) => g.querySelector('h3')?.textContent)).toEqual(['المدربات', 'أخصائيات التغذية']);
+        expect(found[0].textContent).toContain('مدربة لياقة');
+        expect(found[0].textContent).toContain('نبذة نورة');
+        expect(found[1].textContent).toContain('أخصائية تغذية');
+        // One photo in the whole section: the two without one get their initial, never a picture.
+        expect([...container.querySelectorAll('main img')].map((i) => i.getAttribute('src'))).toEqual(['/storage/n.webp']);
+        expect([...container.querySelectorAll('[data-placeholder="initial"]')].map((p) => p.textContent)).toEqual(['ر', 'م']);
+    });
+
+    it('draws one group without a heading when only one kind of the team is on the site', () => {
+        const groups = [{ role: 'nutritionist', label: 'أخصائيات التغذية', trainers: [{ id: 3, name: 'منى', title: 'أخصائية تغذية', bio: null, specialties: null, photo_url: null }] }];
+        const { container } = page([sec('trainers', { title: 'الفريق' }, { groups, trainers: groups[0].trainers })]);
+        expect(container.querySelectorAll('[data-team-group]')).toHaveLength(1);
+        expect(container.querySelector('[data-team-group] h3')).toBeNull();
+        expect(container.textContent).toContain('منى');
+    });
 });

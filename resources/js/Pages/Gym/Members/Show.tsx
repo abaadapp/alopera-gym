@@ -15,6 +15,7 @@ import { useCan, useCurrency } from '@/hooks/useShared';
 import { date, money, whatsappUrl, dayCount, isoDate } from '@/lib/format';
 import { bookingStatus, checkinReason, invoiceStatus, invoiceType, label, memberStatus, membershipKind, membershipStatus, messageStatus, paymentMethod, paymentStatus } from '@/lib/labels';
 import type { Option } from '@/types';
+import { roleForService, teamFor, type TeamOption } from '@/lib/team';
 import { SOURCES } from './Form';
 import { PrintLink } from '@/Components/Printing/PrintButton';
 import useDialogRequest from '@/hooks/useDialogRequest';
@@ -130,8 +131,8 @@ interface Props {
     credentials: { id: number; type: string; identifier: string; label: string | null; is_active: boolean }[];
     pt: { id: number; status: string; sessions_total: number; sessions_used: number; price: string; package: string | null; trainer: string | null; expires_on: string | null; starts_on?: string | null; service?: 'training' | 'nutrition'; whatsapp_group?: boolean }[];
     plans: PlanItem[];
-    ptPackages: { id: number; name: string; sessions_count: number; price: string }[];
-    trainers: Option[];
+    ptPackages: { id: number; name: string; sessions_count: number; price: string; service?: string; trainer_id?: number | null }[];
+    trainers: TeamOption[];
     templates: { key: string; name: string; body: string }[];
     onlinePayments: boolean;
     /** A membership sent to pay from afar and not paid yet: nothing is sold or owed until she pays. */
@@ -1052,6 +1053,9 @@ function PtTab({ pt, ptPackages, trainers, member }: Props) {
         e.preventDefault();
         form.post(route('club.pt.store', member.id));
     };
+    // A nutrition package is sold with a nutritionist, a training one with a trainer.
+    const service = ptPackages.find((p) => String(p.id) === String(form.data.pt_package_id))?.service;
+    const team = teamFor(trainers, roleForService(service), form.data.trainer_id);
 
     return (
         <div className="grid gap-6 lg:grid-cols-3">
@@ -1096,13 +1100,17 @@ function PtTab({ pt, ptPackages, trainers, member }: Props) {
                     <CardHeader title="بيع باقة تدريب شخصي" subtitle="تُدفع كاملة الآن وتُفعَّل مباشرة" />
                     <form onSubmit={submit} className="space-y-4">
                         <Field label="الباقة" error={form.errors.pt_package_id} required>
-                            <Select value={form.data.pt_package_id} onChange={(e) => form.setData('pt_package_id', e.target.value)} placeholder="اختر الباقة">
+                            <Select value={form.data.pt_package_id} onChange={(e) => {
+                                const next = ptPackages.find((p) => String(p.id) === e.target.value)?.service;
+                                // The person picked for the other kind of package is not carried over.
+                                form.setData((d) => ({ ...d, pt_package_id: e.target.value, trainer_id: roleForService(next) === roleForService(service) ? d.trainer_id : '' }));
+                            }} placeholder="اختر الباقة">
                                 {ptPackages.map((p) => <option key={p.id} value={p.id}>{p.name} — {p.sessions_count > 0 ? `${p.sessions_count} جلسات` : 'بلا جلسات متابعة'} — {money(p.price, currency)}</option>)}
                             </Select>
                         </Field>
-                        <Field label="المدرب" error={form.errors.trainer_id}>
-                            <Select value={form.data.trainer_id} onChange={(e) => form.setData('trainer_id', e.target.value)} placeholder="مدرب الباقة الافتراضي">
-                                {trainers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                        <Field label={service === 'nutrition' ? 'الأخصائية' : 'المدرب'} error={form.errors.trainer_id}>
+                            <Select value={form.data.trainer_id} onChange={(e) => form.setData('trainer_id', e.target.value)} placeholder={service === 'nutrition' ? 'أخصائية الباقة الافتراضية' : 'مدرب الباقة الافتراضي'}>
+                                {team.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                             </Select>
                         </Field>
                         <PaymentPicker

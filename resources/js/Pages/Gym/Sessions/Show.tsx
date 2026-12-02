@@ -7,6 +7,7 @@ import { useCan } from '@/hooks/useShared';
 import { dayName, phone as fmtPhone, time } from '@/lib/format';
 import { bookingStatus, label, sessionStatus } from '@/lib/labels';
 import { cn } from '@/lib/cn';
+import { teamFor, type TeamOption } from '@/lib/team';
 import type { Option } from '@/types';
 
 type Session = {
@@ -46,7 +47,7 @@ function parseLocal(value: string): Date {
     return new Date(value.replace(' ', 'T'));
 }
 
-export default function SessionShow({ session, bookings, trainers }: { session: Session; bookings: BookingRow[]; trainers: Option[] }) {
+export default function SessionShow({ session, bookings, trainers }: { session: Session; bookings: BookingRow[]; trainers: TeamOption[] }) {
     const can = useCan();
     const [editOpen, setEditOpen] = useState(false);
     const [busy, setBusy] = useState<number | null>(null);
@@ -216,7 +217,7 @@ export default function SessionShow({ session, bookings, trainers }: { session: 
                     </Field>
                     <Field label="المدرب" error={form.errors.trainer_id}>
                         <Select value={form.data.trainer_id} onChange={(e) => form.setData('trainer_id', e.target.value)} placeholder="— بدون —">
-                            {trainers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                            {teamFor(trainers, 'trainer', form.data.trainer_id).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                         </Select>
                     </Field>
                     <Field label="القاعة" error={form.errors.room}>
