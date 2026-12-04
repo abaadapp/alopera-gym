@@ -76,6 +76,7 @@ class MemberController extends Controller
             ->when($status === 'frozen', fn ($q) => $q->whereHas('memberships', fn ($m) => $m->where('status', Membership::FROZEN)))
             ->when($status === 'expiring', fn ($q) => $q->whereHas('memberships', fn ($m) => $m->expiringWithin(7)))
             ->when($status === 'expired', fn ($q) => $q->whereDoesntHave('memberships', fn ($m) => $m->whereIn('status', [Membership::ACTIVE, Membership::FROZEN, Membership::SCHEDULED, Membership::PENDING])))
+            ->when($status === 'new', fn ($q) => $q->whereNull('enrolled_at'))
             ->when($status === 'pending', fn ($q) => $q->whereHas('memberships', fn ($m) => $m->where('status', Membership::PENDING)))
             ->when($request->string('status')->toString(), fn ($q, $s) => $q->where('status', $s))
             // The order the table asks for (its headings and «ترتيب»), newest first otherwise.
@@ -89,6 +90,32 @@ class MemberController extends Controller
                     default => $q->latest('id'),
                 };
             });
+    }
+
+    /**
+     * تفعيل المشترك: reception confirms the new member's face and fingerprint were taken on the door device, once.
+     * This touches the member only: a membership still starts by its payment alone.
+     */
+    public function enroll(Request $request, Member $member): RedirectResponse
+    {
+        $request->validate(['face' => ['accepted'], 'fingerprint' => ['accepted']], [
+            'face.accepted' => 'أكّد أن بصمة الوجه سُجّلت على الجهاز.',
+            'fingerprint.accepted' => 'أكّد أن بصمة الإصبع سُجّلت على الجهاز.',
+        ]);
+
+        $done = DB::transaction(function () use ($request, $member) {
+            $locked = Member::whereKey($member->id)->lockForUpdate()->firstOrFail();
+            if ($locked->isEnrolled()) {
+                return false;
+            }
+            $locked->forceFill(['enrolled_at' => now(), 'enrolled_by' => $request->user()->id])->save();
+
+            return true;
+        });
+
+        return $done
+            ? back()->with('success', 'تم تفعيل المشترك '.$member->full_name.'.')
+            : back()->with('error', 'هذا المشترك مفعّل من قبل.');
     }
 
     /** Quick lookup for reception, POS and pickers. */

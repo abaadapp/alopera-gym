@@ -32,6 +32,7 @@ final class GymPresenter
             'photo_url' => $m->photoThumbUrl(),
             'joined_on' => $m->joined_on?->toDateString(),
             'last_check_in_at' => $m->last_check_in_at?->format('Y-m-d H:i'),
+            'enrolled' => $m->isEnrolled(),
             'membership' => $current ? self::membership($current) : null,
         ];
     }
