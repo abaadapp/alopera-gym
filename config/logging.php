@@ -55,6 +55,16 @@ return [
     // this, Monolog leaves it to the creator's umask (0644 under PHP-FPM) and deploy's errors are lost (#197).
     'channels' => [
 
+        // What a ZKTeco PUSH device sends, recorded as it came, while its protocol is learned (docs/DEVICES.md).
+        'zkpush' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/zkpush.log'),
+            'permission' => 0660,
+            'level' => 'info',
+            'days' => 14,
+            'replace_placeholders' => false,
+        ],
+
         'stack' => [
             'driver' => 'stack',
             'channels' => explode(',', (string) env('LOG_STACK', 'single')),

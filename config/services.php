@@ -53,6 +53,13 @@ return [
         'webhook_retention_days' => (int) env('WHATSAPP_WEBHOOK_RETENTION_DAYS', 14),
     ],
 
+    // ZKTeco PUSH (ADMS / Cloud Server) devices. Capture only: the serial numbers listed here may reach /iclock/*, and
+    // what they send is written to the zkpush log and answered "OK" — no command is ever sent. Empty: /iclock answers 404.
+    'zk_push' => [
+        'capture_serials' => array_values(array_filter(array_map('trim', explode(',', (string) env('ZK_PUSH_CAPTURE_SERIALS', ''))))),
+        'capture_max_bytes' => 16384,
+    ],
+
     'paymob' => [
         'base_url' => env('PAYMOB_BASE_URL', 'https://oman.paymob.com'),
         'intent_ttl_seconds' => 3600,

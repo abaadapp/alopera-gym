@@ -30,6 +30,7 @@ use Illuminate\Http\Exceptions\PostTooLargeException;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -38,6 +39,8 @@ return Application::configure(basePath: dirname(__DIR__))
         api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
+        // ZKTeco PUSH devices call fixed paths (/iclock/*) with no session, cookie or CSRF token: outside the web group.
+        then: fn () => Route::middleware('throttle:zk-push')->group(base_path('routes/zkpush.php')),
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [
