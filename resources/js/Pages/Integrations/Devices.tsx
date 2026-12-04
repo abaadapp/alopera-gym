@@ -4,6 +4,7 @@ import { Copy, FlaskConical, Fingerprint, KeyRound, Pencil, Plus, RefreshCw, Shi
 import ClubLayout from '@/Layouts/ClubLayout';
 import { Badge, Button, Card, CardHeader, ConfirmAction, EmptyState, Field, Input, Modal, PageHeader, Select, Toggle } from '@/Components/ui';
 import { IntegrationBack, IntegrationSummary, type IntegrationStatusData } from '@/Components/Integrations';
+import { KnockingDevices, LineEvents, PushDeviceCard, type Knocking, type LineEvent, type PushDetails } from '@/Components/Devices/ZkPush';
 import { useBranchDefault, useCan, useShared } from '@/hooks/useShared';
 import type { Option } from '@/types';
 
@@ -23,7 +24,9 @@ type Device = {
     branch_id: number | null;
     branch: string | null;
     last_seen_at: string | null;
+    last_seen_ago: string | null;
     online: boolean;
+    push: PushDetails | null;
 };
 
 type DeviceEvent = { key: string; at: string; device: string | null; who: string | null; kind: 'member' | 'staff'; result: string; reason: string; method: string; hint: string | null };
@@ -42,12 +45,16 @@ interface Props {
     types: string[];
     apiBase: string;
     onlineMinutes: number;
+    lineEvents: LineEvent[];
+    knocking: Knocking[];
+    pushAddress: string;
 }
 
 type StaffCredential = { id: number; type: string; identifier: string; label: string | null; holder_id: number; is_active: boolean };
 
 type DeviceForm = {
     name: string;
+    driver: string;
     type: string;
     vendor: string;
     model: string;
@@ -72,13 +79,15 @@ const CREDENTIAL_TYPES: Record<string, string> = { fingerprint: 'بصمة (رق�
 const READING_TYPES: Record<string, string> = { qr: 'رمز QR للعضو', card: 'بطاقة', fingerprint: 'بصمة (رقم المستخدم في الجهاز)', pin: 'رمز PIN', barcode: 'باركود' };
 const RESULTS: Record<string, { label: string; tone: 'green' | 'red' | 'gray' }> = { allowed: { label: 'مسموح', tone: 'green' }, denied: { label: 'مرفوض', tone: 'red' }, duplicate: { label: 'مكرر', tone: 'gray' } };
 
-const blank: DeviceForm = { name: '', type: 'qr_reader', vendor: '', model: '', serial_number: '', direction: 'in', purpose: 'members', branch_id: null, is_active: true };
+const PUSH = 'zkteco_push';
+
+const blank: DeviceForm = { name: '', driver: 'generic_json', type: 'qr_reader', vendor: '', model: '', serial_number: '', direction: 'in', purpose: 'members', branch_id: null, is_active: true };
 
 function copy(text: string) {
     void navigator.clipboard?.writeText(text);
 }
 
-export default function DevicesIntegration({ devices, status, events, simulation, drivers, staffCredentials, staff, branches, types, apiBase, onlineMinutes }: Props) {
+export default function DevicesIntegration({ devices, status, events, simulation, drivers, staffCredentials, staff, branches, types, apiBase, onlineMinutes, lineEvents, knocking, pushAddress }: Props) {
     const { flash } = useShared();
     const can = useCan();
     const branchDefault = useBranchDefault();
@@ -94,11 +103,22 @@ export default function DevicesIntegration({ devices, status, events, simulation
         setEditing(d);
         form.clearErrors();
         form.setData(d ? {
-            name: d.name, type: d.type, vendor: d.vendor ?? '', model: d.model ?? '', serial_number: d.serial_number ?? '',
+            name: d.name, driver: d.driver, type: d.type, vendor: d.vendor ?? '', model: d.model ?? '', serial_number: d.serial_number ?? '',
             direction: d.direction, purpose: d.purpose, branch_id: d.branch_id, is_active: d.is_active,
         } : { ...blank, branch_id: branchDefault ? Number(branchDefault) : null });
         setOpen(true);
     };
+
+    // A ZKTeco device that knocked: the form opens with its serial filled in.
+    const addKnocking = (k: Knocking) => {
+        setEditing(null);
+        form.clearErrors();
+        form.setData({ ...blank, name: 'جهاز البصمة والوجه', driver: PUSH, type: 'fingerprint', vendor: 'ZKTeco', serial_number: k.serial, branch_id: branchDefault ? Number(branchDefault) : null });
+        setOpen(true);
+    };
+    const isPush = form.data.driver === PUSH;
+    const pushDevices = devices.filter((d) => d.push !== null);
+    const genericDriver = drivers.find((d) => d.key === 'generic_json') ?? drivers[0];
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -130,6 +150,15 @@ export default function DevicesIntegration({ devices, status, events, simulation
             />
 
             <IntegrationSummary service="devices" title="أجهزة البصمة والبوابات" status={status} />
+
+            <KnockingDevices devices={knocking} onAdd={addKnocking} />
+
+            {pushDevices.length > 0 && (
+                <div className="mb-6 grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
+                    {pushDevices.map((d) => <PushDeviceCard key={d.id} device={{ ...d, push: d.push! }} address={pushAddress} />)}
+                    <LineEvents events={lineEvents} />
+                </div>
+            )}
 
             {flash.token && (
                 <Card className="mb-6 border-amber-300 bg-amber-50">
@@ -175,13 +204,13 @@ export default function DevicesIntegration({ devices, status, events, simulation
                                             <td>{d.branch ?? '—'}</td>
                                             <td>
                                                 {!d.is_active ? <Badge tone="gray">موقوف</Badge> : isOnline ? <Badge tone="green"><Wifi className="size-3.5" />متصل</Badge> : <Badge tone="amber"><WifiOff className="size-3.5" />غير متصل</Badge>}
-                                                <p className="mt-0.5 text-[11px] text-muted num">{d.last_seen_at ? `آخر اتصال ${d.last_seen_at}` : 'لم يتصل بعد — التوافق غير مؤكد'}{d.last_ip ? ` · ${d.last_ip}` : ''}</p>
+                                                <p className="mt-0.5 text-[11px] text-muted num" title={d.last_seen_at ?? undefined}>{d.last_seen_ago ? `آخر اتصال ${d.last_seen_ago}` : d.push ? 'لم يتصل بعد' : 'لم يتصل بعد — التوافق غير مؤكد'}{d.last_ip ? ` · ${d.last_ip}` : ''}</p>
                                             </td>
-                                            <td><span className="font-mono text-xs text-muted" dir="ltr">…{d.token_last4}</span></td>
+                                            <td>{d.push ? <span className="text-xs text-muted">بالرقم التسلسلي</span> : <span className="font-mono text-xs text-muted" dir="ltr">…{d.token_last4}</span>}</td>
                                             <td>
                                                 <div className="flex justify-end gap-1">
                                                     <Button size="sm" variant="ghost" icon={<Pencil className="size-3.5" />} onClick={() => openForm(d)}>تعديل</Button>
-                                                    <ConfirmAction url={route('club.devices.token', d.id)} title="إصدار رمز جديد" message="الرمز الحالي سيتوقف فورًا، ويجب إدخال الرمز الجديد في الجهاز." confirmLabel="إصدار" tone="primary" variant="ghost" icon={<RefreshCw className="size-3.5" />}>رمز جديد</ConfirmAction>
+                                                    {!d.push && <ConfirmAction url={route('club.devices.token', d.id)} title="إصدار رمز جديد" message="الرمز الحالي سيتوقف فورًا، ويجب إدخال الرمز الجديد في الجهاز." confirmLabel="إصدار" tone="primary" variant="ghost" icon={<RefreshCw className="size-3.5" />}>رمز جديد</ConfirmAction>}
                                                     <ConfirmAction url={route('club.devices.destroy', d.id)} method="delete" title="حذف الجهاز" message="سيُبطل رمزه ولن يستطيع فتح الباب." confirmLabel="حذف" variant="ghost" icon={<Trash2 className="size-3.5" />}>حذف</ConfirmAction>
                                                 </div>
                                             </td>
@@ -239,8 +268,8 @@ export default function DevicesIntegration({ devices, status, events, simulation
                 </Card>
 
                 <Card>
-                    <CardHeader title="طريقة الربط" subtitle={`${drivers[0]?.label ?? 'البروتوكول العام'} — ${drivers[0]?.transport ?? 'HTTPS · JSON'}`} />
-                    <p className="mb-3 text-[13px] leading-6 text-muted">{drivers[0]?.description}</p>
+                    <CardHeader title="طريقة الربط للأجهزة الأخرى" subtitle={`${genericDriver?.label ?? 'البروتوكول العام'} — ${genericDriver?.transport ?? 'HTTPS · JSON'}`} />
+                    <p className="mb-3 text-[13px] leading-6 text-muted">{genericDriver?.description} أجهزة ZKTeco لا تحتاج هذا: تتصل بالرقم التسلسلي.</p>
                     <ol className="list-decimal space-y-2 ps-5 text-sm text-ink/80">
                         <li>أضف الجهاز وانسخ رمزه.</li>
                         <li>
@@ -341,10 +370,16 @@ export default function DevicesIntegration({ devices, status, events, simulation
             <Modal open={open} onClose={() => setOpen(false)} title={editing ? `تعديل: ${editing.name}` : 'جهاز جديد'} size="large" footer={
                 <>
                     <Button variant="outline" onClick={() => setOpen(false)}>إلغاء</Button>
-                    <Button type="submit" form="device-form" loading={form.processing}>{editing ? 'حفظ' : 'إضافة وإصدار رمز'}</Button>
+                    <Button type="submit" form="device-form" loading={form.processing}>{editing ? 'حفظ' : isPush ? 'إضافة الجهاز' : 'إضافة وإصدار رمز'}</Button>
                 </>
             }>
                 <form id="device-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+                    <Field label="طريقة الاتصال" error={form.errors.driver} className="sm:col-span-2"
+                        hint={drivers.find((d) => d.key === form.data.driver)?.description}>
+                        <Select value={form.data.driver} onChange={(e) => form.setData('driver', e.target.value)}>
+                            {drivers.map((d) => <option key={d.key} value={d.key}>{d.label}</option>)}
+                        </Select>
+                    </Field>
                     <Field label="اسم الجهاز" error={form.errors.name} required className="sm:col-span-2">
                         <Input value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} placeholder="مثال: بوابة المدخل الرئيسي" required autoFocus />
                     </Field>
@@ -374,8 +409,9 @@ export default function DevicesIntegration({ devices, status, events, simulation
                     <Field label="الموديل" error={form.errors.model}>
                         <Input value={form.data.model} onChange={(e) => form.setData('model', e.target.value)} />
                     </Field>
-                    <Field label="الرقم التسلسلي" error={form.errors.serial_number} className="sm:col-span-2">
-                        <Input dir="ltr" value={form.data.serial_number} onChange={(e) => form.setData('serial_number', e.target.value)} />
+                    <Field label="الرقم التسلسلي" error={form.errors.serial_number} className="sm:col-span-2" required={isPush}
+                        hint={isPush ? 'من شاشة الجهاز: القائمة ← System Info ← Device Info (مثل AJE1260501144). به يتعرّف النظام على الجهاز.' : undefined}>
+                        <Input dir="ltr" value={form.data.serial_number} onChange={(e) => form.setData('serial_number', e.target.value)} required={isPush} />
                     </Field>
                     {editing && (
                         <div className="sm:col-span-2">

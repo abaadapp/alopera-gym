@@ -79,3 +79,14 @@ if nginx -t; then systemctl reload nginx; echo "RELOADED · backups: /etc/nginx/
 - `http2` معلن في كتلة `www` وحدها. لكنه يعمل على المضيفين، لأن nginx 1.24 يطبّقه على المنفذ كله.
 
 نقل الخادم إلى ملفات هذا المجلد مهمة مستقلة، تُختبر قبلها بـ `scripts/test-nginx-config.sh` وتُطبّق بموافقة المالك.
+
+## اختبار ZKTeco على المنفذ 80 (2026-12-04، بموافقة المالك، للاختبار فقط)
+
+لمراقبة أول اتصال من جهاز ZKTeco أُضيف مؤقتًا، دون أن يصل شيء للتطبيق:
+- في `alopera-gym`، كتلة المنفذ 80: `location ^~ /iclock/ { access_log /var/log/nginx/adms.log adms; return 404; }`.
+- الملف `05-adms-test` (مع رابطه في `sites-enabled`): `log_format adms` (السطر والعنوان والمتصفح، بلا جسم)، وكتلة للمنفذ 80
+  باسم `165.245.218.225` تجيب `/iclock/` بـ 404 وترفض غيره.
+- النسخة الأصلية: `/root/nginx-backups/alopera-gym.20261204144208`.
+
+تبيّن أن الجهاز يرسل HTTPS حتى على المنفذ 80، فضُبط على `https://app.aloperagym.om:443` ويصل التطبيق عبر كتلة 443 العادية.
+يُزال التعديلان بعد ثبات HTTPS (انظر docs/DEVICES.md).
