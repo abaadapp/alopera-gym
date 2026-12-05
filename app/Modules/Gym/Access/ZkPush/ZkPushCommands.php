@@ -367,7 +367,7 @@ final class ZkPushCommands
 
         return DB::transaction(function () use ($user, $suspend, $by, $pin, $devices) {
             User::whereKey($user->id)->lockForUpdate()->first();
-            // Ended: an enrollment still waiting would put her back without a validity window — it is not sent.
+            // Ended: an enrollment still waiting would put her back as let in (undoing the suspend) — it is not sent.
             $waiting = $suspend ? [...DeviceCommand::ACCESS, ...DeviceCommand::ENROLLMENT] : DeviceCommand::ACCESS;
             DeviceCommand::where('user_id', $user->id)->whereIn('kind', $waiting)->where('status', DeviceCommand::QUEUED)
                 ->update(['status' => DeviceCommand::CANCELLED, 'finished_at' => now(), 'updated_at' => now()]);
