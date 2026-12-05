@@ -1,8 +1,8 @@
-
-import { CalendarDays, CalendarRange, ChevronLeft, Link2Off, Phone, UserRound, Users } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { CalendarDays, ChevronLeft, Clock, Link2Off, Phone, UserRound, Users } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
 import PtCloseActions from '@/Components/PtCloseActions';
-import { Badge, Button, Card, CardHeader, EmptyState, ItemCard, PageHeader, StatCard, StatGrid } from '@/Components/ui';
+import { Badge, Button, Card, CardHeader, EmptyState, ItemCard, PageHeader } from '@/Components/ui';
 import { dayName, phone as fmtPhone, time } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
@@ -21,7 +21,7 @@ type SessionItem = {
     status: string;
 };
 
-type PtItem = { id: number; member: string | null; phone: string | null; starts_at: string; ends_at: string; status: string; notes: string | null; started: boolean };
+type PtItem = { id: number; member: string | null; phone: string | null; starts_at: string; date: string; time: string; ends_at: string; status: string; notes: string | null; started: boolean };
 
 const PT_STATUS: Record<string, [string, 'blue' | 'green' | 'red' | 'gray']> = {
     scheduled: ['مجدولة', 'blue'],
@@ -30,20 +30,26 @@ const PT_STATUS: Record<string, [string, 'blue' | 'green' | 'red' | 'gray']> = {
     cancelled: ['ملغاة', 'gray'],
 };
 
-const todayStr = new Date().toLocaleDateString('en-CA');
+const isoDay = (d: Date) => d.toLocaleDateString('en-CA');
+const weekday = new Intl.DateTimeFormat('ar', { weekday: 'long' });
 
-function SessionCard({ s }: { s: SessionItem }) {
-    const isToday = s.date === todayStr;
+/** Today and the six days after it, as the server sends her schedule. */
+function week(): string[] {
+    const start = new Date();
+    return Array.from({ length: 7 }, (_, i) => isoDay(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)));
+}
+
+function SessionCard({ s, today }: { s: SessionItem; today: string }) {
     return (
         <ItemCard
             href={route('club.trainer.session', s.id)}
             accent={s.color}
             title={s.program}
-            meta={`${isToday ? 'اليوم' : dayName(s.date)} · ${time(s.time)}${s.room ? ` · ${s.room}` : ''}`}
+            meta={`${s.date === today ? '' : `${dayName(s.date)} · `}${time(s.time)} – ${time(s.end_time)}${s.room ? ` · ${s.room}` : ''}`}
             trailing={
                 <span className="flex items-center gap-2">
                     <span className="text-end">
-                        {s.status === 'cancelled' ? <Badge tone="red">ملغاة</Badge> : s.is_full ? <Badge tone="red">مكتملة</Badge> : null}
+                        {s.status === 'completed' ? <Badge tone="green">منتهية</Badge> : s.is_full ? <Badge tone="red">مكتملة</Badge> : null}
                         <span className="mt-1 block text-sm"><Users className="me-1 inline size-3.5 text-muted" /><span className="num">{s.booked}/{s.capacity}</span></span>
                     </span>
                     <ChevronLeft className="size-4 text-[#d1d5db]" />
@@ -53,79 +59,122 @@ function SessionCard({ s }: { s: SessionItem }) {
     );
 }
 
-export default function TrainerPanel({ trainer, sessions, recent, pt }: { trainer: { id: number; name: string } | null; sessions: SessionItem[]; recent: SessionItem[]; pt: PtItem[] }) {
+function PtCard({ p, showDay = false }: { p: PtItem; showDay?: boolean }) {
+    const [label, tone] = PT_STATUS[p.status] ?? [p.status, 'gray'];
+    return (
+        <div className="rounded-[12px] border border-line bg-white p-3">
+            <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                    <p className="truncate text-sm font-medium"><UserRound className="me-1 inline size-4 text-muted" />{p.member ?? '—'}</p>
+                    <p className="text-xs text-muted">جلسة فردية · {showDay ? `${dayName(p.date)} · ` : ''}{time(p.time)} – {time(p.ends_at)}</p>
+                    {p.phone && <a href={`tel:+${p.phone}`} className="text-xs text-muted num" dir="ltr"><Phone className="me-0.5 inline size-3.5" />{fmtPhone(p.phone)}</a>}
+                </div>
+                <Badge tone={tone}>{label}</Badge>
+            </div>
+            {p.status === 'scheduled' && (
+                <div className="mt-2 flex gap-1.5">
+                    <PtCloseActions id={p.id} started={p.started} />
+                </div>
+            )}
+        </div>
+    );
+}
+
+/**
+ * «جدولي»: the trainer's own screen. What she still has to finish comes first (classes and private sessions that have
+ * started and are not closed); then her week from the system, a strip of seven days, each day's classes and private
+ * sessions together in time order. The club's whole schedule is one tap away.
+ */
+export default function TrainerPanel({ trainer, sessions, pt, pending, recent }: {
+    trainer: { id: number; name: string } | null;
+    sessions: SessionItem[];
+    pt: PtItem[];
+    pending: { classes: SessionItem[]; pt: PtItem[] };
+    recent: SessionItem[];
+}) {
+    const days = week();
+    const today = days[0];
+    const [day, setDay] = useState(today);
+
     if (!trainer) {
         return (
-            <ClubLayout title="لوحة المدرب">
-                <PageHeader title="لوحة المدرب" subtitle="حصص المدرب وجلساته هذا الأسبوع" />
+            <ClubLayout title="جدولي">
+                <PageHeader title="جدولي" subtitle="حصص المدربة وجلساتها" />
                 <Card>
-                    <EmptyState icon={<Link2Off className="size-6" />} title="حسابك غير مرتبط بملف مدرب" description="اطلب من الإدارة ربط حسابك بملفك في صفحة فريق التدريب لتظهر حصصك هنا." />
+                    <EmptyState icon={<Link2Off className="size-6" />} title="حسابك غير مرتبط بملف مدربة" description="اطلبي من الإدارة ربط حسابك بملفك في صفحة فريق التدريب لتظهر حصصك هنا." />
                 </Card>
             </ClubLayout>
         );
     }
 
-    const today = sessions.filter((s) => s.date === todayStr);
-    const later = sessions.filter((s) => s.date !== todayStr);
-    const ptUpcoming = pt.filter((p) => p.status === 'scheduled');
+    type Entry = { at: string; key: string; node: ReactNode };
+    const entriesOf = (d: string): Entry[] => [
+        ...sessions.filter((s) => s.date === d).map((s) => ({ at: s.time, key: `c${s.id}`, node: <SessionCard s={s} today={d} /> })),
+        ...pt.filter((p) => p.date === d).map((p) => ({ at: p.time, key: `p${p.id}`, node: <PtCard p={p} /> })),
+    ].sort((a, b) => a.at.localeCompare(b.at));
+    const count = (d: string) => sessions.filter((s) => s.date === d).length + pt.filter((p) => p.date === d).length;
+    const entries = entriesOf(day);
+    const waiting = pending.classes.length + pending.pt.length;
 
     return (
-        <ClubLayout title="لوحة المدرب">
-            <PageHeader title={`أهلًا ${trainer.name.split(' ')[0]}`} subtitle="حصصك وجلساتك هذا الأسبوع — اضغط على الحصة لتسجيل الحضور" />
-
-            <StatGrid cols={3} className="mb-6">
-                <StatCard label="حصص اليوم" value={today.length} icon={<CalendarDays className="size-5" />} />
-                <StatCard label="حصص الأسبوع" value={sessions.length} tone="blue" icon={<CalendarRange className="size-5" />} />
-                <StatCard label="جلسات فردية" value={ptUpcoming.length} tone="violet" icon={<UserRound className="size-5" />} />
-            </StatGrid>
+        <ClubLayout title="جدولي">
+            <PageHeader
+                title={`أهلًا ${trainer.name}`}
+                subtitle={`اليوم ${count(today)} · هذا الأسبوع ${sessions.length + pt.length}${waiting > 0 ? ` · بانتظار الإنهاء ${waiting}` : ''}`}
+                actions={<Button variant="outline" href={route('club.schedule.index')} icon={<CalendarDays className="size-4" />}>جدول النادي</Button>}
+            />
 
             <div className="grid gap-6 lg:grid-cols-3">
                 <div className="space-y-6 lg:col-span-2">
-                    <section>
-                        <h2 className="mb-3 text-sm font-semibold text-muted">اليوم</h2>
-                        {today.length === 0 ? <Card><p className="text-center text-sm text-muted">لا حصص لك اليوم.</p></Card> : <div className="space-y-2">{today.map((s) => <SessionCard key={s.id} s={s} />)}</div>}
-                    </section>
-                    <section>
-                        <h2 className="mb-3 text-sm font-semibold text-muted">الأيام القادمة</h2>
-                        {later.length === 0 ? <Card><p className="text-center text-sm text-muted">لا حصص مجدولة.</p></Card> : <div className="space-y-2">{later.map((s) => <SessionCard key={s.id} s={s} />)}</div>}
-                    </section>
-                    {recent.length > 0 && (
+                    {waiting > 0 && (
                         <section>
-                            <h2 className="mb-3 text-sm font-semibold text-muted">آخر الحصص (لاستكمال الحضور)</h2>
-                            <div className="space-y-2">{recent.map((s) => <SessionCard key={s.id} s={s} />)}</div>
+                            <h2 className="mb-3 flex items-center gap-1.5 text-sm font-semibold text-amber-700"><Clock className="size-4" />بانتظار الإنهاء</h2>
+                            <div className="space-y-2">
+                                {pending.classes.map((s) => <SessionCard key={`c${s.id}`} s={s} today="" />)}
+                                {pending.pt.map((p) => <PtCard key={`p${p.id}`} p={p} showDay />)}
+                            </div>
                         </section>
                     )}
-                </div>
 
-                <Card>
-                    <CardHeader title="الجلسات الفردية" />
-                    {pt.length === 0 ? (
-                        <EmptyState title="لا جلسات فردية" />
-                    ) : (
-                        <ul className="space-y-2">
-                            {pt.map((p) => {
-                                const [pl, ptone] = PT_STATUS[p.status] ?? [p.status, 'gray'];
+                    <section>
+                        <h2 className="mb-3 text-sm font-semibold text-muted">جدولي</h2>
+                        <div className="-mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 pb-1" role="tablist" aria-label="أيام الأسبوع">
+                            {days.map((d) => {
+                                const n = count(d);
+                                const on = d === day;
                                 return (
-                                    <li key={p.id} className="rounded-[12px] border border-line p-3">
-                                        <div className="flex items-start justify-between gap-2">
-                                            <div className="min-w-0">
-                                                <p className="truncate text-sm font-medium">{p.member}</p>
-                                                <p className="text-xs text-muted">{dayName(p.starts_at.slice(0, 10))} · {time(p.starts_at)}</p>
-                                                {p.phone && <a href={`tel:+${p.phone}`} className="text-xs text-muted num"><Phone className="me-0.5 inline size-3.5" />{fmtPhone(p.phone)}</a>}
-                                            </div>
-                                            <Badge tone={ptone}>{pl}</Badge>
-                                        </div>
-                                        {p.status === 'scheduled' && (
-                                            <div className="mt-2 flex gap-1.5">
-                                                <PtCloseActions id={p.id} started={p.started} />
-                                            </div>
+                                    <button
+                                        key={d}
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={on}
+                                        onClick={() => setDay(d)}
+                                        className={cn(
+                                            'flex min-w-[3.75rem] flex-1 shrink-0 flex-col items-center gap-0.5 rounded-xl border px-2 py-2 transition-colors',
+                                            on ? 'border-brand bg-brand text-white' : 'border-line bg-white text-ink hover:bg-canvas',
                                         )}
-                                    </li>
+                                    >
+                                        <span className={cn('whitespace-nowrap text-[11px]', on ? 'text-white/85' : 'text-muted')}>{d === today ? 'اليوم' : weekday.format(new Date(`${d}T00:00:00`))}</span>
+                                        <span className="num text-lg font-semibold leading-none">{Number(d.slice(8, 10))}</span>
+                                        <span className={cn('num text-[11px]', n === 0 ? 'text-transparent' : on ? 'text-white/85' : 'text-brand')} aria-label={`${n} مواعيد`}>{n > 0 ? n : '·'}</span>
+                                    </button>
                                 );
                             })}
-                        </ul>
-                    )}
-                </Card>
+                        </div>
+                        {entries.length === 0 ? (
+                            <Card><p className="text-center text-sm text-muted">لا حصص ولا جلسات {day === today ? 'اليوم' : `يوم ${dayName(day)}`}.</p></Card>
+                        ) : (
+                            <div className="space-y-2">{entries.map((e) => <div key={e.key}>{e.node}</div>)}</div>
+                        )}
+                    </section>
+                </div>
+
+                {recent.length > 0 && (
+                    <Card>
+                        <CardHeader title="حصص انتهت" subtitle="لتصحيح الحضور إن لزم" />
+                        <div className="space-y-2">{recent.map((s) => <SessionCard key={s.id} s={s} today="" />)}</div>
+                    </Card>
+                )}
             </div>
         </ClubLayout>
     );

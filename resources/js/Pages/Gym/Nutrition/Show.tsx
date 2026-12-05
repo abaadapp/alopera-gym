@@ -1,10 +1,11 @@
 import { CalendarCheck, Phone } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
+import PtCloseActions from '@/Components/PtCloseActions';
 import { BackLink, Badge, Button, Card, CardHeader, EmptyState, PageHeader, StatCard, StatGrid } from '@/Components/ui';
 import { date, dayName, phone as fmtPhone, time } from '@/lib/format';
 import { NUTRITION_STATUS, type NutritionRow } from './Index';
 
-type FollowUp = { id: number; starts_at: string; ends_at: string; status: string; notes: string | null };
+type FollowUp = { id: number; starts_at: string; ends_at: string; status: string; notes: string | null; started: boolean };
 
 const SESSION_STATUS: Record<string, [string, 'blue' | 'green' | 'red' | 'gray']> = {
     scheduled: ['مجدولة', 'blue'],
@@ -13,8 +14,11 @@ const SESSION_STATUS: Record<string, [string, 'blue' | 'green' | 'red' | 'gray']
     cancelled: ['ملغاة', 'gray'],
 };
 
-/** One nutrition subscriber: the package, its dates and status, and the follow-up sessions (no money, no other member). */
-export default function NutritionShow({ subscription: s, sessions }: { subscription: NutritionRow & { session_minutes: number | null }; sessions: FollowUp[] }) {
+/**
+ * One nutrition subscriber: the package, its dates and status, and the follow-up sessions (no money, no other member).
+ * Her own follow-ups she closes here, «تمت / غاب», once their time has come (#263).
+ */
+export default function NutritionShow({ subscription: s, sessions, can_close }: { subscription: NutritionRow & { session_minutes: number | null }; sessions: FollowUp[]; can_close: boolean }) {
     const [label, tone] = NUTRITION_STATUS[s.status] ?? [s.status, 'gray'];
 
     return (
@@ -48,6 +52,11 @@ export default function NutritionShow({ subscription: s, sessions }: { subscript
                                         <Badge tone={ptone}>{pl}</Badge>
                                     </div>
                                     {p.notes && <p className="mt-1 text-xs text-muted">{p.notes}</p>}
+                                    {can_close && p.status === 'scheduled' && (
+                                        <div className="mt-2 flex gap-1.5">
+                                            <PtCloseActions id={p.id} started={p.started} />
+                                        </div>
+                                    )}
                                 </li>
                             );
                         })}
