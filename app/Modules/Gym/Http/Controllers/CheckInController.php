@@ -29,7 +29,7 @@ class CheckInController extends Controller
             'checkins' => BranchContext::scope(CheckIn::with(['member:id,full_name,member_no', 'device:id,name', 'performer:id,name']))
                 ->when($request->string('result')->toString(), fn ($q, $r) => $q->where('result', $r))
                 ->tap(fn ($q) => $period->apply($q, 'checked_in_at'))
-                ->latest('id')->paginate(50)->withQueryString()
+                ->orderByDesc('checked_in_at')->orderByDesc('id')->paginate(50)->withQueryString()
                 ->through(fn (CheckIn $c) => $c->only('id', 'method', 'direction', 'result', 'reason', 'credential_hint') + [
                     'reason_label' => AccessDecision::REASONS[$c->reason] ?? $c->reason,
                     'member' => $c->member?->only('id', 'full_name', 'member_no'),

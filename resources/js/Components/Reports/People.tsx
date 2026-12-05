@@ -163,7 +163,7 @@ export interface Checkins {
     records: Paginated<CheckinRecord>;
 }
 
-const METHODS: Record<string, string> = { manual: 'يدوي (الاستقبال)', qr: 'رمز QR', card: 'بطاقة', fingerprint: 'بصمة', barcode: 'باركود', pin: 'رمز سري' };
+const METHODS: Record<string, string> = { manual: 'يدوي (الاستقبال)', qr: 'رمز QR', card: 'بطاقة', fingerprint: 'بصمة', face: 'الوجه', palm: 'كف اليد', device: 'جهاز البوابة', barcode: 'باركود', pin: 'رمز سري' };
 
 /** دخول الأعضاء. */
 export function CheckinsBody({ data }: { data: Checkins }) {

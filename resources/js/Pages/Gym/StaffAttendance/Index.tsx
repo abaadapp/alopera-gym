@@ -8,7 +8,7 @@ import type { Option, Paginated } from '@/types';
 
 type Row = { id: number; user: string | null; method: string; device: string | null; date: string; in: string; out: string | null; hours: number | null };
 
-const METHODS: Record<string, string> = { manual: 'يدوي من اللوحة', fingerprint: 'بصمة', card: 'بطاقة', pin: 'رمز PIN' };
+const METHODS: Record<string, string> = { manual: 'يدوي من اللوحة', fingerprint: 'بصمة', face: 'الوجه', palm: 'كف اليد', device: 'جهاز البوابة', card: 'بطاقة', pin: 'رمز PIN' };
 
 export default function StaffAttendanceIndex({ rows, stats, staff, filters, period }: { rows: Paginated<Row>; stats: { hours: number; open: number }; staff: Option[]; filters: { user_id: number | null }; period: Period }) {
     const userId = filters.user_id ? String(filters.user_id) : '';

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Tenant;
+use App\Modules\Gym\Access\AccessControlService;
 use App\Modules\Gym\Models\AccessCredential;
 use App\Modules\Gym\Models\AccessDevice;
 use App\Modules\Gym\Models\CheckIn;
@@ -265,5 +266,29 @@ class ZkPushAttendanceTest extends TestCase
 
         $this->asTenant($gym, fn () => $this->assertSame('unlinked', DevicePunch::sole()->outcome));
         $this->asTenant($other, fn () => $this->assertSame(0, CheckIn::count() + DevicePunch::count()));
+    }
+
+    public function test_a_late_batch_shows_in_every_section_in_time_order(): void
+    {
+        $club = $this->muscatClub();
+        $this->pushDevice($club);
+        $member = $this->member($club);
+        $this->activeMembership($club, $member);
+        $this->link($club, 'member', $member->id, '100012');
+        $this->travel(3)->hours();
+
+        // Reception checks her in by hand at 11:50; the device, back online, then sends its 10:15 record.
+        $this->asTenant($club, fn () => app(AccessControlService::class)->checkIn($member, 'manual'));
+        $this->send($this->line('100012', '2026-12-05 10:15:00'))->assertContent('OK: 1');
+
+        $owner = $this->owner($club);
+        $this->actingAs($owner)->get(route('club.checkins.index', ['period' => 'today']))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('checkins.data.0.method', 'manual')
+                ->where('checkins.data.1.method', 'face')
+                ->where('checkins.data.1.device', 'بوابة المدخل')
+                ->where('checkins.data.1.member.id', $member->id));
+        $this->actingAs($owner)->get(route('club.members.show', $member))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('checkins.1.method', 'face')->where('checkins.1.at', '2026-12-05 10:15'));
     }
 }

@@ -19,7 +19,7 @@ interface Row {
     at: string;
 }
 
-const METHODS: Record<string, string> = { manual: 'يدوي (الاستقبال)', qr: 'رمز QR', card: 'بطاقة', fingerprint: 'بصمة', barcode: 'باركود', pin: 'رمز سري' };
+const METHODS: Record<string, string> = { manual: 'يدوي (الاستقبال)', qr: 'رمز QR', card: 'بطاقة', fingerprint: 'بصمة', face: 'الوجه', palm: 'كف اليد', device: 'جهاز البوابة', barcode: 'باركود', pin: 'رمز سري' };
 
 export default function CheckInsIndex({ checkins, filters, period }: { checkins: Paginated<Row>; filters: { result?: string }; period: Period }) {
     const go = (params: Record<string, string | undefined>) =>
