@@ -184,8 +184,9 @@ final class ZkPushProtocol
      * The wire line of a command, `C:<id>:<command>`, fields separated by tabs. An enrollment never overwrites a print
      * the device already holds (OVERWRITE=0) and gives the person three tries.
      *
-     * The user line is the attendance protocol's documented form. ENROLL_FP and ENROLL_BIO are ZKTeco's remote
-     * enrollment commands; their acceptance by this firmware is what the first test on the device shows (its Return).
+     * The user line is the attendance protocol's documented form; ENROLL_BIO (face) and ENROLL_FP (finger) were
+     * confirmed on the club's SpeedFace-V5L on 2026-12-05. Suspend and resume send the same user with a validity window
+     * (StartDatetime/EndDatetime): past to refuse them, none (0) to let them in; their effect is what the device test shows.
      */
     public static function command(int $id, string $kind, string $pin, string $name = ''): string
     {
@@ -194,7 +195,11 @@ final class ZkPushProtocol
         }
 
         $body = match ($kind) {
-            'user' => 'DATA UPDATE USERINFO '.self::fields(['PIN' => $pin, 'Name' => self::name($name), 'Pri' => '0', 'Passwd' => '', 'Card' => '', 'Grp' => '1', 'TZ' => '0000000100000000', 'Verify' => '-1']),
+            'user' => 'DATA UPDATE USERINFO '.self::fields(self::user($pin, $name)),
+            // The same user, with a validity window long past: the device keeps them and their prints, and refuses them.
+            'suspend' => 'DATA UPDATE USERINFO '.self::fields(self::user($pin, $name) + ['StartDatetime' => self::SUSPENDED_FROM, 'EndDatetime' => self::SUSPENDED_TO]),
+            // No window: let in again.
+            'resume' => 'DATA UPDATE USERINFO '.self::fields(self::user($pin, $name) + ['StartDatetime' => '0', 'EndDatetime' => '0']),
             'enroll_face' => 'ENROLL_BIO '.self::fields(['TYPE' => (string) self::FACE_TYPE, 'NO' => '0', 'PIN' => $pin, 'RETRY' => '3', 'OVERWRITE' => '0']),
             'enroll_finger' => 'ENROLL_FP '.self::fields(['PIN' => $pin, 'FID' => (string) self::FINGER, 'RETRY' => '3', 'OVERWRITE' => '0']),
             default => throw new \InvalidArgumentException('Not a command the system sends.'),
@@ -233,6 +238,17 @@ final class ZkPushProtocol
         }
 
         return $out;
+    }
+
+    /** A validity window that ended long ago: a suspended member's. */
+    public const SUSPENDED_FROM = '2000-01-01 00:00:00';
+
+    public const SUSPENDED_TO = '2000-01-01 00:00:01';
+
+    /** @return array<string, string> the user's fields as the attendance protocol puts them, the same on every command */
+    private static function user(string $pin, string $name): array
+    {
+        return ['PIN' => $pin, 'Name' => self::name($name), 'Pri' => '0', 'Passwd' => '', 'Card' => '', 'Grp' => '1', 'TZ' => '0000000100000000', 'Verify' => '-1'];
     }
 
     /** @param  array<string, string>  $fields */

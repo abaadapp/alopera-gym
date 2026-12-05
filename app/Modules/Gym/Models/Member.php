@@ -44,7 +44,7 @@ class Member extends Authenticatable implements Billable
 
     protected $table = 'gym_members';
 
-    protected $guarded = ['id', 'tenant_id', 'qr_token', 'password', 'enrolled_at', 'enrolled_by'];
+    protected $guarded = ['id', 'tenant_id', 'qr_token', 'password', 'enrolled_at', 'enrolled_by', 'device_suspended_at', 'device_suspended_by'];
 
     protected $attributes = ['status' => 'active', 'gender' => 'female', 'whatsapp_opt_in' => true, 'marketing_opt_in' => false, 'message_language' => 'ar', 'loyalty_points' => 0];
 
@@ -67,6 +67,7 @@ class Member extends Authenticatable implements Billable
             'joined_on' => 'date',
             'last_check_in_at' => 'datetime',
             'enrolled_at' => 'datetime',
+            'device_suspended_at' => 'datetime',
             'last_login_at' => 'datetime',
             'marketing_consent_at' => 'datetime',
             'marketing_opt_out_at' => 'datetime',
@@ -88,6 +89,12 @@ class Member extends Authenticatable implements Billable
     public function isEnrolled(): bool
     {
         return $this->enrolled_at !== null;
+    }
+
+    /** «إيقاف مؤقت» on the door device: kept on it, let in no more until «إعادة التفعيل». */
+    public function isDeviceSuspended(): bool
+    {
+        return $this->device_suspended_at !== null;
     }
 
     public function branch(): BelongsTo

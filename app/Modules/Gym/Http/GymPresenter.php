@@ -33,6 +33,7 @@ final class GymPresenter
             'joined_on' => $m->joined_on?->toDateString(),
             'last_check_in_at' => $m->last_check_in_at?->format('Y-m-d H:i'),
             'enrolled' => $m->isEnrolled(),
+            'device_suspended' => $m->isDeviceSuspended(),
             'membership' => $current ? self::membership($current) : null,
         ];
     }
