@@ -1,6 +1,7 @@
 <?php
 
 use App\Core\Support\SubmittedOnceKey;
+use App\Modules\Gym\Models\DeviceEvent;
 use Illuminate\Support\Facades\Schedule;
 
 /*
@@ -32,5 +33,5 @@ Schedule::command('backup:tenants')->dailyAt('03:00')->withoutOverlapping(120)->
 // An hour and a half after: a club with no archive from today and no result told is told the nightly did not run.
 Schedule::command('backup:check-daily')->dailyAt('04:30')->withoutOverlapping(30)->onOneServer();
 Schedule::command('queue:prune-failed --hours=720')->daily();
-Schedule::command('model:prune', ['--model' => [SubmittedOnceKey::class]])->dailyAt('04:20')->withoutOverlapping(120)->onOneServer();
+Schedule::command('model:prune', ['--model' => [SubmittedOnceKey::class, DeviceEvent::class]])->dailyAt('04:20')->withoutOverlapping(120)->onOneServer();
 Schedule::command('whatsapp:prune-webhooks')->dailyAt('04:10')->withoutOverlapping(120)->onOneServer();

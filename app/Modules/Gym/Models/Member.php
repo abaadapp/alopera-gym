@@ -44,7 +44,7 @@ class Member extends Authenticatable implements Billable
 
     protected $table = 'gym_members';
 
-    protected $guarded = ['id', 'tenant_id', 'qr_token', 'password'];
+    protected $guarded = ['id', 'tenant_id', 'qr_token', 'password', 'enrolled_at', 'enrolled_by'];
 
     protected $attributes = ['status' => 'active', 'gender' => 'female', 'whatsapp_opt_in' => true, 'marketing_opt_in' => false, 'message_language' => 'ar', 'loyalty_points' => 0];
 
@@ -66,6 +66,7 @@ class Member extends Authenticatable implements Billable
             'date_of_birth' => 'date',
             'joined_on' => 'date',
             'last_check_in_at' => 'datetime',
+            'enrolled_at' => 'datetime',
             'last_login_at' => 'datetime',
             'marketing_consent_at' => 'datetime',
             'marketing_opt_out_at' => 'datetime',
@@ -81,6 +82,12 @@ class Member extends Authenticatable implements Billable
         static::creating(function (Member $member): void {
             $member->qr_token ??= Str::random(40);
         });
+    }
+
+    /** Reception confirmed the face and the fingerprint were taken on the first visit (تفعيل المشترك). */
+    public function isEnrolled(): bool
+    {
+        return $this->enrolled_at !== null;
     }
 
     public function branch(): BelongsTo

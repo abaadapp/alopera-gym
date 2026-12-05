@@ -10,12 +10,16 @@ use App\Models\User;
 use App\Modules\Gym\Access\AccessControlService;
 use App\Modules\Gym\Access\AccessDecision;
 use App\Modules\Gym\Access\Drivers\DeviceDrivers;
+use App\Modules\Gym\Access\ZkPush\ZkPushDevices;
+use App\Modules\Gym\Access\ZkPush\ZkPushProtocol;
 use App\Modules\Gym\Models\AccessCredential;
 use App\Modules\Gym\Models\AccessDevice;
 use App\Modules\Gym\Models\CheckIn;
+use App\Modules\Gym\Models\DeviceEvent;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\StaffAttendance;
 use App\Modules\Integrations\Services\IntegrationHub;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Database\Query\Builder as BuilderContract;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -38,7 +42,13 @@ class DeviceController extends Controller
         return Inertia::render('Integrations/Devices', [
             'devices' => $devices->map(fn (AccessDevice $d) => $d->only(
                 'id', 'name', 'type', 'driver', 'vendor', 'model', 'serial_number', 'direction', 'purpose', 'token_last4', 'is_active', 'last_ip', 'branch_id'
-            ) + ['branch' => $d->branch?->name, 'last_seen_at' => $d->last_seen_at?->format('Y-m-d H:i'), 'online' => $d->isOnline()]),
+            ) + [
+                'branch' => $d->branch?->name,
+                'last_seen_at' => $d->last_seen_at?->format('Y-m-d H:i'),
+                'last_seen_ago' => $d->last_seen_at?->diffForHumans(),
+                'online' => $d->isOnline(),
+                'push' => $this->pushDetails($d),
+            ]),
             'status' => $hub->devices($devices),
             'events' => $this->events($devices->pluck('id')->all()),
             'simulation' => session('device_simulation'),
@@ -49,7 +59,105 @@ class DeviceController extends Controller
             'types' => AccessDevice::TYPES,
             'apiBase' => url('/api/devices/v1'),
             'onlineMinutes' => AccessDevice::ONLINE_MINUTES,
+            'lineEvents' => $this->lineEvents($devices->pluck('id')->all()),
+            'knocking' => $this->knocking(),
+            'pushAddress' => 'https://'.parse_url((string) config('app.url'), PHP_URL_HOST).':443',
         ]);
+    }
+
+    /**
+     * What a ZKTeco PUSH device says about itself, in the owner's words: model, firmware, what it can read, how many
+     * people and prints it holds. Null for other devices; empty fields until the device has described itself.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function pushDetails(AccessDevice $device): ?array
+    {
+        if (! DeviceDrivers::isPush($device->driver)) {
+            return null;
+        }
+        $push = $device->settings['push'] ?? [];
+        $options = $push['options'] ?? [];
+        $info = $push['info'] ?? [];
+        $number = fn (...$values) => collect($values)->first(fn ($v) => is_string($v) && ctype_digit($v)) !== null
+            ? (int) collect($values)->first(fn ($v) => is_string($v) && ctype_digit($v)) : null;
+        $on = fn (string $key) => ($options[$key] ?? $options['~'.$key] ?? null) === '1';
+
+        return [
+            'model' => $options['~DeviceName'] ?? $options['DeviceName'] ?? $device->model,
+            'firmware' => $push['firmware'] ?? ZkPushProtocol::firmware($info, $options),
+            'protocol' => $push['pushver'] ?? null,
+            'attendance_terminal' => ($push['device_type'] ?? null) === 'att',
+            'reads' => array_values(array_filter([
+                $on('FaceFunOn') ? 'الوجه' : null,
+                $on('FingerFunOn') ? 'البصمة' : null,
+                $on('PvFunOn') ? 'كف اليد' : null,
+            ])),
+            'users' => $number($info['users'] ?? null, $options['UserCount'] ?? null),
+            'fingerprints' => $number($info['fingerprints'] ?? null, $options['FPCount'] ?? null),
+            'faces' => $number($options['FaceCount'] ?? null),
+            'records' => $number($info['records'] ?? null, $options['TransactionCount'] ?? null),
+            'described' => $options !== [] || $info !== [],
+            'handshake_ago' => isset($push['handshake_at']) ? CarbonImmutable::parse($push['handshake_at'])->diffForHumans() : null,
+            'settings' => $options,
+        ];
+    }
+
+    /**
+     * The line's story for the devices on the page, newest first: connected, new address, refused uploads — and the
+     * serials nobody listed.
+     *
+     * @param  list<int>  $devices
+     * @return list<array<string, mixed>>
+     */
+    private function lineEvents(array $devices): array
+    {
+        return DeviceEvent::with('device:id,name')
+            ->where(fn ($q) => $q->whereIn('access_device_id', $devices)->orWhereNull('access_device_id'))
+            ->latest('occurred_at')->limit(25)->get()
+            ->map(fn (DeviceEvent $e) => [
+                'id' => $e->id,
+                'at' => $e->occurred_at->format('Y-m-d H:i'),
+                'ago' => $e->occurred_at->diffForHumans(),
+                'device' => $e->device?->name ?? $e->serial_number,
+                'level' => $e->level,
+                'message' => $e->message(),
+                'detail' => $this->eventDetail($e),
+            ])->all();
+    }
+
+    private function eventDetail(DeviceEvent $event): ?string
+    {
+        $c = $event->context ?? [];
+
+        return match ($event->kind) {
+            'ip_changed', 'firmware_changed' => isset($c['from'], $c['to']) ? $c['from'].' ← '.$c['to'] : null,
+            'upload_deferred', 'biometric_discarded' => isset($c['table']) ? 'النوع: '.$c['table'] : null,
+            default => $event->ip,
+        };
+    }
+
+    /**
+     * ZKTeco devices that knocked in the last day with a serial no device is listed for: the owner adds one with a
+     * click (its serial filled in), or ignores it. A device is never added by itself.
+     *
+     * @return list<array{serial: string, ip: ?string, ago: string, attendance_terminal: bool}>
+     */
+    private function knocking(): array
+    {
+        $listed = AccessDevice::where('driver', ZkPushDevices::DRIVER)->whereNotNull('serial_number')->pluck('serial_number')->map(fn ($s) => strtoupper($s))->all();
+
+        return DeviceEvent::where('kind', 'unknown_device')->whereNull('access_device_id')->where('occurred_at', '>=', now()->subDay())
+            ->latest('occurred_at')->get()
+            ->unique(fn (DeviceEvent $e) => strtoupper((string) $e->serial_number))
+            ->reject(fn (DeviceEvent $e) => in_array(strtoupper((string) $e->serial_number), $listed, true))
+            ->take(5)
+            ->map(fn (DeviceEvent $e) => [
+                'serial' => strtoupper((string) $e->serial_number),
+                'ip' => $e->ip,
+                'ago' => $e->occurred_at->diffForHumans(),
+                'attendance_terminal' => ($e->context['device_type'] ?? null) === 'att',
+            ])->values()->all();
     }
 
     /**
@@ -114,6 +222,11 @@ class DeviceController extends Controller
         $device->branch_id = app(BranchContext::class)->assign($device->branch_id);
         $token = $device->issueToken();
         $device->save();
+
+        // A ZKTeco PUSH device is known by its serial number; it has no use for a token, so none is shown.
+        if (DeviceDrivers::isPush($device->driver)) {
+            return back()->with('success', 'تمت إضافة الجهاز. سيظهر «متصل» خلال دقيقة من اتصاله بالنظام.');
+        }
 
         return back()->with('success', 'تمت إضافة الجهاز. انسخ رمز الجهاز الآن؛ لن يظهر مرة أخرى.')->with('device_token', $token);
     }
@@ -185,17 +298,30 @@ class DeviceController extends Controller
     /** @return array<string, mixed> */
     private function validated(Request $request, ?AccessDevice $device = null): array
     {
+        $push = DeviceDrivers::isPush((string) $request->input('driver', $device?->driver ?? 'generic_json'));
+        if ($push && is_string($request->input('serial_number'))) {
+            $request->merge(['serial_number' => strtoupper(trim($request->input('serial_number')))]);
+        }
+
         return $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'type' => ['required', 'in:'.implode(',', AccessDevice::TYPES)],
             'driver' => ['sometimes', 'in:'.implode(',', array_keys(DeviceDrivers::ALL))],
             'vendor' => ['nullable', 'string', 'max:80'],
             'model' => ['nullable', 'string', 'max:80'],
-            'serial_number' => ['nullable', 'string', 'max:80'],
+            // A PUSH device names itself by its serial alone, so the serial is one device's across the system (the
+            // index gym_access_devices_push_serial); it is not an id from the club's own records.
+            'serial_number' => $push
+                ? ['required', 'string', 'regex:/^[A-Z0-9]{6,32}$/', Rule::unique('gym_access_devices', 'serial_number')->where('driver', ZkPushDevices::DRIVER)->ignore($device?->id)]
+                : ['nullable', 'string', 'max:80'],
             'direction' => ['required', 'in:in,out,both'],
             'purpose' => ['required', 'in:members,staff,both'],
             'branch_id' => ['nullable', ...app(BranchContext::class)->rule($device?->branch_id)],
             'is_active' => ['boolean'],
+        ], [
+            'serial_number.required' => 'أدخل الرقم التسلسلي كما يظهر في شاشة الجهاز (Device Info).',
+            'serial_number.regex' => 'الرقم التسلسلي حروف إنجليزية وأرقام فقط، كما يظهر في شاشة الجهاز.',
+            'serial_number.unique' => 'هذا الرقم التسلسلي مسجّل لجهاز آخر.',
         ]);
     }
 }

@@ -53,6 +53,12 @@ return [
         'webhook_retention_days' => (int) env('WHATSAPP_WEBHOOK_RETENTION_DAYS', 14),
     ],
 
+    // ZKTeco PUSH (ADMS / Cloud Server) devices (docs/DEVICES.md): listed in the panel by serial number, over HTTPS only.
+    'zk_push' => [
+        'require_https' => (bool) env('ZK_PUSH_REQUIRE_HTTPS', true),
+        'max_body_bytes' => 2 * 1024 * 1024,
+    ],
+
     'paymob' => [
         'base_url' => env('PAYMOB_BASE_URL', 'https://oman.paymob.com'),
         'intent_ttl_seconds' => 3600,

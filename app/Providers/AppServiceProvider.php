@@ -231,6 +231,8 @@ class AppServiceProvider extends ServiceProvider
             (int) config('gym.devices_rate_limit', 120)
         )->by(substr(hash('sha256', (string) $request->bearerToken()), 0, 16) ?: $request->ip()));
 
+        RateLimiter::for('zk-push', fn (Request $request) => Limit::perMinute(120)->by($request->ip()));
+
         RateLimiter::for('exports', fn (Request $request) => Limit::perMinute(10)->by((string) optional($request->user())->id));
 
         // Named, so each has its own counter: a plain throttle:N,M counts every such route of a user together, and a

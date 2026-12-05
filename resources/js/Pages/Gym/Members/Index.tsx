@@ -1,7 +1,8 @@
-import { Link, router } from '@inertiajs/react';
-import { UserPlus, UserRound } from 'lucide-react';
+import { Link, router, useForm } from '@inertiajs/react';
+import { Fingerprint, UserPlus, UserRound } from 'lucide-react';
+import { useState } from 'react';
 import ClubLayout from '@/Layouts/ClubLayout';
-import { Badge, Button, DataTable, PageHeader, type Column, type PageMeta, type TableFilter } from '@/Components/ui';
+import { Badge, Button, Checkbox, DataTable, Modal, PageHeader, type Column, type PageMeta, type TableFilter } from '@/Components/ui';
 import ExportMenu from '@/Components/Reports/ExportMenu';
 import { useCan } from '@/hooks/useShared';
 import { date } from '@/lib/format';
@@ -19,6 +20,7 @@ export interface MemberRow {
     photo_url: string | null;
     joined_on: string | null;
     last_check_in_at: string | null;
+    enrolled: boolean;
     membership: { status: string; plan: string; ends_on: string; days_left: number } | null;
 }
 
@@ -29,6 +31,7 @@ export function exportFilters(filters: Record<string, string | undefined>): Reco
 
 /** The membership tabs, each with its badge's colour. */
 const MEMBERSHIP_TABS = [
+    { value: 'new', label: 'الجدد', dot: '#2563eb' },
     { value: 'active', label: 'نشطة', dot: '#059669' },
     { value: 'expiring', label: 'قريبة من الانتهاء', dot: '#d97706' },
     { value: 'frozen', label: 'مجمّدة', dot: '#7c3aed' },
@@ -41,6 +44,8 @@ const MEMBERSHIP_TABS = [
  */
 export default function MembersIndex({ members, filters }: { members: Paginated<MemberRow>; filters: Record<string, string | undefined> }) {
     const can = useCan();
+    const [enrolling, setEnrolling] = useState<MemberRow | null>(null);
+    const showNew = filters.membership === 'new';
 
     const Who = ({ m }: { m: MemberRow }) => (
         <div className="flex items-center gap-3">
@@ -57,6 +62,7 @@ export default function MembersIndex({ members, filters }: { members: Paginated<
             <div className="flex flex-wrap items-center gap-2">
                 <Badge tone={tone}>{text}</Badge>
                 {m.membership && <span className="text-xs text-muted">{m.membership.plan}</span>}
+                {!m.enrolled && <Badge tone="blue">جديد</Badge>}
                 {m.status !== 'active' && <Badge tone={label(memberStatus, m.status)[1]}>{label(memberStatus, m.status)[0]}</Badge>}
             </div>
         );
@@ -69,6 +75,9 @@ export default function MembersIndex({ members, filters }: { members: Paginated<
         { key: 'ends_on', header: 'تنتهي', cell: (m) => (m.membership ? date(m.membership.ends_on) : '—') },
         { key: 'joined', header: 'الانضمام', cell: (m) => (m.joined_on ? date(m.joined_on) : '—') },
         { key: 'last_check_in', header: 'آخر دخول', cell: (m) => <span className="text-xs text-muted num">{m.last_check_in_at ?? '—'}</span> },
+        ...(showNew && can('members.manage')
+            ? [{ key: 'enroll', header: '', cell: (m: MemberRow) => (!m.enrolled ? <Button size="sm" icon={<Fingerprint className="size-4" />} onClick={() => setEnrolling(m)}>تفعيل المشترك</Button> : null) }]
+            : []),
     ];
 
     const tableFilters: TableFilter[] = [
@@ -99,14 +108,55 @@ export default function MembersIndex({ members, filters }: { members: Paginated<
                 search={{ placeholder: 'الاسم أو الهاتف أو رقم العضوية' }}
                 filters={tableFilters}
                 sorts={[{ key: 'name', label: 'الاسم' }, { key: 'joined', label: 'تاريخ الانضمام' }, { key: 'ends_on', label: 'تاريخ انتهاء العضوية' }]}
-                empty="لا أعضاء بعد"
+                empty={showNew ? 'لا مشتركين جدد بانتظار البصمة' : 'لا أعضاء بعد'}
                 card={(m) => (
                     <button type="button" onClick={() => router.visit(route('club.members.show', m.id))} className="block w-full space-y-2 px-4 py-3 text-start">
                         <div className="flex items-center justify-between gap-3"><Who m={m} /><span className="text-xs text-muted num" dir="ltr">{m.phone_display}</span></div>
                         <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]"><Membership m={m} />{m.membership && <span className="text-muted">تنتهي {date(m.membership.ends_on)}</span>}</div>
+                        {showNew && !m.enrolled && can('members.manage') && (
+                            // A span, not a button: the card is already one.
+                            <span role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); setEnrolling(m); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); setEnrolling(m); } }} className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--brand)] px-3 py-1.5 text-xs font-medium text-white">
+                                <Fingerprint className="size-4" />تفعيل المشترك
+                            </span>
+                        )}
                     </button>
                 )}
             />
+
+            {enrolling && <EnrollModal member={enrolling} onClose={() => setEnrolling(null)} />}
         </ClubLayout>
+    );
+}
+
+/** تفعيل المشترك: reception ticks that the face and the fingerprint were taken on the door device, on the first visit. */
+function EnrollModal({ member, onClose }: { member: MemberRow; onClose: () => void }) {
+    const form = useForm({ face: false, fingerprint: false });
+    const submit = () => form.post(route('club.members.enroll', member.id), { preserveScroll: true, onSuccess: onClose });
+
+    return (
+        <Modal
+            open
+            onClose={onClose}
+            size="confirm"
+            title="تفعيل المشترك"
+            footer={
+                <>
+                    <Button variant="outline" onClick={onClose} disabled={form.processing}>إلغاء</Button>
+                    <Button loading={form.processing} disabled={!form.data.face || !form.data.fingerprint} onClick={submit}>تفعيل</Button>
+                </>
+            }
+        >
+            <div className="space-y-3 text-sm">
+                <p>
+                    تأكّد أن <strong>{member.full_name}</strong> <span className="num text-muted">({member.member_no})</span> سجّل بصمته على جهاز الدخول. التفعيل مرة واحدة فقط.
+                </p>
+                <div className="flex flex-col gap-2">
+                    <Checkbox label="تم تسجيل بصمة الوجه" checked={form.data.face} onChange={(e) => form.setData('face', e.target.checked)} />
+                    {form.errors.face && <p className="text-xs text-red-600">{form.errors.face}</p>}
+                    <Checkbox label="تم تسجيل بصمة الإصبع" checked={form.data.fingerprint} onChange={(e) => form.setData('fingerprint', e.target.checked)} />
+                    {form.errors.fingerprint && <p className="text-xs text-red-600">{form.errors.fingerprint}</p>}
+                </div>
+            </div>
+        </Modal>
     );
 }
