@@ -22,6 +22,7 @@ use App\Modules\Gym\Http\Controllers\ReceptionController;
 use App\Modules\Gym\Http\Controllers\ScheduleController;
 use App\Modules\Gym\Http\Controllers\SessionController;
 use App\Modules\Gym\Http\Controllers\StaffAttendanceController;
+use App\Modules\Gym\Http\Controllers\StaffDeviceController;
 use App\Modules\Gym\Http\Controllers\TrainerController;
 use App\Modules\Gym\Http\Controllers\TrainerPanelController;
 use Illuminate\Support\Facades\Route;
@@ -51,6 +52,9 @@ Route::post('/members/{member}/portal-password', [MemberController::class, 'port
 Route::get('/members/{member}/device-enrollment', [MemberDeviceController::class, 'show'])->middleware('can:members.manage')->name('members.device-enrollment');
 Route::post('/members/{member}/device-enrollment', [MemberDeviceController::class, 'store'])->middleware(['can:members.manage', 'throttle:20,1'])->name('members.device-enrollment.store');
 Route::post('/members/{member}/device-access', [MemberDeviceController::class, 'access'])->middleware(['can:members.manage', 'throttle:20,1'])->name('members.device-access');
+// An owner or a user on the door devices, from their staff file (by their sign-in account).
+Route::get('/employees/{employee}/device-enrollment', [StaffDeviceController::class, 'show'])->whereNumber('employee')->middleware('can:employees.access')->name('employees.device-enrollment');
+Route::post('/employees/{employee}/device-enrollment', [StaffDeviceController::class, 'store'])->whereNumber('employee')->middleware(['can:employees.access', 'throttle:20,1'])->name('employees.device-enrollment.store');
 Route::post('/members/{member}/enroll', [MemberController::class, 'enroll'])->middleware('can:members.manage')->name('members.enroll');
 Route::post('/members/{member}/rotate-qr', [MemberController::class, 'rotateQr'])->middleware('can:members.manage')->name('members.rotate-qr');
 

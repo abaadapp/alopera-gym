@@ -11,6 +11,7 @@ import PermissionPicker from '@/Components/Permissions/PermissionPicker';
 import { date, money, number, phone, isoDate } from '@/lib/format';
 import { statusTone, type Can, type EmployeeRow } from './Employees';
 import PrintButton from '@/Components/Printing/PrintButton';
+import StaffDeviceCard from '@/Components/Payroll/StaffDeviceCard';
 
 type Account = {
     id: number; name: string; email: string; phone: string | null; is_active: boolean; last_login_at: string | null;
@@ -146,6 +147,8 @@ export default function EmployeeShow({ employee, account, stats, attendance, pay
                             ]} />
                         </Card>
                     )}
+
+                    {can.access && <StaffDeviceCard employeeId={employee.id} />}
 
                     {confidential && (
                         <Card className="p-6">

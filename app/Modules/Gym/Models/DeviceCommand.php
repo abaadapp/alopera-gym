@@ -88,6 +88,12 @@ class DeviceCommand extends Model
         return $this->belongsTo(Member::class);
     }
 
+    /** The staff member (owner or user) a command puts on the device, when it is not a member. */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');

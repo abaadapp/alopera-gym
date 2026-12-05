@@ -388,7 +388,8 @@ class EmployeeController extends Controller
         }
         if ($money) {
             $rules += [
-                'basic_salary' => ['required', 'numeric', 'min:0', 'max:99999999'],
+                // Optional: an owner, or a user who is not paid a salary, is added without one (payroll skips them).
+                'basic_salary' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
                 'allowances' => ['nullable', 'array', 'max:10'],
                 'allowances.*.name' => ['required', 'string', 'max:60'],
                 'allowances.*.amount' => ['required', 'numeric', 'min:0', 'max:99999999'],
@@ -403,7 +404,7 @@ class EmployeeController extends Controller
 
         $data = $request->validate($rules, [], ['trainer_id' => 'ملف المدرب', 'basic_salary' => 'الراتب الأساسي', 'name' => 'الاسم']);
         if ($money) {
-            $data['basic_salary'] = Money::normalize($data['basic_salary']);
+            $data['basic_salary'] = Money::normalize($data['basic_salary'] ?? 0);
             foreach (['training_commission', 'nutrition_commission'] as $rate) {
                 $data[$rate] = round((float) ($data[$rate] ?? 0), 2);
             }
