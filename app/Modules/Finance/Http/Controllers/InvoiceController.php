@@ -499,7 +499,7 @@ class InvoiceController extends Controller
             // Three decimals at most, as money is kept: the editor's line totals are then the server's to the baisa.
             'lines.*.quantity' => [$preview ? 'nullable' : 'required', 'numeric', 'decimal:0,3', $preview ? 'min:0' : 'min:0.001', 'max:10000'],
             'lines.*.unit_price' => [$preview ? 'nullable' : 'required', 'numeric', 'decimal:0,3', 'min:0', 'max:99999'],
-            'lines.*.discount' => ['nullable', 'numeric', 'decimal:0,3', 'min:0'],
+            'lines.*.discount' => ['nullable', 'numeric', 'decimal:0,3', 'min:0', 'max:999999999'],
             // A catalogue product's add-ons: which, and how many per piece. Their prices and rules are the server's.
             'lines.*.addons' => ['nullable', 'array', 'max:20'],
             'lines.*.addons.*.addon_id' => ['required', 'integer', TenantRule::exists('product_addons')],

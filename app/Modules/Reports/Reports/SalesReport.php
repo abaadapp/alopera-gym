@@ -34,7 +34,7 @@ final class SalesReport extends Report
 
     private const FIGURES = [
         'total' => ['إجمالي المبيعات', S::MONEY], 'count' => ['عدد العمليات', S::INT], 'average' => ['متوسط العملية', S::MONEY],
-        'voided_total' => ['الملغاة والمستردة', S::MONEY], 'voided_count' => ['عدد الملغاة والمستردة', S::INT],
+        'voided_total' => ['الملغاة', S::MONEY], 'voided_count' => ['عدد الملغاة', S::INT],
     ];
 
     public function page(ReportFilters $f, User $user): array
@@ -130,8 +130,9 @@ final class SalesReport extends Report
 
     private function products(ReportFilters $f, int $limit): array
     {
-        return DB::table('sale_items')->whereIn('sale_id', $this->done($f)->select('sales.id'))
-            ->select('name', DB::raw('sum(quantity) as qty'), DB::raw('sum(line_total) as total'))
+        // After the discount on the whole sale (Sale::netLines), so the products add up to the sales' total.
+        return DB::query()->fromSub(Sale::netLines($this->done($f)), 'l')
+            ->select('name', DB::raw('sum(quantity) as qty'), DB::raw('sum(net_total) as total'))
             ->groupBy('name')->orderByDesc('total')->limit($limit)->get()
             ->map(fn ($r) => ['name' => $r->name, 'quantity' => (float) $r->qty, 'total' => $this->money($r->total)])->all();
     }

@@ -603,8 +603,10 @@ function CreditNoteModal({ open, onClose, invoice, currency, canRefund, gateway 
     const form = useForm({ amount: '', reason: '', refund_now: paid && canRefund, method: 'cash', reference: '' });
     // One key per note: a double click or a retry issues it (and refunds) once.
     const key = useRef(clientKey());
-    // What the customer would be owed after this note: paid minus the new net total.
-    const owed = Math.max(0, Number(invoice.paid_total) - (Number(invoice.net_total) - Number(form.data.amount || 0)));
+    // What this note refunds now (CreditNoteService): what the customer is owed after it (paid minus the new net
+    // total), never more than the note itself. In thousandths, as the server counts.
+    const amount = Math.round(Number(form.data.amount || 0) * 1000);
+    const owed = Math.min(amount, Math.max(0, Math.round(Number(invoice.paid_total) * 1000) - (Math.round(Number(invoice.net_total) * 1000) - amount))) / 1000;
 
     const submit = (e: FormEvent) => {
         e.preventDefault();

@@ -602,6 +602,9 @@ interface Quote {
     credit: string;
     discount: string;
     total: string;
+    vat_rate?: number;
+    tax?: string;
+    due?: string;
     coupon_error: string | null;
     ends_on: string;
 }
@@ -654,7 +657,15 @@ function QuoteBox({ quote, loading }: { quote: Quote | null; loading: boolean })
                 {Number(quote.signup_fee) > 0 && <div className="flex justify-between"><dt className="text-muted">رسوم التسجيل</dt><dd className="num">{money(quote.signup_fee, currency)}</dd></div>}
                 {Number(quote.credit) > 0 && <div className="flex justify-between text-emerald-700"><dt>رصيد العضوية الحالية</dt><dd className="num">− {money(quote.credit, currency)}</dd></div>}
                 {Number(quote.discount) > 0 && <div className="flex justify-between text-emerald-700"><dt>الخصم</dt><dd className="num">− {money(quote.discount, currency)}</dd></div>}
-                <div className="flex justify-between border-t border-brand-200 pt-2 text-base font-semibold"><dt>الإجمالي</dt><dd className="num">{money(quote.total, currency)}</dd></div>
+                {Number(quote.tax ?? 0) > 0 ? (
+                    <>
+                        <div className="flex justify-between border-t border-brand-200 pt-2"><dt className="text-muted">الإجمالي قبل الضريبة</dt><dd className="num">{money(quote.total, currency)}</dd></div>
+                        <div className="flex justify-between"><dt className="text-muted">ضريبة القيمة المضافة (<span className="num">{quote.vat_rate}%</span>)</dt><dd className="num">{money(quote.tax ?? 0, currency)}</dd></div>
+                        <div className="flex justify-between text-base font-semibold"><dt>الإجمالي</dt><dd className="num">{money(quote.due ?? quote.total, currency)}</dd></div>
+                    </>
+                ) : (
+                    <div className="flex justify-between border-t border-brand-200 pt-2 text-base font-semibold"><dt>الإجمالي</dt><dd className="num">{money(quote.total, currency)}</dd></div>
+                )}
             </dl>
             {quote.coupon_error && <p className="mt-2 text-xs font-medium text-red-600">{quote.coupon_error}</p>}
         </div>
@@ -910,7 +921,7 @@ function FinanceTab({ invoices, payments }: Props) {
                                             <td className="text-xs">{p.paid_at ?? '—'}</td>
                                             <td>{paymentMethod[p.method] ?? p.method}{p.reference && <span className="block text-xs text-muted num">{p.reference}</span>}</td>
                                             <td className={`num ${p.kind === 'refund' ? 'text-red-600' : ''}`}>{p.kind === 'refund' ? '− ' : ''}{money(p.amount, currency)}</td>
-                                            <td><Badge tone={tone}>{p.kind === 'refund' ? 'رد مبلغ' : l}</Badge></td>
+                                            <td><Badge tone={tone}>{p.kind === 'refund' ? (p.status === 'completed' ? 'رد مبلغ' : `رد مبلغ — ${l}`) : l}</Badge></td>
                                             <td className="text-end">
                                                 {p.status === 'completed' && p.reachable && can('papers.print') && <PrintLink url={route('club.payments.receipt', p.id)} title={`receipt-${p.id}`} className="text-sm text-brand">الإيصال</PrintLink>}
                                             </td>

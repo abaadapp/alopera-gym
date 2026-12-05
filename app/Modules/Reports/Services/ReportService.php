@@ -21,7 +21,6 @@ use App\Modules\Gym\Models\PtSession;
 use App\Modules\Gym\Models\Trainer;
 use App\Modules\Inventory\Models\Product;
 use App\Modules\Inventory\Models\Sale;
-use App\Modules\Inventory\Models\SaleItem;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -108,7 +107,7 @@ final class ReportService
 
     private function netCollected(CarbonImmutable $from, CarbonImmutable $to, ?int $branch = null): string
     {
-        $row = app(BranchContext::class)->narrow(Payment::completed()->whereBetween('paid_at', [$from, $to]), $branch)
+        $row = app(BranchContext::class)->narrow(Payment::completed()->bookedBetween($from, $to), $branch)
             ->selectRaw("coalesce(sum(case when kind = 'refund' then -amount else amount end), 0) as net")
             ->first();
 
@@ -118,8 +117,8 @@ final class ReportService
     /** @return list<array{date: string, amount: float}> */
     public function dailyRevenue(CarbonImmutable $from, CarbonImmutable $to, ?int $branch = null): array
     {
-        $rows = app(BranchContext::class)->narrow(Payment::completed()->whereBetween('paid_at', [$from->startOfDay(), $to->endOfDay()]), $branch)
-            ->selectRaw("date(paid_at) as d, sum(case when kind = 'refund' then -amount else amount end) as net")
+        $rows = app(BranchContext::class)->narrow(Payment::completed()->bookedBetween($from->startOfDay(), $to->endOfDay()), $branch)
+            ->selectRaw('date('.Payment::BOOKED_AT.") as d, sum(case when kind = 'refund' then -amount else amount end) as net")
             ->groupBy('d')->pluck('net', 'd');
 
         $out = [];
@@ -239,7 +238,7 @@ final class ReportService
                 'net' => round((float) $statement['net'], 3),
                 'invoiced' => round($issued, 3),
                 'collection_rate' => $issued > 0 ? round($collectedOnIssued / $issued * 100, 1) : 0,
-                'refunds' => round((float) $this->in(Payment::completed()->where('kind', Payment::KIND_REFUND)->whereBetween('paid_at', [$from, $end]), $branch)->sum('amount'), 3),
+                'refunds' => round((float) $this->in(Payment::completed()->where('kind', Payment::KIND_REFUND)->bookedBetween($from, $end), $branch)->sum('amount'), 3),
                 'credit_notes' => round((float) $this->in(CreditNote::whereBetween('created_at', [$from, $end]), $branch)->sum('amount'), 3),
                 // What the completed sales came to, as تقرير المبيعات counts them: after the discount on the whole sale
                 // (the lines' amounts are before it).
@@ -424,7 +423,7 @@ final class ReportService
     /** @return list<array{key: string, amount: float}> */
     private function revenueBy(string $column, CarbonImmutable $from, CarbonImmutable $to, ?int $branch = null): array
     {
-        return $this->in(Payment::completed()->whereBetween('paid_at', [$from, $to->endOfDay()]), $branch)
+        return $this->in(Payment::completed()->bookedBetween($from, $to->endOfDay()), $branch)
             ->selectRaw("$column as k, sum(case when kind = 'refund' then -amount else amount end) as net")
             ->groupBy('k')->orderByDesc('net')->get()
             ->map(fn ($r) => ['key' => (string) $r->k, 'amount' => round((float) $r->net, 3)])->all();
@@ -433,7 +432,7 @@ final class ReportService
     /** @return list<array{key: string, amount: float}> */
     private function revenueByType(CarbonImmutable $from, CarbonImmutable $to, ?int $branch = null): array
     {
-        return $this->in(Payment::completed()->whereBetween('payments.paid_at', [$from, $to->endOfDay()]), $branch, 'payments.branch_id')
+        return $this->in(Payment::completed()->bookedBetween($from, $to->endOfDay()), $branch, 'payments.branch_id')
             ->join('invoices', 'invoices.id', '=', 'payments.invoice_id')
             ->selectRaw("invoices.type as k, sum(case when payments.kind = 'refund' then -payments.amount else payments.amount end) as net")
             ->groupBy('invoices.type')->orderByDesc('net')->get()
@@ -453,8 +452,11 @@ final class ReportService
     /** @return list<array<string, mixed>> */
     private function productSales(CarbonImmutable $from, CarbonImmutable $to, ?int $branch = null): array
     {
-        return SaleItem::whereHas('sale', fn ($q) => $this->in($q->where('status', Sale::COMPLETED)->whereRaw(Sale::COMPLETED_AT.' between ? and ?', [$from, $to->endOfDay()]), $branch))
-            ->selectRaw('product_id, name, sum(quantity) as qty, sum(line_total) as revenue, sum(quantity * unit_cost + addons_cost) as cost')
+        // After the discount on the whole sale, so the products add up to what the sales came to.
+        $sales = $this->in(Sale::where('status', Sale::COMPLETED)->whereRaw(Sale::COMPLETED_AT.' between ? and ?', [$from, $to->endOfDay()]), $branch);
+
+        return DB::query()->fromSub(Sale::netLines($sales), 'l')
+            ->selectRaw('product_id, name, sum(quantity) as qty, sum(net_total) as revenue, sum(quantity * unit_cost + addons_cost) as cost')
             ->groupBy('product_id', 'name')->orderByDesc('revenue')->limit(20)->get()
             ->map(fn ($r) => [
                 'product' => $r->name,
