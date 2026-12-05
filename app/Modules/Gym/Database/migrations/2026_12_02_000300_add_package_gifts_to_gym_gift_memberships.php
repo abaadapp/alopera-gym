@@ -12,6 +12,10 @@ use Illuminate\Support\Facades\Schema;
  * at purchase, and redemption fills `pt_subscription_id` (unique: one subscription per gift, one gift per
  * subscription) as `membership_id` is for a plan. Every gift before this is a membership. A package may be offered
  * as a gift or not (`giftable`, on by default, as plans).
+ *
+ * @deploy-destructive-reviewed 2026-12-05: the one change() makes membership_plan_id nullable — it loosens the column
+ * and deletes nothing. The check constraint holds for every gift sold before (all are memberships, and the plan column
+ * was required), and the new unique key is on a new column that is empty.
  */
 return new class extends Migration
 {
