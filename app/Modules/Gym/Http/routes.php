@@ -143,6 +143,7 @@ Route::prefix('integrations')->middleware('can:devices.manage')->group(function 
     Route::resource('devices', DeviceController::class)->except(['show', 'create', 'edit']);
     Route::post('/devices/{device}/token', [DeviceController::class, 'token'])->name('devices.token');
     Route::post('/devices/{device}/simulate', [DeviceController::class, 'simulate'])->middleware('throttle:60,1')->name('devices.simulate');
+    Route::post('/devices/{device}/command', [DeviceController::class, 'command'])->middleware('throttle:10,1')->name('devices.command');
 });
 Route::redirect('/devices', '/app/integrations/devices');
 Route::get('/staff-attendance', [StaffAttendanceController::class, 'index'])->middleware('can:staff_attendance.view')->name('staff-attendance.index');

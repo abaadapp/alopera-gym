@@ -84,6 +84,56 @@ final class ZkPushCommands
         });
     }
 
+    /**
+     * Queue one of the device's own commands (DeviceCommand::DEVICE): take the server's settings again, or restart.
+     * One of each at a time.
+     */
+    public function forDevice(AccessDevice $device, string $kind, ?User $by): DeviceCommand
+    {
+        if (! in_array($kind, DeviceCommand::DEVICE, true)) {
+            throw new \InvalidArgumentException('Not a device command.');
+        }
+
+        return DB::transaction(function () use ($device, $kind, $by) {
+            AccessDevice::whereKey($device->id)->lockForUpdate()->first();
+            if (DeviceCommand::where('access_device_id', $device->id)->where('kind', $kind)->whereIn('status', DeviceCommand::OPEN)->exists()) {
+                throw new BusinessRuleException('device.command_open', 'هذا الأمر بانتظار الجهاز أو قيد التنفيذ.');
+            }
+
+            return DeviceCommand::create([
+                'access_device_id' => $device->id, 'member_id' => null, 'kind' => $kind, 'pin' => '',
+                'status' => DeviceCommand::QUEUED, 'created_by' => $by?->id,
+            ]);
+        });
+    }
+
+    /** The device shook hands: it has the server's settings now, so a refresh or restart sent to it is done. */
+    public function handshook(AccessDevice $device, string $serial, ?string $ip): void
+    {
+        $done = DeviceCommand::where('access_device_id', $device->id)->whereIn('kind', DeviceCommand::DEVICE)
+            ->whereIn('status', [DeviceCommand::SENT, DeviceCommand::EXPIRED])->get();
+        foreach ($done as $command) {
+            $command->forceFill(['status' => DeviceCommand::DONE, 'finished_at' => now()])->save();
+            $this->devices->note('command_done', $device, $serial, $ip, ['command' => $command->id, 'kind' => $command->kind], quiet: false);
+        }
+    }
+
+    /**
+     * The device's own commands lately, newest first, for its card.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function deviceCommands(AccessDevice $device): array
+    {
+        return DeviceCommand::where('access_device_id', $device->id)->whereIn('kind', DeviceCommand::DEVICE)
+            ->latest('id')->limit(3)->get()
+            ->map(fn (DeviceCommand $c) => [
+                'id' => $c->id, 'kind' => $c->kind, 'label' => DeviceCommand::KINDS[$c->kind] ?? $c->kind,
+                'status' => $c->status, 'status_label' => DeviceCommand::STATUS_LABELS[$c->status] ?? $c->status,
+                'ago' => $c->created_at->diffForHumans(),
+            ])->all();
+    }
+
     /** The line to answer getrequest with — the next queued command — or null while one is out or none waits. */
     public function next(AccessDevice $device, string $serial, ?string $ip): ?string
     {
