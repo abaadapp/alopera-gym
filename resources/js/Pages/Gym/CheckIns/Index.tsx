@@ -1,9 +1,10 @@
 import { Link, router } from '@inertiajs/react';
-import { CheckCircle2, Clock, XCircle } from 'lucide-react';
+import { CheckCircle2, Clock, RefreshCw, XCircle } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
 import PeriodTabs, { periodParams, type Period } from '@/Components/PeriodTabs';
 import { Badge, Card, EmptyState, Input, PageHeader, Pagination, Tabs } from '@/Components/ui';
 import type { Paginated } from '@/types';
+import { useLiveReload } from '@/hooks/useLiveReload';
 
 interface Row {
     id: number;
@@ -24,6 +25,9 @@ const METHODS: Record<string, string> = { manual: 'يدوي (الاستقبال)
 export default function CheckInsIndex({ checkins, filters, period }: { checkins: Paginated<Row>; filters: { result?: string }; period: Period }) {
     const go = (params: Record<string, string | undefined>) =>
         router.get(route('club.checkins.index'), { result: filters.result || undefined, ...periodParams(period), ...params }, { preserveState: true, preserveScroll: true });
+    // New entries — from reception, a QR or the gate device — appear by themselves on the first page.
+    const live = checkins.current_page === 1;
+    const updatedAt = useLiveReload(['checkins'], 5000, live);
 
     return (
         <ClubLayout title="سجل الدخول">
@@ -39,6 +43,12 @@ export default function CheckInsIndex({ checkins, filters, period }: { checkins:
                         onChange={(key) => go({ result: key || undefined })}
                         className="border-0"
                     />
+                    {live && (
+                        <span className="inline-flex items-center gap-1.5 text-xs text-muted" title="تظهر عمليات الدخول الجديدة هنا وحدها كل بضع ثوانٍ">
+                            <RefreshCw className="size-3.5" />
+                            يتحدّث تلقائيًا{updatedAt ? <> · آخر تحديث <span className="num">{updatedAt.toLocaleTimeString('en-GB')}</span></> : null}
+                        </span>
+                    )}
                 </div>
 
                 {checkins.data.length === 0 ? (
