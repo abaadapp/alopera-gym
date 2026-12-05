@@ -47,7 +47,7 @@ class CreditNoteController extends Controller
     public function refund(Request $request, CreditNote $creditNote, PaymentService $payments): RedirectResponse
     {
         $data = $request->validate([
-            'amount' => ['required', 'numeric', 'min:0.001'],
+            'amount' => ['required', 'numeric', 'decimal:0,3', 'min:0.001', 'max:99999999'],
             'method' => ['required', Rule::in(Payment::REFUND_METHODS)],
             'reference' => ['nullable', 'string', 'max:120', 'required_if:method,card'],
             'account_id' => ['nullable', 'integer', TenantRule::exists('gym_accounts')],

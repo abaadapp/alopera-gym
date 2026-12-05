@@ -12,6 +12,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Modules\Finance\Models\Invoice;
 use App\Modules\Finance\Models\Payment;
+use App\Modules\Finance\Models\PaymentAllocation;
 use App\Modules\Gym\Models\Member;
 use Illuminate\Database\Eloquent\Model;
 
@@ -99,13 +100,30 @@ final class InvoicePaper extends PaperBuilder
         $totals[] = ['label' => 'المتبقي', 'value' => F::amount($balance), 'currency' => $currency, 'grand' => Money::cmp($balance, 0) > 0];
 
         $panels = [];
-        // Money that counts only: the page showing the invoice may have loaded its pending, rejected or cancelled payments too.
-        $paid = $invoice->payments->where('status', Payment::COMPLETED)->sortBy('id')->values();
-        if (($tpl['show_payments'] ?? false) && $paid->isNotEmpty()) {
-            $panels[] = ['caption' => 'المدفوعات', 'rows' => $paid->map(fn (Payment $p) => [
+        // What counts toward «المدفوع» only, so the rows add up to it: the part of each completed payment applied here
+        // (money beyond the invoice is the customer's credit, not this invoice's), the customer's credit applied here
+        // from other payments, and refunds made on this invoice (a refund of credit is not this invoice's money).
+        $rows = $invoice->payments->where('status', Payment::COMPLETED)
+            ->reject(fn (Payment $p) => $p->kind === Payment::KIND_REFUND && $p->from_credit)
+            ->map(fn (Payment $p) => [
+                'id' => $p->id, 'at' => $p->paid_at,
                 'label' => $p->kind === Payment::KIND_REFUND ? $w('رد مبلغ') : $w(Payment::METHOD_LABELS[$p->method] ?? $p->method),
-                'sub' => trim($p->paid_at?->format('Y-m-d').($p->receipt_number ? ' · '.$p->receipt_number : '')),
-                'value' => ($p->kind === Payment::KIND_REFUND ? '− ' : '').F::amount($p->amount),
+                'receipt' => $p->receipt_number,
+                'amount' => $p->kind === Payment::KIND_REFUND ? $p->amount : $p->appliedAmount(),
+                'refund' => $p->kind === Payment::KIND_REFUND,
+            ])
+            ->concat($invoice->exists ? PaymentAllocation::with('payment:id,receipt_number')->where('invoice_id', $invoice->id)->get()
+                ->map(fn (PaymentAllocation $a) => [
+                    'id' => $a->payment_id, 'at' => $a->created_at, 'label' => $w('من رصيد العميل'),
+                    'receipt' => $a->payment?->receipt_number, 'amount' => $a->amount, 'refund' => false,
+                ]) : [])
+            ->reject(fn (array $r) => Money::isZero($r['amount']))
+            ->sortBy(fn (array $r) => [$r['at']?->timestamp ?? 0, $r['id']])->values();
+        if (($tpl['show_payments'] ?? false) && $rows->isNotEmpty()) {
+            $panels[] = ['caption' => 'المدفوعات', 'rows' => $rows->map(fn (array $r) => [
+                'label' => $r['label'],
+                'sub' => trim($r['at']?->format('Y-m-d').($r['receipt'] ? ' · '.$r['receipt'] : '')),
+                'value' => ($r['refund'] ? '− ' : '').F::amount($r['amount']),
             ])->all()];
         }
         if (($tpl['show_notes'] ?? true) && filled($invoice->notes)) {

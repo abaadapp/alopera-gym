@@ -21,15 +21,16 @@ function useTree(accounts: Account[]) {
         const children = new Map<number | null, Account[]>();
         accounts.forEach((a) => children.set(a.parent_id, [...(children.get(a.parent_id) ?? []), a]));
         const out: (Account & { depth: number; total: number })[] = [];
+        // Summed in thousandths, as the server counts (no float residue such as «-0.000»).
         const walk = (parent: number | null, depth: number): number => {
             let sum = 0;
             for (const a of children.get(parent) ?? []) {
                 const index = out.length;
                 out.push({ ...a, depth, total: 0 });
-                const own = a.is_group ? walk(a.id, depth + 1) : Number(a.balance ?? 0);
+                const own = a.is_group ? walk(a.id, depth + 1) : Math.round(Number(a.balance ?? 0) * 1000);
                 // A contra account (normal side opposite its type) reduces its heading.
                 const contra = (['asset', 'expense'].includes(a.type) ? 'debit' : 'credit') !== a.normal_side;
-                out[index].total = own;
+                out[index].total = own / 1000;
                 sum += contra ? -own : own;
             }
             return sum;

@@ -10,6 +10,7 @@ use App\Core\Tenancy\OwnedByBranch;
 use App\Models\Branch;
 use App\Models\User;
 use App\Modules\Accounting\Models\Account;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -141,6 +142,23 @@ class Payment extends Model implements BranchOwned
     public function scopeCompleted(Builder $query): Builder
     {
         return $query->where($query->qualifyColumn('status'), self::COMPLETED);
+    }
+
+    /**
+     * The day the money counts, as the books post it (LedgerProjector): a transfer or a refund when it was confirmed,
+     * anything else when it was paid. Reports date collected money by it, so they agree with the ledger.
+     */
+    public const BOOKED_AT = 'coalesce(payments.confirmed_at, payments.paid_at)';
+
+    public function scopeBookedBetween(Builder $query, \DateTimeInterface $from, \DateTimeInterface $to): Builder
+    {
+        return $query->whereRaw(self::BOOKED_AT.' between ? and ?', [$from, $to]);
+    }
+
+    /** When the money counts (see BOOKED_AT). */
+    public function bookedAt(): ?CarbonInterface
+    {
+        return $this->confirmed_at ?? $this->paid_at;
     }
 
     /** Signed amount for cash-flow sums: refunds count negative. */

@@ -8,10 +8,13 @@ use App\Core\Tenancy\OwnedByBranch;
 use App\Models\Branch;
 use App\Models\User;
 use App\Modules\Finance\Models\Invoice;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * One record per sale, from either source: the point of sale (completed on the spot) or an order placed on the
@@ -42,6 +45,18 @@ class Sale extends Model implements BranchOwned
      * made (it has no handing over). What every report dates a sale by (تقرير المبيعات, مبيعات المنتجات).
      */
     public const COMPLETED_AT = 'coalesce(sales.delivered_at, sales.created_at)';
+
+    /**
+     * The lines of these sales, each with net_total: its amount after the discount on the whole sale, taken off the
+     * lines in order, each at most down to zero — as PosService puts it on the invoice. The lines of a sale add up to
+     * its total before tax.
+     */
+    public static function netLines(Builder $sales): QueryBuilder
+    {
+        return DB::table('sale_items as i')->join('sales as s', 's.id', '=', 'i.sale_id')
+            ->whereIn('i.sale_id', (clone $sales)->select('sales.id'))
+            ->selectRaw('i.*, i.line_total - least(i.line_total, greatest(0, s.discount - coalesce(sum(i.line_total) over (partition by i.sale_id order by i.id rows between unbounded preceding and 1 preceding), 0))) as net_total');
+    }
 
     protected $guarded = ['id', 'tenant_id'];
 

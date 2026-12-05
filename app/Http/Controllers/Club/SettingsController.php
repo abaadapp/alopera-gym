@@ -95,7 +95,7 @@ class SettingsController extends Controller
             'rules.auto_mark_no_show' => ['boolean'],
             'rules.class_session_weeks_ahead' => ['integer', 'between:1,12'],
             'rules.vat_registered' => ['boolean'],
-            'rules.vat_rate' => ['numeric', 'between:0,30'],
+            'rules.vat_rate' => ['numeric', 'decimal:0,2', 'between:0,30'],
             'rules.governorate' => ['nullable', 'string', 'in:'.implode(',', self::GOVERNORATES)],
             'rules.bank_name' => ['nullable', 'string', 'max:80'],
             'rules.bank_account_name' => ['nullable', 'string', 'max:120'],

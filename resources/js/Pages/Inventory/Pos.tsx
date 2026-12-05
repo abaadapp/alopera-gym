@@ -193,6 +193,8 @@ export default function Pos({ products, categories, plans, packages, can: allowe
         if (noBranch) return toast.warning('اختر الفرع الذي تبيع منه أولًا.');
         if (hasServices && !member) return toast.warning('العضوية والتدريب الشخصي يُباعان لعضو: اختر العضو أولًا.');
         if (member?.status === 'blocked') return toast.error('حساب العضو موقوف.');
+        // The membership's price (with its signup fee) comes from the server: never charge the plan's price instead.
+        if (cart.some((l) => l.kind === 'membership' && l.total === null)) return toast.warning('سعر العضوية لم يُحسب بعد؛ انتظر لحظة أو أعد اختيار العضو.');
         setPaying(true);
     };
 

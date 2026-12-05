@@ -14,6 +14,7 @@ use App\Modules\Accounting\Services\AccountFunds;
 use App\Modules\Accounting\Services\AccountingPeriods;
 use App\Modules\Accounting\Services\ChartOfAccounts;
 use App\Modules\Accounting\Services\Ledger;
+use App\Modules\Finance\Models\CashShift;
 use App\Modules\Inventory\Models\GoodsReceipt;
 use App\Modules\Inventory\Models\PurchaseOrder;
 use App\Modules\Inventory\Models\Supplier;
@@ -254,6 +255,17 @@ final class SupplierBillService
             }
             $bill = SupplierBill::whereKey($payment->supplier_bill_id)->lockForUpdate()->firstOrFail();
             $entry = JournalEntry::where(['source_type' => 'supplier_payment', 'source_id' => $payment->id, 'source_event' => 'pay'])->first();
+            // Paid out of a cash box while one of its shifts was open, and that shift is closed: its count already put
+            // the drawer right, so reversing would put the cash back a second time (and into the shift open now) —
+            // as for a salary payout (PayrollService::voidPayout).
+            if ($entry && $entry->reversed_at === null) {
+                $at = $entry->created_at;
+                $shift = CashShift::where('account_id', $payment->account_id)->whereNotNull('closed_at')
+                    ->where('opened_at', '<=', $at)->where('closed_at', '>=', $at)->first();
+                if ($shift) {
+                    throw new BusinessRuleException('supplier_payment.shift_closed', "سُدّدت هذه الدفعة من الصندوق في الوردية {$shift->number} وقد أُقفلت وحُسب فرقها؛ لا تُعكس. صحّح بقيد يومية.");
+                }
+            }
             if ($entry && $entry->reversed_at === null) {
                 $this->ledger->reverse($entry, 'عكس سداد '.$payment->number.': '.$reason, ['source_type' => 'supplier_payment', 'source_id' => $payment->id, 'event' => 'reverse']);
             }

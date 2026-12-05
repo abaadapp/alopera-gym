@@ -410,6 +410,8 @@ final class PaymentService
                 throw new BusinessRuleException('credit.own_invoice_open', 'هذا المبلغ دفعة إلكترونية مؤكدة لفاتورة ما زالت مفتوحة: يُخصَّص لفاتورته، أو يُرد، أو تُلغى فاتورته أولًا.', 'invoice_id');
             }
             $invoice = $this->lockOpen($invoice);
+            // As record(): not while its Paymob link may still be paid — the customer would pay twice.
+            QuickLinks::refuseDeskWhileOpen($invoice);
             $this->assertAmountFits($invoice, $amount);
             if ($credit->payer_id !== null && ($credit->payer_type !== $invoice->billable_type || (int) $credit->payer_id !== (int) $invoice->billable_id)) {
                 throw new BusinessRuleException('credit.other_customer', 'الرصيد يُخصَّص لفاتورة العميل نفسه فقط.', 'invoice_id');
