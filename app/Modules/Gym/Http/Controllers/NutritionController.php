@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Gym\Models\PtSession;
 use App\Modules\Gym\Models\PtSubscription;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -43,6 +44,13 @@ class NutritionController extends Controller
             'filters' => ['status' => $status, 'q' => $term],
             'all' => $request->user()->can('nutrition.view_all'),
             'linked' => $request->user()->can('nutrition.view_all') || $request->user()->trainer !== null,
+            // «مواعيدي»: her follow-ups not yet closed — those that have started first (to finish), then the next 7 days.
+            'appointments' => PtSession::with('member:id,full_name,phone')
+                ->whereIn('pt_subscription_id', self::visibleTo($request->user())->select('id'))
+                ->where('status', PtSession::SCHEDULED)
+                ->whereBetween('starts_at', [now()->subDays(30), CarbonImmutable::today()->addDays(7)])
+                ->orderBy('starts_at')->limit(50)->get()
+                ->map(fn (PtSession $p) => self::followUp($p) + ['subscription_id' => $p->pt_subscription_id, 'member' => $p->member?->full_name, 'phone' => $p->member?->phone]),
         ]);
     }
 
@@ -54,7 +62,9 @@ class NutritionController extends Controller
         return Inertia::render('Gym/Nutrition/Show', [
             'subscription' => self::row($sub) + ['session_minutes' => $sub->package?->session_minutes],
             'sessions' => PtSession::where('pt_subscription_id', $sub->id)->orderByDesc('starts_at')->limit(100)->get()
-                ->map(fn (PtSession $p) => ['id' => $p->id, 'starts_at' => $p->starts_at->format('Y-m-d H:i'), 'ends_at' => $p->ends_at->format('H:i'), 'status' => $p->status, 'notes' => $p->notes]),
+                ->map(fn (PtSession $p) => self::followUp($p)),
+            // «تمت / غاب» on her own follow-ups (PtController::close checks it again).
+            'can_close' => $request->user()->can('pt.schedule') || ($request->user()->trainer !== null && $sub->trainer_id === $request->user()->trainer->id),
         ]);
     }
 
@@ -69,6 +79,12 @@ class NutritionController extends Controller
         return PtSubscription::query()
             ->whereHas('package', fn ($q) => $q->where('service', 'nutrition'))
             ->when(! $user->can('nutrition.view_all'), fn ($q) => $q->where('trainer_id', $user->trainer?->id ?? 0));
+    }
+
+    /** @return array<string, mixed> */
+    private static function followUp(PtSession $p): array
+    {
+        return ['id' => $p->id, 'starts_at' => $p->starts_at->format('Y-m-d H:i'), 'ends_at' => $p->ends_at->format('H:i'), 'status' => $p->status, 'notes' => $p->notes, 'started' => $p->starts_at->lte(now())];
     }
 
     /** @return array<string, mixed> */

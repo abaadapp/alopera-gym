@@ -30,6 +30,8 @@ use Illuminate\Support\Facades\Route;
 Route::get('/reception', [ReceptionController::class, 'index'])->middleware('can:checkin.perform')->name('reception');
 Route::get('/trainer', [TrainerPanelController::class, 'index'])->middleware('can:classes.view')->name('trainer');
 Route::get('/trainer/sessions/{session}', [TrainerPanelController::class, 'session'])->middleware('can:classes.view')->name('trainer.session');
+// «إنهاء الحصة»: the trainer ends her own class once it has started (the unmarked become absent).
+Route::post('/trainer/sessions/{session}/complete', [TrainerPanelController::class, 'complete'])->middleware('can:attendance.mark')->name('trainer.complete');
 
 // ─── Members ───────────────────────────────────────────────────────────
 Route::get('/members/search', [MemberController::class, 'search'])->middleware('can:members.view')->name('members.search');
@@ -125,7 +127,9 @@ Route::get('/pt', [PtController::class, 'index'])->middleware('can:pt.records')-
 Route::post('/pt/{subscription}/sessions', [PtController::class, 'schedule'])->middleware('can:pt.schedule')->name('pt.schedule');
 // Selling a package is a permission of its own (the point of sale sells them too, nutrition packages included).
 Route::post('/members/{member}/pt', [PtController::class, 'store'])->middleware('can:pt.sell')->name('pt.store');
-Route::post('/pt-sessions/{ptSession}/close', [PtController::class, 'close'])->middleware('can:attendance.mark')->name('pt.close');
+// Closed by whoever marks attendance, or by the nutritionist for her own follow-ups (pt.close; the controller still
+// allows a trainer or nutritionist only her own sessions).
+Route::post('/pt-sessions/{ptSession}/close', [PtController::class, 'close'])->middleware('can:pt.close')->name('pt.close');
 
 // ─── Nutrition ─────────────────────────────────────────────────────────
 // The nutritionist's page: the nutrition packages' subscribers assigned to her (nutrition.view) or all (view_all),

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { router } from '@inertiajs/react';
-import { Check, Phone, UserRound, Users, X } from 'lucide-react';
+import { Check, CircleCheckBig, Phone, UserRound, Users, X } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
-import { BackLink, Badge, Card, EmptyState, Notice } from '@/Components/ui';
+import { BackLink, Badge, Card, ConfirmAction, EmptyState, Notice } from '@/Components/ui';
 import { dayName, phone as fmtPhone, time } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
@@ -29,6 +29,9 @@ export default function TrainerSession({ session, bookings }: { session: Session
     const canMark = startsIn <= 30 * 60 * 1000 && session.status !== 'cancelled';
     const attended = bookings.filter((b) => b.status === 'attended').length;
     const absent = bookings.filter((b) => b.status === 'no_show').length;
+    const unmarked = bookings.filter((b) => b.status === 'booked').length;
+    // «إنهاء الحصة» once it has started: the unmarked become absent and it is «منتهية» (#263).
+    const canFinish = session.status === 'scheduled' && startsIn <= 0;
 
     const mark = (b: Row, status: 'attended' | 'no_show') => {
         setBusy(b.id);
@@ -51,6 +54,7 @@ export default function TrainerSession({ session, bookings }: { session: Session
 
             {session.status === 'cancelled' && <Notice tone="red" className="mb-4">الحصة ملغاة.</Notice>}
             {!canMark && session.status !== 'cancelled' && <Notice tone="blue" className="mb-4">يُفتح تسجيل الحضور قبل الحصة بنصف ساعة.</Notice>}
+            {session.status === 'completed' && <Notice tone="green" className="mb-4">الحصة منتهية. يمكنكِ تصحيح الحضور إن لزم.</Notice>}
 
             {bookings.length === 0 ? (
                 <Card><EmptyState icon={<Users className="size-6" />} title="لا حجوزات في هذه الحصة" /></Card>
@@ -93,6 +97,23 @@ export default function TrainerSession({ session, bookings }: { session: Session
                         </li>
                     ))}
                 </ul>
+            )}
+
+            {canFinish && (
+                <div className="sticky bottom-[calc(1rem+var(--tabbar,0px))] mt-5 [&>button]:h-12 [&>button]:w-full [&>button]:text-base [&>button]:shadow-lg">
+                    <ConfirmAction
+                        url={route('club.trainer.complete', session.id)}
+                        title="إنهاء الحصة"
+                        message={unmarked > 0 ? `${unmarked} لم يُسجَّل حضورهن بعد، ويُسجَّلن غائبات. يمكن تصحيح الحضور بعد الإنهاء.` : 'تصبح الحصة «منتهية». يمكن تصحيح الحضور بعد الإنهاء.'}
+                        confirmLabel="إنهاء الحصة"
+                        tone="primary"
+                        variant="primary"
+                        size="md"
+                        icon={<CircleCheckBig className="size-5" />}
+                    >
+                        إنهاء الحصة
+                    </ConfirmAction>
+                </div>
             )}
         </ClubLayout>
     );

@@ -102,7 +102,7 @@ class PtController extends Controller
         ]);
 
         $user = $request->user();
-        // Whoever schedules sessions (pt.sessions, pt.manage) closes any; a trainer only their own.
+        // Whoever schedules sessions (pt.sessions, pt.manage) closes any; a trainer or a nutritionist only her own.
         if (! $user->can('pt.schedule')) {
             abort_unless($user->trainer && $ptSession->trainer_id === $user->trainer->id, 403);
         }
