@@ -374,12 +374,14 @@ function PunchModal({ employeeId, onClose }: { employeeId: number; onClose: () =
     );
 }
 
-interface StaffDeviceStep { id: number; kind: string; label: string; status: string; status_label: string; return_code: number | null }
+interface StaffDeviceStep { id: number; kind: string; label: string; status: string; status_label: string; return_code: number | null; device: string | null }
 interface StaffDeviceState {
     account: boolean;
     ended: boolean;
     on_device: boolean;
     suspended: boolean;
+    access: StaffDeviceStep[];
+    account_active: boolean;
     pin: string;
     devices: { id: number; name: string; online: boolean }[];
     steps: StaffDeviceStep[];
@@ -407,14 +409,27 @@ function StaffDeviceCard({ employeeId }: { employeeId: number }) {
         if (state && !deviceId && state.devices.length) setDeviceId(state.devices[0].id);
     }, [state, deviceId]);
 
-    const running = !!state?.steps.some((s) => s.status === 'queued' || s.status === 'sent');
+    const open = (s: StaffDeviceStep) => s.status === 'queued' || s.status === 'sent';
+    const running = !!state?.steps.some(open);
+    const accessRunning = !!state?.access.some(open);
     useEffect(() => {
-        if (!running) return;
+        if (!running && !accessRunning) return;
         const timer = window.setInterval(() => void load(), 2000);
         return () => window.clearInterval(timer);
-    }, [running, load]);
+    }, [running, accessRunning, load]);
 
     if (!state || !state.account) return null;
+    const accessFailed = state.access.some((s) => s.status === 'failed' || s.status === 'expired');
+
+    const resend = async () => {
+        setBusy(true);
+        setError(null);
+        const res = await postJson(route('club.employees.device-access', employeeId), {});
+        const body = await res.json().catch(() => null);
+        if (res.ok) setState(body as StaffDeviceState);
+        else setError(body?.message ?? 'تعذّر إرسال الأمر إلى الجهاز.');
+        setBusy(false);
+    };
 
     const start = async () => {
         if (!deviceId) return;
@@ -432,17 +447,32 @@ function StaffDeviceCard({ employeeId }: { employeeId: number }) {
             <div className="space-y-1">
                 <h3 className="flex items-center gap-2 font-semibold"><Fingerprint className="size-4" />جهاز البوابة</h3>
                 {state.suspended ? (
-                    <p className="text-sm"><Badge tone="red">موقوف على الجهاز</Badge> <span className="text-muted">{state.ended ? 'انتهت الخدمة: الجهاز لا يُدخله، وبصمته محفوظة فيه.' : 'الجهاز لا يُدخله، وبصمته محفوظة فيه.'}</span></p>
+                    <p className="text-sm"><Badge tone="red">إيقاف الدخول</Badge> <span className="text-muted">{state.ended ? 'انتهت الخدمة: أُرسل للجهاز إيقاف دخوله، وبصمته تبقى فيه. النتيجة لكل جهاز أدناه.' : 'أُرسل للجهاز إيقاف دخوله. النتيجة لكل جهاز أدناه.'}</span></p>
                 ) : state.on_device ? (
                     <p className="text-sm"><Badge tone="green">على الجهاز</Badge> <span className="text-muted">كل بصمة تُسجَّل حضورًا ثم انصرافًا. رقمه في الجهاز <span className="num">{state.pin}</span>.</span></p>
                 ) : (
                     <p className="text-sm text-muted">غير مسجّل على الجهاز بعد. رقمه في الجهاز سيكون <span className="num">{state.pin}</span>.</p>
                 )}
+                {!state.account_active && !state.ended && <p className="text-sm text-amber-700">حساب دخوله موقوف: الجهاز قد يُدخله، لكن بصمته لا تُسجَّل حضورًا حتى يُفعَّل الحساب.</p>}
             </div>
+
+            {state.access.length > 0 && (
+                <div className="mt-3 space-y-2 text-sm">
+                    <ul className="space-y-1.5">
+                        {state.access.map((s) => (
+                            <li key={s.id} className="flex items-center justify-between gap-3">
+                                <span>{s.label}{s.device ? ` — ${s.device}` : ''}</span>
+                                <Badge tone={DEVICE_STEP_TONE[s.status] ?? 'gray'}>{s.status_label}{s.status === 'failed' && s.return_code !== null ? ` (${s.return_code})` : ''}</Badge>
+                            </li>
+                        ))}
+                    </ul>
+                    {accessFailed && <Button size="sm" variant="outline" loading={busy} disabled={accessRunning} onClick={() => void resend()}>إعادة الإرسال</Button>}
+                </div>
+            )}
 
             {state.devices.length === 0 ? (
                 <p className="mt-3 text-sm text-amber-700">لا يوجد جهاز بوابة للموظفين: اجعل الجهاز «الكل» أو «موظفون» من صفحة الأجهزة.</p>
-            ) : !state.ended && (
+            ) : !state.ended && !state.on_device && (
                 <div className="mt-4 space-y-3 text-sm">
                     <p className="text-muted">اضغط «ابدأ» واطلب من الموظف الوقوف أمام الجهاز: تُفتح شاشة الوجه ثم الإصبع خلال ثوانٍ.</p>
                     {state.devices.length > 1 && (

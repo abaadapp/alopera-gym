@@ -37,6 +37,7 @@ Route::post('/employees/{employee}/attendance', [EmployeeController::class, 'att
 // Her face and finger on the door device, so her punches become attendance (StaffDeviceController, 2026-12-05).
 Route::get('/employees/{employee}/device-enrollment', [StaffDeviceController::class, 'show'])->whereNumber('employee')->middleware('can:staff_attendance.manage')->name('employees.device-enrollment');
 Route::post('/employees/{employee}/device-enrollment', [StaffDeviceController::class, 'store'])->whereNumber('employee')->middleware(['can:staff_attendance.manage', 'throttle:20,1'])->name('employees.device-enrollment.store');
+Route::post('/employees/{employee}/device-access', [StaffDeviceController::class, 'access'])->whereNumber('employee')->middleware(['can:staff_attendance.manage', 'throttle:20,1'])->name('employees.device-access');
 
 Route::middleware('can:employees.manage')->group(function () {
     Route::post('/job-titles', [JobTitleController::class, 'store'])->name('job-titles.store');

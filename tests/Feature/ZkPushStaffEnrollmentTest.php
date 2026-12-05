@@ -260,6 +260,77 @@ class ZkPushStaffEnrollmentTest extends TestCase
         $this->assertSame(0, $this->asTenant($club, fn () => DeviceCommand::count()));
     }
 
+    /** Put on the device by the system: add, face and finger all reported done. */
+    private function enrolledBySystem(Tenant $club, AccessDevice $device, User $account): void
+    {
+        $this->asTenant($club, fn () => app(ZkPushCommands::class)->enrollStaff($device, $account, null));
+        foreach (range(1, 3) as $step) {
+            $this->report($this->idOf($this->poll($device->serial_number)), 0, $device->serial_number);
+        }
+    }
+
+    public function test_ending_service_reaches_the_device_she_is_on_even_after_it_changed_purpose(): void
+    {
+        $club = $this->club();
+        $device = $this->pushDevice($club);
+        [$account, $file] = $this->staffMember($club);
+        $this->enrolledBySystem($club, $device, $account);
+        // Later the device is set for members only: she is still on it, and its door must stop her.
+        $this->asTenant($club, fn () => $device->forceFill(['purpose' => 'members'])->save());
+
+        $this->actingAs($this->staff($club, 'owner'))->put(route('club.employees.update', $file), ['name' => 'منى', 'status' => 'terminated', 'basic_salary' => '300.000', 'payment_method' => 'cash'])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame([$device->id], $this->asTenant($club, fn () => DeviceCommand::where('user_id', $account->id)->where('kind', 'suspend')->pluck('access_device_id')->all()));
+    }
+
+    public function test_the_card_shows_each_devices_result_and_resends_a_failed_suspend(): void
+    {
+        $club = $this->club();
+        $device = $this->pushDevice($club);
+        [$account, $file] = $this->staffMember($club);
+        $this->enrolledBySystem($club, $device, $account);
+        $owner = $this->staff($club, 'owner');
+        $this->actingAs($owner)->put(route('club.employees.update', $file), ['name' => 'منى', 'status' => 'terminated', 'basic_salary' => '300.000', 'payment_method' => 'cash']);
+
+        $this->actingAs($owner)->getJson(route('club.employees.device-enrollment', $file))->assertJsonPath('access.0.status', 'queued')->assertJsonPath('access.0.kind', 'suspend');
+        $this->report($this->idOf($this->poll()), -1);
+        $this->actingAs($owner)->getJson(route('club.employees.device-enrollment', $file))->assertJsonPath('access.0.status', 'failed');
+
+        $this->actingAs($owner)->postJson(route('club.employees.device-access', $file))->assertOk()->assertJsonPath('access.0.status', 'queued');
+        $this->assertSame(2, $this->asTenant($club, fn () => DeviceCommand::where('user_id', $account->id)->where('kind', 'suspend')->count()));
+    }
+
+    public function test_a_hand_linked_number_is_enrolled_without_rewriting_the_device_user(): void
+    {
+        $club = $this->club();
+        $device = $this->pushDevice($club);
+        [$account] = $this->staffMember($club);
+        $this->onDeviceByHand($club, $account, '7');
+
+        $this->asTenant($club, function () use ($device, $account) {
+            $queued = app(ZkPushCommands::class)->enrollStaff($device, $account, null);
+            $this->assertSame(['enroll_face', 'enroll_finger'], $queued->pluck('kind')->all());
+            $this->assertSame(['enroll_face', 'enroll_finger'], array_column(ZkPushCommands::staffProgress($account), 'kind'));
+        });
+        $this->assertStringStartsWith('ENROLL_BIO', explode(':', $this->poll(), 3)[2]);
+    }
+
+    public function test_ending_service_cancels_a_waiting_enrollment(): void
+    {
+        $club = $this->club();
+        $device = $this->pushDevice($club);
+        [$account, $file] = $this->staffMember($club);
+        $this->asTenant($club, fn () => app(ZkPushCommands::class)->enrollStaff($device, $account, null));
+
+        $this->actingAs($this->staff($club, 'owner'))->put(route('club.employees.update', $file), ['name' => 'منى', 'status' => 'terminated', 'basic_salary' => '300.000', 'payment_method' => 'cash']);
+
+        $this->asTenant($club, function () use ($account) {
+            $this->assertSame(3, DeviceCommand::where('user_id', $account->id)->whereIn('kind', DeviceCommand::ENROLLMENT)->where('status', DeviceCommand::CANCELLED)->count());
+            $this->assertSame(1, DeviceCommand::where('user_id', $account->id)->where('kind', 'suspend')->where('status', DeviceCommand::QUEUED)->count());
+        });
+    }
+
     public function test_the_employees_list_marks_who_is_on_the_device(): void
     {
         $club = $this->club();
