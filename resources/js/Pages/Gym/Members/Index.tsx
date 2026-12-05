@@ -22,6 +22,7 @@ export interface MemberRow {
     joined_on: string | null;
     last_check_in_at: string | null;
     enrolled: boolean;
+    device_suspended: boolean;
     membership: { status: string; plan: string; ends_on: string; days_left: number } | null;
 }
 
@@ -64,6 +65,7 @@ export default function MembersIndex({ members, filters }: { members: Paginated<
                 <Badge tone={tone}>{text}</Badge>
                 {m.membership && <span className="text-xs text-muted">{m.membership.plan}</span>}
                 {!m.enrolled && <Badge tone="blue">جديد</Badge>}
+                {m.device_suspended && <Badge tone="red">موقوف على الجهاز</Badge>}
                 {m.status !== 'active' && <Badge tone={label(memberStatus, m.status)[1]}>{label(memberStatus, m.status)[0]}</Badge>}
             </div>
         );

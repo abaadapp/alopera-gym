@@ -41,9 +41,7 @@ final class ZkPushCommands
      */
     public static function pinFor(Member $member): string
     {
-        $known = AccessCredential::where('holder_type', 'member')->where('holder_id', $member->id)->where('type', 'fingerprint')
-            ->orderBy('id')->value('identifier');
-        if ($known !== null && preg_match(ZkPushProtocol::PIN, $known)) {
+        if (($known = self::devicePin($member)) !== null) {
             return $known;
         }
         $number = (int) preg_replace('/\D/', '', (string) $member->member_no);
@@ -68,7 +66,7 @@ final class ZkPushCommands
 
         return DB::transaction(function () use ($device, $member, $by) {
             AccessDevice::whereKey($device->id)->lockForUpdate()->first();
-            if (DeviceCommand::where('access_device_id', $device->id)->where('member_id', $member->id)->whereIn('status', DeviceCommand::OPEN)->exists()) {
+            if (DeviceCommand::where('access_device_id', $device->id)->where('member_id', $member->id)->whereIn('kind', DeviceCommand::ENROLLMENT)->whereIn('status', DeviceCommand::OPEN)->exists()) {
                 throw new BusinessRuleException('device.enrollment_running', 'تسجيل هذا المشترك على الجهاز جارٍ الآن.');
             }
 
@@ -79,7 +77,7 @@ final class ZkPushCommands
             }
             $holder ??= AccessCredential::create(['holder_type' => 'member', 'holder_id' => $member->id, 'type' => 'fingerprint', 'identifier' => $pin, 'label' => 'جهاز البصمة']);
 
-            return collect(array_keys(DeviceCommand::KINDS))->map(fn (string $kind) => DeviceCommand::create([
+            return collect(DeviceCommand::ENROLLMENT)->map(fn (string $kind) => DeviceCommand::create([
                 'access_device_id' => $device->id, 'member_id' => $member->id, 'created_by' => $by?->id,
                 'kind' => $kind, 'pin' => $pin, 'status' => DeviceCommand::QUEUED,
             ]));
@@ -150,12 +148,68 @@ final class ZkPushCommands
         }
 
         return DeviceCommand::with('device:id,name')->where('member_id', $member->id)->where('access_device_id', $last->access_device_id)
-            ->where('id', '>=', $last->id)->orderBy('id')->limit(count(DeviceCommand::KINDS))->get()
-            ->map(fn (DeviceCommand $c) => [
-                'id' => $c->id, 'kind' => $c->kind, 'label' => DeviceCommand::KINDS[$c->kind] ?? $c->kind,
-                'status' => $c->status, 'status_label' => DeviceCommand::STATUS_LABELS[$c->status] ?? $c->status,
-                'return_code' => $c->return_code, 'pin' => $c->pin, 'device' => $c->device?->name,
-            ])->all();
+            ->whereIn('kind', DeviceCommand::ENROLLMENT)->where('id', '>=', $last->id)->orderBy('id')->limit(count(DeviceCommand::ENROLLMENT))->get()
+            ->map(fn (DeviceCommand $c) => self::row($c))->all();
+    }
+
+    /**
+     * «إيقاف مؤقت» (suspend) or «إعادة التفعيل» (resume) on every door device the member can use: the member stays on
+     * it with their face and finger, and is refused or let in again. The latest press wins: what was still waiting
+     * from an earlier one is cancelled. Only for a member already put on a device (a device number on their file).
+     *
+     * @return Collection<int, DeviceCommand>
+     */
+    public function setAccess(Member $member, bool $suspend, ?User $by): Collection
+    {
+        $pin = self::devicePin($member);
+        if ($pin === null) {
+            throw new BusinessRuleException('device.not_on_device', 'المشترك غير مسجّل على جهاز البوابة بعد.');
+        }
+        $devices = self::devicesFor($member);
+        if ($devices->isEmpty()) {
+            throw new BusinessRuleException('device.none', 'لا يوجد جهاز بوابة يستقبل أوامر من النظام.');
+        }
+
+        return DB::transaction(function () use ($member, $suspend, $by, $pin, $devices) {
+            $locked = Member::whereKey($member->id)->lockForUpdate()->firstOrFail();
+            DeviceCommand::where('member_id', $member->id)->whereIn('kind', DeviceCommand::ACCESS)->where('status', DeviceCommand::QUEUED)
+                ->update(['status' => DeviceCommand::CANCELLED, 'finished_at' => now(), 'updated_at' => now()]);
+            $locked->forceFill($suspend
+                ? ['device_suspended_at' => now(), 'device_suspended_by' => $by?->id]
+                : ['device_suspended_at' => null, 'device_suspended_by' => null])->save();
+
+            return $devices->map(fn (AccessDevice $device) => DeviceCommand::create([
+                'access_device_id' => $device->id, 'member_id' => $member->id, 'created_by' => $by?->id,
+                'kind' => $suspend ? 'suspend' : 'resume', 'pin' => $pin, 'status' => DeviceCommand::QUEUED,
+            ]))->values();
+        });
+    }
+
+    /** The member's last suspend or resume, device by device. */
+    public static function accessProgress(Member $member): array
+    {
+        return DeviceCommand::with('device:id,name')->where('member_id', $member->id)->whereIn('kind', DeviceCommand::ACCESS)
+            ->whereIn('id', DeviceCommand::selectRaw('max(id)')->where('member_id', $member->id)->whereIn('kind', DeviceCommand::ACCESS)
+                ->where('status', '!=', DeviceCommand::CANCELLED)->groupBy('access_device_id'))
+            ->orderBy('id')->get()->map(fn (DeviceCommand $c) => self::row($c))->all();
+    }
+
+    /** The member's number on the device when they were put on one (a device number on their file), else null. */
+    public static function devicePin(Member $member): ?string
+    {
+        $known = AccessCredential::where('holder_type', 'member')->where('holder_id', $member->id)->where('type', 'fingerprint')
+            ->orderBy('id')->value('identifier');
+
+        return $known !== null && preg_match(ZkPushProtocol::PIN, $known) ? $known : null;
+    }
+
+    private static function row(DeviceCommand $c): array
+    {
+        return [
+            'id' => $c->id, 'kind' => $c->kind, 'label' => DeviceCommand::KINDS[$c->kind] ?? $c->kind,
+            'status' => $c->status, 'status_label' => DeviceCommand::STATUS_LABELS[$c->status] ?? $c->status,
+            'return_code' => $c->return_code, 'pin' => $c->pin, 'device' => $c->device?->name,
+        ];
     }
 
     /** A sent command not answered in its time is given up, and what was to follow an unanswered «add» with it. */

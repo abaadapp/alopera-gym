@@ -197,4 +197,72 @@ class ZkPushCommandsTest extends TestCase
     {
         $this->assertSame([7 => 0, 8 => -1004], ZkPushProtocol::results("ID=7&Return=0&CMD=DATA\r\nID=8&Return=-1004&CMD=ENROLL_FP\nID=x&Return=0\nID=9&ID=10&Return=0\n"));
     }
+
+    /** Enroll the member through the device as reception would, every command reported done. */
+    private function enrolled(Tenant $club, AccessDevice $device, Member $member): void
+    {
+        $this->actingAs($this->owner($club))->postJson(route('club.members.device-enrollment.store', $member), ['device_id' => $device->id])->assertOk();
+        foreach (range(1, 3) as $step) {
+            $this->report($this->idOf($this->poll()), 0);
+        }
+    }
+
+    public function test_suspend_keeps_the_member_on_the_device_and_refuses_them_then_resume_lets_them_in(): void
+    {
+        $club = $this->club();
+        $device = $this->pushDevice($club);
+        $member = $this->member($club, ['full_name' => 'سارة']);
+        $this->enrolled($club, $device, $member);
+        $reception = $this->staff($club, 'reception');
+        $pin = (string) (100000 + (int) preg_replace('/\D/', '', $member->member_no));
+
+        $this->actingAs($reception)->postJson(route('club.members.device-access', $member), ['action' => 'suspend'])
+            ->assertOk()->assertJsonPath('suspended', true)->assertJsonPath('access.0.kind', 'suspend')->assertJsonPath('access.0.status', 'queued');
+        $line = $this->poll();
+        $this->assertSame("DATA UPDATE USERINFO PIN={$pin}\tName=سارة\tPri=0\tPasswd=\tCard=\tGrp=1\tTZ=0000000100000000\tVerify=-1\tStartDatetime=2000-01-01 00:00:00\tEndDatetime=2000-01-01 00:00:01", explode(':', $line, 3)[2]);
+        $this->assertStringNotContainsStringIgnoringCase('DELETE', $line);
+        $this->report($this->idOf($line), 0);
+        $this->asTenant($club, fn () => $this->assertSame($reception->id, (int) Member::findOrFail($member->id)->device_suspended_by));
+        $this->actingAs($reception)->get(route('club.members.index'))->assertOk()
+            ->assertInertia(fn ($page) => $page->where('members.data.0.device_suspended', true));
+
+        $this->actingAs($reception)->postJson(route('club.members.device-access', $member), ['action' => 'resume'])
+            ->assertOk()->assertJsonPath('suspended', false);
+        $line = $this->poll();
+        $this->assertStringEndsWith("Verify=-1\tStartDatetime=0\tEndDatetime=0", $line);
+        $this->report($this->idOf($line), 0);
+        $this->actingAs($reception)->getJson(route('club.members.device-enrollment', $member))
+            ->assertJsonPath('suspended', false)->assertJsonPath('access.0.kind', 'resume')->assertJsonPath('access.0.status', 'done');
+        $this->assertNotNull($this->asTenant($club, fn () => Member::findOrFail($member->id)->enrolled_at), 'Suspending touches no enrollment.');
+    }
+
+    public function test_the_latest_press_wins_and_a_member_not_on_the_device_cannot_be_suspended(): void
+    {
+        $club = $this->club();
+        $device = $this->pushDevice($club);
+        $member = $this->member($club);
+        $owner = $this->owner($club);
+
+        $this->actingAs($owner)->postJson(route('club.members.device-access', $member), ['action' => 'suspend'])->assertStatus(422);
+        $this->assertSame(0, $this->asTenant($club, fn () => DeviceCommand::count()));
+
+        $this->enrolled($club, $device, $member);
+        $this->actingAs($owner)->postJson(route('club.members.device-access', $member), ['action' => 'suspend'])->assertOk();
+        $this->actingAs($owner)->postJson(route('club.members.device-access', $member), ['action' => 'resume'])->assertOk();
+
+        $this->assertStringEndsWith("StartDatetime=0\tEndDatetime=0", $this->poll(), 'The suspend still waiting is not sent.');
+        $this->assertSame(['cancelled', 'sent'], $this->asTenant($club, fn () => DeviceCommand::whereIn('kind', DeviceCommand::ACCESS)->orderBy('id')->pluck('status')->all()));
+    }
+
+    public function test_only_who_manages_members_can_suspend(): void
+    {
+        $club = $this->club();
+        $device = $this->pushDevice($club);
+        $member = $this->member($club);
+        $this->enrolled($club, $device, $member);
+
+        $this->actingAs($this->staff($club, 'cashier'))->postJson(route('club.members.device-access', $member), ['action' => 'suspend'])->assertForbidden();
+        $this->actingAs($this->owner($club))->postJson(route('club.members.device-access', $member), ['action' => 'delete'])->assertStatus(422);
+        $this->assertFalse($this->asTenant($club, fn () => Member::findOrFail($member->id)->isDeviceSuspended()));
+    }
 }
