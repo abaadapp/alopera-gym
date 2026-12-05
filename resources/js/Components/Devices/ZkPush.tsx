@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from 'react';
-import { BellRing, CheckCircle2, Copy, Info, Lock, Plus, ShieldCheck, Wifi, WifiOff } from 'lucide-react';
+import { BellRing, CheckCircle2, Copy, Info, Link2, Lock, Plus, ShieldCheck, Wifi, WifiOff } from 'lucide-react';
 import { Badge, Button, Card, CardHeader } from '@/Components/ui';
 
 /** What a ZKTeco PUSH device said about itself (DeviceController::pushDetails). */
@@ -16,7 +16,25 @@ export type PushDetails = {
     described: boolean;
     handshake_ago: string | null;
     settings: Record<string, string>;
+    punches: Punch[];
+    unlinked: Unlinked[];
 };
+
+/** One entry record the device sent (DeviceController::punches). */
+export type Punch = {
+    id: number;
+    at: string;
+    ago: string;
+    pin: string;
+    method: string | null;
+    who: string | null;
+    outcome: 'member' | 'staff' | 'unlinked' | 'not_for_staff' | 'before_listing' | 'bad_time';
+    outcome_label: string;
+    result: 'allowed' | 'denied' | 'duplicate' | null;
+    reason: string | null;
+};
+
+export type Unlinked = { pin: string; scans: number; last_ago: string };
 
 export type PushDevice = {
     id: number;
@@ -113,12 +131,16 @@ export function PushDeviceCard({ device, address }: { device: PushDevice; addres
 
             <div className="mt-4 space-y-1.5 rounded-xl bg-emerald-50 p-3 text-xs leading-6 text-emerald-900">
                 <p className="flex gap-2 font-semibold"><ShieldCheck className="mt-1 size-3.5 shrink-0" />ما يفعله النظام الآن</p>
-                <p className="flex gap-2"><CheckCircle2 className="mt-1 size-3.5 shrink-0" />يتابع اتصال الجهاز ويقرأ معلوماته.</p>
-                <p className="flex gap-2"><CheckCircle2 className="mt-1 size-3.5 shrink-0" />يضيف المشترك الجديد إلى الجهاز ويفتح شاشة تسجيل وجهه وإصبعه فقط حين تضغط الاستقبال «ابدأ على الجهاز» في «تفعيل المشترك»، برقم من 100001 فما فوق.</p>
+                <p className="flex gap-2"><CheckCircle2 className="mt-1 size-3.5 shrink-0" />يتابع اتصال الجهاز ويقرأ معلوماته، ويستقبل سجلات الدخول منه.</p>
+                <p className="flex gap-2"><CheckCircle2 className="mt-1 size-3.5 shrink-0" />رقم الشخص في الجهاز إذا رُبط بمشترك يُسجَّل دخولًا له حسب اشتراكه، وإذا رُبط بموظف يُسجَّل حضورًا أو انصرافًا.</p>
+                <p className="flex gap-2"><CheckCircle2 className="mt-1 size-3.5 shrink-0" />يضيف المشترك الجديد إلى الجهاز ويفتح شاشة تسجيل وجهه وإصبعه فقط حين تضغط الاستقبال «ابدأ على الجهاز» في «تفعيل المشترك»، برقم من 100001 فما فوق، ويُربط به تلقائيًا.</p>
                 <p className="flex gap-2"><CheckCircle2 className="mt-1 size-3.5 shrink-0" />لا يحذف أي شخص أو بصمة أو وجه في الجهاز، ولا يكتب فوق بصمة مسجّلة.</p>
                 <p className="flex gap-2"><CheckCircle2 className="mt-1 size-3.5 shrink-0" />البصمات وصور الوجوه تبقى داخل الجهاز ولا تُحفظ في النظام.</p>
-                <p className="flex gap-2"><Info className="mt-1 size-3.5 shrink-0" />فتح البوابة حسب الاشتراك واستقبال سجلات الدخول يأتي في خطوة تالية.</p>
+                <p className="flex gap-2"><Info className="mt-1 size-3.5 shrink-0" />الجهاز نفسه يقرر فتح الباب الآن. إيقاف المشترك في الجهاز حسب اشتراكه يأتي في خطوة تالية.</p>
             </div>
+
+            <UnlinkedNumbers numbers={p.unlinked} />
+            <Punches punches={p.punches} />
 
             <details className="mt-4 rounded-xl border border-line p-3 text-sm" open={!device.last_seen_ago}>
                 <summary className="cursor-pointer font-medium">إعداد الاتصال في الجهاز</summary>
@@ -148,6 +170,63 @@ export function PushDeviceCard({ device, address }: { device: PushDevice; addres
                 </details>
             )}
         </Card>
+    );
+}
+
+/** Numbers on the device that read someone and are linked to nobody: how to link each one. */
+function UnlinkedNumbers({ numbers }: { numbers: Unlinked[] }) {
+    if (numbers.length === 0) return null;
+
+    return (
+        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">
+            <p className="flex items-center gap-2 font-semibold text-amber-900"><Link2 className="size-4" />أرقام في الجهاز غير مربوطة بأحد</p>
+            <p className="mt-1 text-xs leading-6 text-amber-800">
+                كل شخص في الجهاز له رقم (User ID). لربط الرقم بمشترك: صفحة المشترك ← «وسائل الدخول» ← النوع «بصمة» والرقم نفسه.
+                لربطه بموظف: «بصمات وبطاقات الموظفين» في هذه الصفحة، النوع «بصمة». بعد الربط تُسجَّل مرات دخوله التالية.
+            </p>
+            <ul className="mt-2 flex flex-wrap gap-2">
+                {numbers.map((n) => (
+                    <li key={n.pin} className="rounded-lg bg-white px-2.5 py-1.5 text-xs">
+                        <span className="font-mono font-semibold" dir="ltr">{n.pin}</span>
+                        <span className="text-muted"> · {n.scans} مرة · آخرها {n.last_ago}</span>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
+}
+
+const METHOD: Record<string, string> = { face: 'وجه', fingerprint: 'بصمة', palm: 'كف', card: 'بطاقة', pin: 'رمز', device: '—' };
+
+const OUTCOME_TONE: Record<Punch['outcome'], 'green' | 'amber' | 'gray' | 'red'> = {
+    member: 'green', staff: 'green', unlinked: 'amber', not_for_staff: 'amber', before_listing: 'gray', bad_time: 'red',
+};
+
+/** The device's latest entry records and what the system made of each. */
+function Punches({ punches }: { punches: Punch[] }) {
+    if (punches.length === 0) return null;
+
+    return (
+        <details className="mt-4 rounded-xl border border-line p-3 text-sm" open>
+            <summary className="cursor-pointer font-medium">آخر سجلات الدخول من الجهاز</summary>
+            <ul className="mt-2 divide-y divide-line">
+                {punches.map((p) => {
+                    const denied = p.result === 'denied';
+                    return (
+                        <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                            <span className="w-28 shrink-0 text-xs text-muted num" title={p.at}>{p.ago}</span>
+                            <span className="min-w-0 flex-1">
+                                <span className="font-medium">{p.who ?? 'غير مربوط'}</span>
+                                <span className="text-xs text-muted"> · رقم <span className="font-mono" dir="ltr">{p.pin}</span>{p.method ? ` · ${METHOD[p.method] ?? p.method}` : ''}</span>
+                            </span>
+                            <Badge tone={denied ? 'red' : OUTCOME_TONE[p.outcome]}>
+                                {p.outcome === 'member' && p.reason ? p.reason : p.outcome_label}
+                            </Badge>
+                        </li>
+                    );
+                })}
+            </ul>
+        </details>
     );
 }
 

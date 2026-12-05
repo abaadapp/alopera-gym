@@ -10,12 +10,14 @@ use App\Models\User;
 use App\Modules\Gym\Access\AccessControlService;
 use App\Modules\Gym\Access\AccessDecision;
 use App\Modules\Gym\Access\Drivers\DeviceDrivers;
+use App\Modules\Gym\Access\ZkPush\ZkPushAttendance;
 use App\Modules\Gym\Access\ZkPush\ZkPushDevices;
 use App\Modules\Gym\Access\ZkPush\ZkPushProtocol;
 use App\Modules\Gym\Models\AccessCredential;
 use App\Modules\Gym\Models\AccessDevice;
 use App\Modules\Gym\Models\CheckIn;
 use App\Modules\Gym\Models\DeviceEvent;
+use App\Modules\Gym\Models\DevicePunch;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\StaffAttendance;
 use App\Modules\Integrations\Services\IntegrationHub;
@@ -100,7 +102,58 @@ class DeviceController extends Controller
             'described' => $options !== [] || $info !== [],
             'handshake_ago' => isset($push['handshake_at']) ? CarbonImmutable::parse($push['handshake_at'])->diffForHumans() : null,
             'settings' => $options,
+            'punches' => $this->punches($device),
+            'unlinked' => $this->unlinked($device),
         ];
+    }
+
+    /**
+     * The device's latest entry records, newest first: when, the number on the device, who it is, what was made of it.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function punches(AccessDevice $device): array
+    {
+        $punches = DevicePunch::with(['checkIn:id,result,reason'])->where('access_device_id', $device->id)->latest('punched_at')->limit(15)->get();
+        $members = Member::withTrashed()->whereIn('id', $punches->where('holder_type', 'member')->pluck('holder_id'))->pluck('full_name', 'id');
+        $users = User::whereIn('id', $punches->where('holder_type', 'user')->pluck('holder_id'))->pluck('name', 'id');
+
+        return $punches->map(fn (DevicePunch $p) => [
+            'id' => $p->id,
+            'at' => $p->punched_at->format('Y-m-d H:i'),
+            'ago' => $p->punched_at->diffForHumans(),
+            'pin' => $p->pin,
+            'method' => $p->verify === null ? null : DevicePunch::method($p->verify),
+            'who' => match ($p->holder_type) {
+                'member' => $members[$p->holder_id] ?? null,
+                'user' => $users[$p->holder_id] ?? null,
+                default => null,
+            },
+            'outcome' => $p->outcome,
+            'outcome_label' => DevicePunch::OUTCOMES[$p->outcome] ?? $p->outcome,
+            'result' => $p->checkIn?->result,
+            'reason' => $p->checkIn ? (AccessDecision::REASONS[$p->checkIn->reason] ?? $p->checkIn->reason) : null,
+        ])->all();
+    }
+
+    /**
+     * Numbers on the device that read people in the last 30 days and are linked to nobody yet, most recent first: the
+     * owner links each to a member (her page, «وسائل الدخول», type fingerprint) or a staff member (below).
+     *
+     * @return list<array{pin: string, scans: int, last_ago: string}>
+     */
+    private function unlinked(AccessDevice $device): array
+    {
+        $linked = AccessCredential::where('type', ZkPushAttendance::CREDENTIAL)->where('is_active', true)->pluck('identifier')->all();
+
+        return DevicePunch::where('access_device_id', $device->id)->where('outcome', 'unlinked')
+            ->where('punched_at', '>=', now()->subDays(30))
+            ->whereNotIn('pin', $linked)
+            ->groupBy('pin')
+            ->selectRaw('pin, count(*) as scans, max(punched_at) as last_at')
+            ->orderByDesc('last_at')->limit(20)->get()
+            ->map(fn ($row) => ['pin' => (string) $row->pin, 'scans' => (int) $row->scans, 'last_ago' => CarbonImmutable::parse($row->last_at)->diffForHumans()])
+            ->all();
     }
 
     /**
@@ -133,6 +186,8 @@ class DeviceController extends Controller
         return match ($event->kind) {
             'ip_changed', 'firmware_changed' => isset($c['from'], $c['to']) ? $c['from'].' ← '.$c['to'] : null,
             'upload_deferred', 'biometric_discarded' => isset($c['table']) ? 'النوع: '.$c['table'] : null,
+            'records_received' => isset($c['records']) ? 'عدد السجلات: '.$c['records'] : null,
+            'records_skipped' => isset($c['lines']) ? 'عدد الأسطر: '.$c['lines'] : null,
             default => $event->ip,
         };
     }
