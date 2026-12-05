@@ -463,16 +463,50 @@ final class BookingService
         $sessions = ClassSession::where('status', ClassSession::SCHEDULED)->where('ends_at', '<', now()->subHour())->get();
 
         foreach ($sessions as $session) {
-            DB::transaction(function () use ($session) {
-                if ($this->tenants->require()->setting('auto_mark_no_show', true)) {
-                    Booking::where('class_session_id', $session->id)->where('status', Booking::BOOKED)
-                        ->update(['status' => Booking::NO_SHOW, 'updated_at' => now()]);
-                }
-                $session->forceFill(['status' => ClassSession::COMPLETED])->save();
-            });
+            DB::transaction(fn () => $this->close($session));
         }
 
         return $sessions->count();
+    }
+
+    /**
+     * The trainer ends her class from her screen once it has started («إنهاء الحصة»): as the automatic close does an
+     * hour after its end, the bookings nobody marked become absent (when the club marks them, auto_mark_no_show) and
+     * the class is «منتهية». Attendance stays correctable afterwards. Returns how many were marked absent.
+     */
+    public function complete(ClassSession $session): int
+    {
+        return DB::transaction(function () use ($session) {
+            $session = ClassSession::whereKey($session->id)->lockForUpdate()->firstOrFail();
+
+            if ($session->status === ClassSession::CANCELLED) {
+                $this->fail('session.complete_cancelled', 'الحصة ملغاة.');
+            }
+            if ($session->status === ClassSession::COMPLETED) {
+                $this->fail('session.complete_done', 'الحصة منتهية من قبل.');
+            }
+            if ($session->starts_at->isFuture()) {
+                $this->fail('session.complete_early', 'لا تُنهى الحصة قبل موعد بدايتها.');
+            }
+
+            $absent = $this->close($session);
+            $this->audit->log('class_session.completed', $session, ['absent' => $absent, 'scheduled_end' => $session->ends_at->toIso8601String()]);
+
+            return $absent;
+        });
+    }
+
+    /** Inside a transaction: the unmarked bookings to absent (by the club's setting), the class to completed. */
+    private function close(ClassSession $session): int
+    {
+        $absent = 0;
+        if ($this->tenants->require()->setting('auto_mark_no_show', true)) {
+            $absent = Booking::where('class_session_id', $session->id)->where('status', Booking::BOOKED)
+                ->update(['status' => Booking::NO_SHOW, 'updated_at' => now()]);
+        }
+        $session->forceFill(['status' => ClassSession::COMPLETED])->save();
+
+        return $absent;
     }
 
     private function release(Booking $booking, ClassSession $session, ?string $reason): void

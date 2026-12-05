@@ -196,6 +196,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('pt.schedule', fn (User $user) => $user->canAny(['pt.sessions', 'pt.manage']));
         // The nutrition subscribers page: her own assigned ones (nutrition.view) or every one (nutrition.view_all).
         Gate::define('nutrition.access', fn (User $user) => $user->canAny(['nutrition.view', 'nutrition.view_all']));
+        // Closing a private session («تمت/غاب»): whoever marks attendance, and the nutritionist her own follow-ups (#263).
+        Gate::define('pt.close', fn (User $user) => $user->canAny(['attendance.mark', 'nutrition.view']));
         // The WhatsApp section: whoever sees a chat (theirs or every one); its settings: whoever holds them or the
         // integrations. Each conversation is checked again on its own (ConversationAccess).
         Gate::define('whatsapp.access', fn (User $user) => $user->canAny(['whatsapp.view_all', 'whatsapp.view_assigned']));
