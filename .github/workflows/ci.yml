@@ -85,8 +85,11 @@ jobs:
       - name: the shard's tests
         run: |
           php scripts/ci-shard.php 6 --plan
+          # artisan test passes phpunit.xml itself (a second --configuration is a PHPUnit warning, exit 1): on this
+          # throwaway checkout the shard's configuration takes its place.
           php scripts/ci-shard.php 6 ${{ matrix.shard }} > phpunit.shard.xml
-          php artisan test --configuration=phpunit.shard.xml
+          mv phpunit.shard.xml phpunit.xml
+          php artisan test
 
   # What passed, written down: the pull request, its head, and the tree tested (refs/pull/N/merge, main with the pull
   # request merged in). Main Gate compares main's tree after the merge with this one.

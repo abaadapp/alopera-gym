@@ -7,6 +7,7 @@
  * the median. The longest files are placed first, each on the shard with the least so far.
  *
  *   php scripts/ci-shard.php <shards> <index 1..shards> > phpunit.shard.xml   the shard's PHPUnit configuration
+ *     (CI then puts it in place of phpunit.xml: artisan test takes no second --configuration)
  *   php scripts/ci-shard.php <shards> --plan                                  every shard's files and weight
  *
  * The configuration is phpunit.xml with its test suites replaced by the shard's files: the same settings, groups and
