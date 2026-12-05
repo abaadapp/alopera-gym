@@ -25,6 +25,9 @@ class DeviceCommand extends Model
         'resume' => 'إعادة التفعيل على الجهاز',
     ];
 
+    /** The words that differ for a staff member's commands (user_id instead of member_id). */
+    public const STAFF_KINDS = ['user' => 'إضافة الموظف إلى الجهاز'];
+
     /** The commands of an enrollment, in order. */
     public const ENROLLMENT = ['user', 'enroll_face', 'enroll_finger'];
 
@@ -77,6 +80,12 @@ class DeviceCommand extends Model
     public function member(): BelongsTo
     {
         return $this->belongsTo(Member::class);
+    }
+
+    /** A staff member's sign-in account, for her own commands (2026-12-05). */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 
     public function creator(): BelongsTo

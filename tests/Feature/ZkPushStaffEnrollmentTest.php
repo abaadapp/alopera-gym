@@ -1,0 +1,185 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Core\Support\BusinessRuleException;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Modules\Gym\Access\ZkPush\ZkPushCommands;
+use App\Modules\Gym\Models\AccessCredential;
+use App\Modules\Gym\Models\AccessDevice;
+use App\Modules\Gym\Models\DeviceCommand;
+use App\Modules\Payroll\Models\Employee;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
+use Tests\Concerns\BuildsClubs;
+use Tests\TestCase;
+
+/**
+ * Staff on the door device (owner's decision, 2026-12-05): from her file, the device adds her and takes her face and
+ * finger, so her punches become attendance; her number is 900000 plus her account's; the end of her service stops her
+ * at the door, and its reversal lets her in again. Never a delete.
+ */
+class ZkPushStaffEnrollmentTest extends TestCase
+{
+    use BuildsClubs, RefreshDatabase;
+
+    private const SN = 'AJE1260501144';
+
+    private function pushDevice(Tenant $club, string $purpose = 'both', string $serial = self::SN): AccessDevice
+    {
+        return $this->asTenant($club, function () use ($serial, $purpose) {
+            $device = new AccessDevice(['name' => 'جهاز البوابة '.$purpose, 'type' => 'fingerprint', 'driver' => 'zkteco_push', 'serial_number' => $serial, 'purpose' => $purpose, 'direction' => 'in']);
+            $device->issueToken();
+            $device->save();
+
+            return $device;
+        });
+    }
+
+    private function device(string $method, string $uri, string $body = ''): TestResponse
+    {
+        $host = parse_url((string) config('app.url'), PHP_URL_HOST);
+
+        return $this->call($method, 'https://'.$host.$uri, [], [], [], ['CONTENT_TYPE' => 'text/plain', 'REMOTE_ADDR' => '212.146.165.23'], $body);
+    }
+
+    private function poll(string $serial = self::SN): string
+    {
+        return (string) $this->device('GET', '/iclock/getrequest?SN='.$serial)->assertOk()->getContent();
+    }
+
+    private function report(int $id, int $code, string $serial = self::SN): void
+    {
+        $this->device('POST', '/iclock/devicecmd?SN='.$serial, "ID={$id}&Return={$code}&CMD=DATA\n")->assertOk()->assertContent('OK');
+    }
+
+    private function idOf(string $line): int
+    {
+        $this->assertMatchesRegularExpression('/^C:\d+:/', $line);
+
+        return (int) explode(':', $line)[1];
+    }
+
+    /** A staff member with a sign-in account and her employee file. @return array{0: User, 1: Employee} */
+    private function staffMember(Tenant $club, string $name = 'منى', array $employee = []): array
+    {
+        $account = $this->staff($club, 'reception', ['name' => $name]);
+        $file = $this->asTenant($club, fn () => Employee::create($employee + ['name' => $name, 'user_id' => $account->id, 'basic_salary' => '300.000', 'status' => 'active', 'payment_method' => 'cash']));
+
+        return [$account, $file];
+    }
+
+    private function onDeviceByHand(Tenant $club, User $account, string $pin = '555'): void
+    {
+        $this->asTenant($club, fn () => AccessCredential::create(['holder_type' => 'user', 'holder_id' => $account->id, 'type' => 'fingerprint', 'identifier' => $pin, 'label' => 'جهاز البصمة']));
+    }
+
+    public function test_a_staff_enrollment_runs_add_face_finger_with_her_staff_number(): void
+    {
+        $club = $this->club();
+        $device = $this->pushDevice($club);
+        [$account] = $this->staffMember($club);
+        $pin = (string) (900000 + $account->id);
+
+        $this->asTenant($club, fn () => app(ZkPushCommands::class)->enrollStaff($device, $account, null));
+
+        $add = $this->poll();
+        $this->assertStringStartsWith('DATA UPDATE USERINFO PIN='.$pin."\tName=منى\tPri=0", explode(':', $add, 3)[2]);
+        $this->report($this->idOf($add), 0);
+        $face = $this->poll();
+        $this->assertStringContainsString("PIN={$pin}", $face);
+        $this->report($this->idOf($face), 0);
+        $finger = $this->poll();
+        $this->assertStringStartsWith('ENROLL_FP', explode(':', $finger, 3)[2]);
+        $this->report($this->idOf($finger), 0);
+
+        $this->asTenant($club, function () use ($account, $pin) {
+            $this->assertTrue(ZkPushCommands::staffOnDevice($account));
+            $this->assertSame($pin, ZkPushCommands::staffDevicePin($account));
+            $this->assertSame(3, DeviceCommand::where('user_id', $account->id)->whereNull('member_id')->count());
+        });
+    }
+
+    public function test_a_staff_number_held_by_someone_else_is_refused(): void
+    {
+        $club = $this->club();
+        $device = $this->pushDevice($club);
+        [$account] = $this->staffMember($club);
+        $member = $this->member($club);
+        $this->asTenant($club, fn () => AccessCredential::create(['holder_type' => 'member', 'holder_id' => $member->id, 'type' => 'fingerprint', 'identifier' => (string) (900000 + $account->id)]));
+
+        try {
+            $this->asTenant($club, fn () => app(ZkPushCommands::class)->enrollStaff($device, $account, null));
+            $this->fail('A number held by a member was used.');
+        } catch (BusinessRuleException $e) {
+            $this->assertSame('device.pin_taken', $e->rule);
+        }
+        $this->assertSame(0, $this->asTenant($club, fn () => DeviceCommand::count()));
+    }
+
+    public function test_staff_and_member_progress_stay_apart(): void
+    {
+        $club = $this->club();
+        $device = $this->pushDevice($club);
+        [$account] = $this->staffMember($club);
+        $member = $this->member($club);
+
+        $this->asTenant($club, function () use ($device, $account, $member) {
+            app(ZkPushCommands::class)->enroll($device, $member, null);
+            app(ZkPushCommands::class)->enrollStaff($device, $account, null);
+
+            $this->assertCount(3, ZkPushCommands::progress($member));
+            $this->assertSame(3, DeviceCommand::where('member_id', $member->id)->whereNull('user_id')->count());
+            $staff = ZkPushCommands::staffProgress($account);
+            $this->assertCount(3, $staff);
+            $this->assertSame('إضافة الموظف إلى الجهاز', $staff[0]['label']);
+        });
+    }
+
+    public function test_a_number_linked_by_hand_counts_as_on_the_device(): void
+    {
+        $club = $this->club();
+        [$account] = $this->staffMember($club);
+        $this->onDeviceByHand($club, $account);
+
+        $this->asTenant($club, function () use ($account) {
+            $this->assertTrue(ZkPushCommands::staffOnDevice($account));
+            $this->assertSame('555', ZkPushCommands::staffPinFor($account));
+        });
+    }
+
+    public function test_suspend_and_resume_go_to_every_staff_device(): void
+    {
+        $club = $this->club();
+        $both = $this->pushDevice($club, 'both', 'SN-BOTH');
+        $staffOnly = $this->pushDevice($club, 'staff', 'SN-STAFF');
+        $this->pushDevice($club, 'members', 'SN-MEMBERS');
+        [$account, $file] = $this->staffMember($club);
+        $this->onDeviceByHand($club, $account);
+
+        $this->asTenant($club, function () use ($account, $file, $both, $staffOnly) {
+            $commands = app(ZkPushCommands::class);
+            $suspended = $commands->setStaffAccess($account, $file->branch_id, true, null);
+            $this->assertEqualsCanonicalizing([$both->id, $staffOnly->id], $suspended->pluck('access_device_id')->all());
+            $this->assertTrue(ZkPushCommands::staffSuspended($account));
+
+            $commands->setStaffAccess($account, $file->branch_id, false, null);
+            $this->assertFalse(ZkPushCommands::staffSuspended($account));
+            $this->assertSame(2, DeviceCommand::where('user_id', $account->id)->where('kind', 'resume')->where('status', DeviceCommand::QUEUED)->count());
+            $this->assertSame(2, DeviceCommand::where('user_id', $account->id)->where('kind', 'suspend')->where('status', DeviceCommand::CANCELLED)->count());
+        });
+    }
+
+    public function test_suspending_staff_not_on_the_device_does_nothing(): void
+    {
+        $club = $this->club();
+        $this->pushDevice($club);
+        [$account, $file] = $this->staffMember($club);
+
+        $this->asTenant($club, function () use ($account, $file) {
+            $this->assertCount(0, app(ZkPushCommands::class)->setStaffAccess($account, $file->branch_id, true, null));
+            $this->assertSame(0, DeviceCommand::count());
+        });
+    }
+}
