@@ -218,6 +218,7 @@ class EmployeeController extends Controller
         $closing = $this->closingAccount($request, $employee, $data);
 
         $before = $employee->getAttributes();
+        $wasEnded = $employee->status === 'terminated';
         DB::transaction(function () use ($employee, $data, $account, $request, $closing, $audit) {
             $employee->update(Arr::except($data, ['user_id']) + ($account && $account['mode'] === 'link' ? ['user_id' => $account['user_id']] : []));
             if ($account && $account['mode'] === 'new') {
@@ -232,6 +233,14 @@ class EmployeeController extends Controller
             }
         });
         $this->logChanges($audit, $employee, $before);
+
+        // The door follows the end of service (2026-12-05): ended, the device stops them (their prints stay on it);
+        // reversed, it lets them in again. Nothing for someone not on a door device.
+        $isEnded = $employee->status === 'terminated';
+        $doorAccount = $employee->user_id ? User::ofTenant($this->tenants->id())->find($employee->user_id) : null;
+        if ($wasEnded !== $isEnded && $doorAccount) {
+            app(ZkPushCommands::class)->setStaffAccess($doorAccount, $employee->branch_id, $isEnded, $request->user());
+        }
 
         return to_route('club.employees.show', $employee)->with('success', 'حُفظ ملف الموظف.');
     }

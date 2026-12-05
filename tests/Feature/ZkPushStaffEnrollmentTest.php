@@ -224,6 +224,42 @@ class ZkPushStaffEnrollmentTest extends TestCase
         $this->assertSame(0, $this->asTenant($club, fn () => DeviceCommand::count()));
     }
 
+    public function test_ending_service_stops_them_at_the_door_and_return_lets_them_in(): void
+    {
+        $club = $this->club();
+        $device = $this->pushDevice($club);
+        [$account, $file] = $this->staffMember($club);
+        $this->onDeviceByHand($club, $account);
+        $owner = $this->staff($club, 'owner');
+        $data = ['name' => 'منى', 'basic_salary' => '300.000', 'payment_method' => 'cash'];
+
+        $this->actingAs($owner)->put(route('club.employees.update', $file), $data + ['status' => 'terminated'])->assertSessionHasNoErrors();
+        $this->asTenant($club, function () use ($account, $device) {
+            $suspend = DeviceCommand::where('user_id', $account->id)->where('kind', 'suspend')->sole();
+            $this->assertSame($device->id, $suspend->access_device_id);
+            $this->assertSame(DeviceCommand::QUEUED, $suspend->status);
+            $this->assertTrue(ZkPushCommands::staffSuspended($account));
+        });
+
+        $this->actingAs($owner)->put(route('club.employees.update', $file), $data + ['status' => 'active'])->assertSessionHasNoErrors();
+        $this->asTenant($club, function () use ($account) {
+            $this->assertSame(1, DeviceCommand::where('user_id', $account->id)->where('kind', 'resume')->where('status', DeviceCommand::QUEUED)->count());
+            $this->assertFalse(ZkPushCommands::staffSuspended($account));
+        });
+    }
+
+    public function test_ending_service_for_someone_not_on_the_device_sends_nothing(): void
+    {
+        $club = $this->club();
+        $this->pushDevice($club);
+        [, $file] = $this->staffMember($club);
+
+        $this->actingAs($this->staff($club, 'owner'))->put(route('club.employees.update', $file), ['name' => 'منى', 'status' => 'terminated', 'basic_salary' => '300.000', 'payment_method' => 'cash'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('terminated', $this->asTenant($club, fn () => $file->fresh()->status));
+        $this->assertSame(0, $this->asTenant($club, fn () => DeviceCommand::count()));
+    }
+
     public function test_the_employees_list_marks_who_is_on_the_device(): void
     {
         $club = $this->club();
