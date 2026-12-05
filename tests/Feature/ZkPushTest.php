@@ -14,9 +14,9 @@ use Tests\Concerns\BuildsClubs;
 use Tests\TestCase;
 
 /**
- * ZKTeco PUSH, phase 1 (docs/DEVICES.md): the club's SpeedFace-V5L (pushver 2.4.1, DeviceType=att) shakes hands,
- * describes itself and keeps in touch over HTTPS. Nothing is sent to it that reception did not ask for (ZkPushCommandsTest), no fingerprint or face data is kept,
- * and its attendance records wait on the device for phase 2.
+ * ZKTeco PUSH (docs/DEVICES.md): the club's SpeedFace-V5L (pushver 2.4.1, DeviceType=att) shakes hands, describes
+ * itself and keeps in touch over HTTPS. Nothing is sent to it that reception did not ask for (ZkPushCommandsTest), no
+ * fingerprint or face data is kept, and of its logs only the entry records are taken (ZkPushAttendanceTest).
  */
 class ZkPushTest extends TestCase
 {
@@ -53,7 +53,7 @@ class ZkPushTest extends TestCase
         return $this->asTenant($club, fn () => DeviceEvent::where('kind', $kind)->count());
     }
 
-    public function test_the_listed_device_shakes_hands_and_is_told_to_upload_nothing(): void
+    public function test_the_listed_device_shakes_hands_and_is_asked_for_its_entry_records_only(): void
     {
         $club = $this->club();
         $device = $this->pushDevice($club);
@@ -61,7 +61,9 @@ class ZkPushTest extends TestCase
         $response = $this->device('GET', self::HANDSHAKE)->assertOk()->assertHeader('Content-Type', 'text/plain; charset=UTF-8');
         $text = $response->getContent();
         $this->assertStringStartsWith('GET OPTION FROM: '.self::SN."\n", $text);
-        $this->assertStringContainsString("TransFlag=0000000000\n", $text, 'Phase 1 asks for no uploads at all.');
+        $this->assertStringContainsString("TransFlag=1000000000\n", $text, 'Entry records only: no user changes, templates or photos.');
+        $this->assertStringContainsString("ATTLOGStamp=None\n", $text);
+        $this->assertStringContainsString("Realtime=1\n", $text);
         $this->assertStringContainsString("PushProtocolVer=2.4.1\n", $text);
         $this->assertMatchesRegularExpression('/^TimeZone=-?\d+$/m', $text);
 
@@ -125,12 +127,14 @@ class ZkPushTest extends TestCase
         $this->assertSame(1, $this->events($club, 'biometric_discarded'), 'Noted once in ten minutes, not once per upload.');
     }
 
-    public function test_attendance_records_are_not_taken_yet_and_stay_on_the_device(): void
+    public function test_operation_logs_and_user_lists_are_not_taken_and_stay_on_the_device(): void
     {
         $club = $this->club();
         $this->pushDevice($club);
 
-        $this->device('POST', '/iclock/cdata?SN='.self::SN.'&table=ATTLOG', "7\t2026-12-04 10:00:00\t0\t15")->assertStatus(503);
+        foreach (['OPERLOG', 'USERINFO'] as $table) {
+            $this->device('POST', '/iclock/cdata?SN='.self::SN.'&table='.$table, "OPLOG 4\t0\t2026-12-04 10:00:00\t0\t0\t0\t0")->assertStatus(503);
+        }
 
         $this->assertSame(0, $this->asTenant($club, fn () => CheckIn::count()));
         $this->assertSame(1, $this->events($club, 'upload_deferred'));

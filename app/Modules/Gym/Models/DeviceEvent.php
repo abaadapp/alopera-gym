@@ -29,6 +29,8 @@ class DeviceEvent extends Model
         'device_disabled' => ['warning', 'جهاز موقوف حاول الاتصال، ورُفض'],
         'insecure' => ['error', 'رُفض اتصال غير مشفّر: يجب أن يتصل الجهاز عبر HTTPS'],
         'too_large' => ['error', 'رُفض طلب أكبر من المسموح'],
+        'records_received' => ['info', 'وصلت سجلات دخول من الجهاز'],
+        'records_skipped' => ['warning', 'أرسل الجهاز أسطرًا ليست سجلات دخول صحيحة، ولم تُحفظ'],
         'upload_deferred' => ['warning', 'حاول الجهاز إرسال سجلات لا يستقبلها النظام بعد؛ تبقى محفوظة في الجهاز'],
         'biometric_discarded' => ['info', 'أرسل الجهاز بيانات بصمة أو وجه، ولم تُحفظ'],
         'unexpected' => ['warning', 'طلب غير متوقع من الجهاز'],

@@ -9,10 +9,10 @@ use Carbon\CarbonImmutable;
  * `GET /iclock/cdata?SN=…&options=all&pushver=2.4.1&DeviceType=att&PushOptionsFlag=1`, then
  * `POST /iclock/cdata?SN=…&table=options`, then `GET /iclock/getrequest?SN=…` every few seconds (docs/DEVICES.md).
  *
- * The handshake asks it to upload no records (TransFlag all off), and of what the device sends only its own
- * description is kept. Phase 2 answers getrequest with the commands of DeviceCommand::KINDS only — put a member on the
- * device, open its screen for a face or a finger — built here from the kind, so no other command (a delete above all)
- * can reach the device.
+ * The handshake asks for its entry records and nothing else (TransFlag: attendance only, as each happens); of what
+ * the device sends, its own description and its entry records are kept. getrequest is answered with the commands of
+ * DeviceCommand::KINDS only — put a member on the device, open its screen for a face or a finger — built here from the
+ * kind, so no other command (a delete above all) can reach the device.
  */
 final class ZkPushProtocol
 {
@@ -37,8 +37,14 @@ final class ZkPushProtocol
     private const SECRET = '/pass|pwd|key|secret|token|comm/i';
 
     /**
-     * The handshake answer: the stamps say nothing was received yet, and TransFlag turns every upload off — no
-     * attendance records, no user changes, no templates, no photos — until phase 2 accepts them.
+     * Uploads the device is asked for, by place: entry records (ATTLOG) only. Operation logs, user changes,
+     * fingerprints, faces and photos stay off.
+     */
+    public const TRANS_FLAG = '1000000000';
+
+    /**
+     * The handshake answer: the stamp says no record was received yet, so the device sends the records it keeps from
+     * the first (each is kept once), then each new one as it happens (Realtime).
      */
     public static function handshake(string $serial, string $timezone): string
     {
@@ -53,7 +59,7 @@ final class ZkPushProtocol
             'Delay='.self::DELAY,
             'TransTimes=00:00;14:05',
             'TransInterval=1',
-            'TransFlag=0000000000',
+            'TransFlag='.self::TRANS_FLAG,
             'TimeZone='.$offset,
             'Realtime=1',
             'Encrypt=None',
@@ -122,6 +128,47 @@ final class ZkPushProtocol
         }
 
         return null;
+    }
+
+    /**
+     * Entry records (`table=ATTLOG`), one per line, tab separated: the person's number on the device, the time on
+     * the device's clock (the club's timezone, which the handshake gives it), its punch state and how it read the
+     * person; further fields (work code, mask, temperature) are not kept. A line that is not such a record is skipped
+     * and counted.
+     *
+     * @return array{records: list<array{pin: string, at: CarbonImmutable, status: ?int, verify: ?int}>, skipped: int}
+     */
+    public static function attendance(string $body, string $timezone): array
+    {
+        $records = [];
+        $skipped = 0;
+        foreach (preg_split('/\r\n|\n|\r/', $body) ?: [] as $line) {
+            if (trim($line) === '') {
+                continue;
+            }
+            $fields = array_map('trim', explode("\t", $line));
+            $pin = $fields[0] ?? '';
+            $time = $fields[1] ?? '';
+            if (! preg_match('/^[A-Za-z0-9]{1,32}$/', $pin) || ! preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $time)) {
+                $skipped++;
+
+                continue;
+            }
+            try {
+                $at = CarbonImmutable::createFromFormat('Y-m-d H:i:s', $time, $timezone);
+            } catch (\Throwable) {
+                $at = false;
+            }
+            if (! $at || $at->format('Y-m-d H:i:s') !== $time) {
+                $skipped++;
+
+                continue;
+            }
+            $number = fn (?string $v) => $v !== null && ctype_digit($v) && strlen($v) <= 5 ? (int) $v : null;
+            $records[] = ['pin' => $pin, 'at' => $at, 'status' => $number($fields[2] ?? null), 'verify' => $number($fields[3] ?? null)];
+        }
+
+        return ['records' => $records, 'skipped' => $skipped];
     }
 
     /** A user number on the device: digits only, as an attendance terminal keeps it. */
