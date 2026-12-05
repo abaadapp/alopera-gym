@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\StaffAppManifestController;
 use App\Modules\Messaging\Http\Controllers\WhatsAppWebhookController;
 use App\Modules\Payments\Http\Controllers\PaymobWebhookController;
 use Illuminate\Support\Facades\Route;
@@ -18,6 +19,10 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::get('/', HomeController::class)->name('landing');
+
+// The staff app's manifest (the panel saved to a phone's home screen). Public, as a browser fetches it without the
+// session; under /app so the club's domain sends it to the panel's address like the rest of the panel.
+Route::get('/app/manifest.webmanifest', StaffAppManifestController::class)->name('staff.manifest');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');

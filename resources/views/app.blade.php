@@ -3,13 +3,26 @@
     $tenant = $page['props']['tenant'] ?? null;
     $brand = $tenant['primary_color'] ?? '#9d174d';
     $brand2 = $tenant['secondary_color'] ?? '#f9a8d4';
+    // The staff pages (the sign-in and the panel) are the staff app: saved to a phone's home screen they open full
+    // screen. The members' website and portal never link the staff app.
+    $staffApp = str_starts_with((string) ($page['component'] ?? ''), 'Auth/') || request()->is('app', 'app/*');
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" dir="{{ app()->getLocale() === 'ar' ? 'rtl' : 'ltr' }}">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="{{ $brand }}">
+    @if ($staffApp)
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+        <meta name="theme-color" content="#ffffff">
+        <link rel="manifest" href="{{ route('staff.manifest') }}">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-title" content="{{ config('app.name') }}">
+        <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    @else
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="{{ $brand }}">
+    @endif
     <link rel="icon" type="image/png" href="{{ asset('brand/alopera-gym-icon-64.png') }}">
     <link rel="apple-touch-icon" href="{{ asset('brand/alopera-gym-icon-180.png') }}">
     {{-- Rendered on the server so search engines and link previews see them without running JavaScript --}}
