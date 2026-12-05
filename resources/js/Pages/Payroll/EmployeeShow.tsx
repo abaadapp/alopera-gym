@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useForm } from '@inertiajs/react';
 import { toast } from 'sonner';
-import { Briefcase, CalendarClock, Check, Clock, Contact, Copy, FileText, KeyRound, Lock, Pencil, Plus, Printer, ShieldCheck, Wallet } from 'lucide-react';
+import { Briefcase, CalendarClock, Check, Clock, Contact, Copy, FileText, Fingerprint, KeyRound, Lock, Pencil, Plus, Printer, ShieldCheck, Wallet } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
 import { Badge, Button, Card, CardHeader, ConfirmAction, EmptyState, Field, Input, Modal, Notice, PageHeader, Select, StatCard, Tabs, Toggle, BackLink } from '@/Components/ui';
 import { FactList, Initials } from '@/Components/Payroll/parts';
@@ -11,6 +11,7 @@ import PermissionPicker from '@/Components/Permissions/PermissionPicker';
 import { date, money, number, phone, isoDate } from '@/lib/format';
 import { statusTone, type Can, type EmployeeRow } from './Employees';
 import PrintButton from '@/Components/Printing/PrintButton';
+import { postJson } from '@/lib/http';
 
 type Account = {
     id: number; name: string; email: string; phone: string | null; is_active: boolean; last_login_at: string | null;
@@ -170,6 +171,8 @@ export default function EmployeeShow({ employee, account, stats, attendance, pay
                         <StatCard label="ساعات العمل هذا الشهر" value={number(stats.hours, 1)} icon={<Clock className="size-5" />} tone="blue" />
                         {confidential ? <StatCard label="آخر صافي راتب" value={stats.last_net ? money(stats.last_net, currency) : '—'} icon={<FileText className="size-5" />} tone="amber" /> : <StatCard label="الفرع" value={employee.branch ?? 'الفرع الرئيسي'} icon={<Briefcase className="size-5" />} tone="amber" />}
                     </div>
+
+                    {account && can.attendance_manage && <StaffDeviceCard employeeId={employee.id} />}
 
                     <Card padded={false} className="overflow-hidden">
                         <div className="px-5"><Tabs value={tab} onChange={setTab} tabs={tabs} /></div>
@@ -368,5 +371,102 @@ function PunchModal({ employeeId, onClose }: { employeeId: number; onClose: () =
                 <Field label="السبب" hint="مثل: نسي البصمة، تعطّل الجهاز" error={form.errors.notes} required className="sm:col-span-3"><Input value={form.data.notes} onChange={(e) => form.setData('notes', e.target.value)} /></Field>
             </form>
         </Modal>
+    );
+}
+
+interface StaffDeviceStep { id: number; kind: string; label: string; status: string; status_label: string; return_code: number | null }
+interface StaffDeviceState {
+    account: boolean;
+    ended: boolean;
+    on_device: boolean;
+    suspended: boolean;
+    pin: string;
+    devices: { id: number; name: string; online: boolean }[];
+    steps: StaffDeviceStep[];
+}
+
+const DEVICE_STEP_TONE: Record<string, 'gray' | 'blue' | 'green' | 'red' | 'amber'> = { queued: 'gray', sent: 'blue', done: 'green', failed: 'red', expired: 'amber', cancelled: 'gray' };
+
+/**
+ * The staff member on the door device (2026-12-05): «ابدأ على الجهاز» adds them and opens the device's screen for the
+ * face, then a finger, so their punches become attendance. Ending their service stops them at the door by itself.
+ */
+function StaffDeviceCard({ employeeId }: { employeeId: number }) {
+    const [state, setState] = useState<StaffDeviceState | null>(null);
+    const [deviceId, setDeviceId] = useState<number | null>(null);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const load = useCallback(async () => {
+        const res = await fetch(route('club.employees.device-enrollment', employeeId), { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+        if (res.ok) setState((await res.json()) as StaffDeviceState);
+    }, [employeeId]);
+
+    useEffect(() => { void load(); }, [load]);
+    useEffect(() => {
+        if (state && !deviceId && state.devices.length) setDeviceId(state.devices[0].id);
+    }, [state, deviceId]);
+
+    const running = !!state?.steps.some((s) => s.status === 'queued' || s.status === 'sent');
+    useEffect(() => {
+        if (!running) return;
+        const timer = window.setInterval(() => void load(), 2000);
+        return () => window.clearInterval(timer);
+    }, [running, load]);
+
+    if (!state || !state.account) return null;
+
+    const start = async () => {
+        if (!deviceId) return;
+        setBusy(true);
+        setError(null);
+        const res = await postJson(route('club.employees.device-enrollment.store', employeeId), { device_id: deviceId });
+        const body = await res.json().catch(() => null);
+        if (res.ok) setState(body as StaffDeviceState);
+        else setError(body?.message ?? 'تعذّر بدء التسجيل على الجهاز.');
+        setBusy(false);
+    };
+
+    return (
+        <Card className="p-6">
+            <div className="space-y-1">
+                <h3 className="flex items-center gap-2 font-semibold"><Fingerprint className="size-4" />جهاز البوابة</h3>
+                {state.suspended ? (
+                    <p className="text-sm"><Badge tone="red">موقوف على الجهاز</Badge> <span className="text-muted">{state.ended ? 'انتهت الخدمة: الجهاز لا يُدخله، وبصمته محفوظة فيه.' : 'الجهاز لا يُدخله، وبصمته محفوظة فيه.'}</span></p>
+                ) : state.on_device ? (
+                    <p className="text-sm"><Badge tone="green">على الجهاز</Badge> <span className="text-muted">كل بصمة تُسجَّل حضورًا ثم انصرافًا. رقمه في الجهاز <span className="num">{state.pin}</span>.</span></p>
+                ) : (
+                    <p className="text-sm text-muted">غير مسجّل على الجهاز بعد. رقمه في الجهاز سيكون <span className="num">{state.pin}</span>.</p>
+                )}
+            </div>
+
+            {state.devices.length === 0 ? (
+                <p className="mt-3 text-sm text-amber-700">لا يوجد جهاز بوابة للموظفين: اجعل الجهاز «الكل» أو «موظفون» من صفحة الأجهزة.</p>
+            ) : !state.ended && (
+                <div className="mt-4 space-y-3 text-sm">
+                    <p className="text-muted">اضغط «ابدأ» واطلب من الموظف الوقوف أمام الجهاز: تُفتح شاشة الوجه ثم الإصبع خلال ثوانٍ.</p>
+                    {state.devices.length > 1 && (
+                        <Select value={deviceId ?? ''} onChange={(e) => setDeviceId(Number(e.target.value))} disabled={running}>
+                            {state.devices.map((d) => <option key={d.id} value={d.id}>{d.name}{d.online ? '' : ' (غير متصل)'}</option>)}
+                        </Select>
+                    )}
+                    {state.devices.length === 1 && !state.devices[0].online && <p className="text-amber-700">الجهاز غير متصل الآن: يُرسل الأمر عند اتصاله.</p>}
+                    {state.steps.length > 0 && (
+                        <ol className="space-y-1.5">
+                            {state.steps.map((s) => (
+                                <li key={s.id} className="flex items-center justify-between gap-3">
+                                    <span>{s.label}</span>
+                                    <Badge tone={DEVICE_STEP_TONE[s.status] ?? 'gray'}>{s.status_label}{s.status === 'failed' && s.return_code !== null ? ` (${s.return_code})` : ''}</Badge>
+                                </li>
+                            ))}
+                        </ol>
+                    )}
+                    {error && <p className="text-xs text-red-600">{error}</p>}
+                    <Button icon={<Fingerprint className="size-4" />} loading={busy || running} disabled={!deviceId || running} onClick={start}>
+                        {state.steps.length ? 'إعادة المحاولة' : 'ابدأ على الجهاز'}
+                    </Button>
+                </div>
+            )}
+        </Card>
     );
 }

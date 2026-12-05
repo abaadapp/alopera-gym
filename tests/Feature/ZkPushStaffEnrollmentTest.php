@@ -12,6 +12,7 @@ use App\Modules\Gym\Models\DeviceCommand;
 use App\Modules\Payroll\Models\Employee;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia;
 use Tests\Concerns\BuildsClubs;
 use Tests\TestCase;
 
@@ -181,5 +182,60 @@ class ZkPushStaffEnrollmentTest extends TestCase
             $this->assertCount(0, app(ZkPushCommands::class)->setStaffAccess($account, $file->branch_id, true, null));
             $this->assertSame(0, DeviceCommand::count());
         });
+    }
+
+    public function test_the_owner_starts_it_from_the_employee_file(): void
+    {
+        $club = $this->club();
+        $device = $this->pushDevice($club);
+        [$account, $file] = $this->staffMember($club);
+        $owner = $this->staff($club, 'owner');
+
+        $this->actingAs($owner)->getJson(route('club.employees.device-enrollment', $file))
+            ->assertOk()->assertJsonPath('on_device', false)->assertJsonPath('devices.0.id', $device->id);
+        $this->actingAs($owner)->postJson(route('club.employees.device-enrollment.store', $file), ['device_id' => $device->id])
+            ->assertOk()->assertJsonPath('pin', (string) (900000 + $account->id))->assertJsonCount(3, 'steps')
+            ->assertJsonPath('steps.0.status', 'queued')->assertJsonPath('steps.0.label', 'إضافة الموظف إلى الجهاز');
+    }
+
+    public function test_reception_without_the_permission_cannot(): void
+    {
+        $club = $this->club();
+        $device = $this->pushDevice($club);
+        [, $file] = $this->staffMember($club);
+
+        $this->actingAs($this->staff($club, 'reception'))->postJson(route('club.employees.device-enrollment.store', $file), ['device_id' => $device->id])->assertForbidden();
+        $this->assertSame(0, $this->asTenant($club, fn () => DeviceCommand::count()));
+    }
+
+    public function test_no_account_or_ended_service_or_a_members_only_device_is_refused(): void
+    {
+        $club = $this->club();
+        $device = $this->pushDevice($club);
+        $membersOnly = $this->pushDevice($club, 'members', 'SN-MEMBERS');
+        $owner = $this->staff($club, 'owner');
+        $noAccount = $this->asTenant($club, fn () => Employee::create(['name' => 'هدى', 'basic_salary' => '300.000', 'status' => 'active', 'payment_method' => 'cash']));
+        [, $ended] = $this->staffMember($club, 'ريم', ['status' => 'terminated']);
+        [, $file] = $this->staffMember($club, 'منى');
+
+        $this->actingAs($owner)->postJson(route('club.employees.device-enrollment.store', $noAccount), ['device_id' => $device->id])->assertStatus(422);
+        $this->actingAs($owner)->postJson(route('club.employees.device-enrollment.store', $ended), ['device_id' => $device->id])->assertStatus(422);
+        $this->actingAs($owner)->postJson(route('club.employees.device-enrollment.store', $file), ['device_id' => $membersOnly->id])->assertStatus(422);
+        $this->assertSame(0, $this->asTenant($club, fn () => DeviceCommand::count()));
+    }
+
+    public function test_the_employees_list_marks_who_is_on_the_device(): void
+    {
+        $club = $this->club();
+        [$on, $onFile] = $this->staffMember($club, 'منى');
+        [, $offFile] = $this->staffMember($club, 'ريم');
+        $this->onDeviceByHand($club, $on);
+
+        $this->actingAs($this->staff($club, 'owner'))->get(route('club.employees.index'))
+            ->assertInertia(fn (AssertableInertia $p) => $p->component('Payroll/Employees')->where('employees', function ($rows) use ($onFile, $offFile) {
+                $byId = collect($rows)->keyBy('id');
+
+                return $byId[$onFile->id]['on_device'] === true && $byId[$offFile->id]['on_device'] === false;
+            }));
     }
 }

@@ -18,6 +18,8 @@ use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\Role;
 use App\Models\User;
+use App\Modules\Gym\Access\ZkPush\ZkPushCommands;
+use App\Modules\Gym\Models\AccessCredential;
 use App\Modules\Gym\Models\StaffAttendance;
 use App\Modules\Gym\Models\Trainer;
 use App\Modules\Payroll\Models\Employee;
@@ -71,9 +73,14 @@ class EmployeeController extends Controller
             ->when($request->integer('job_title_id'), fn ($c, $id) => $c->where('job_title_id', $id))
             ->values();
         $active = $all->where('status', 'active');
+        // On the door device with her face and finger (2026-12-05): only accounts with a device number are looked at.
+        $withPin = AccessCredential::where('holder_type', 'user')->where('type', 'fingerprint')
+            ->whereIn('holder_id', $employees->pluck('user_id')->filter())->pluck('holder_id')->unique();
+        $onDevice = $employees->filter(fn (Employee $e) => $e->user && $withPin->contains($e->user_id) && ZkPushCommands::staffOnDevice($e->user))
+            ->pluck('user_id')->all();
 
         return Inertia::render('Payroll/Employees', [
-            'employees' => $employees->map(fn (Employee $e) => $this->row($e, $confidential)),
+            'employees' => $employees->map(fn (Employee $e) => $this->row($e, $confidential) + ['on_device' => in_array($e->user_id, $onDevice, true)]),
             'stats' => [
                 'active' => $active->count(),
                 'on_leave' => $all->where('status', 'on_leave')->count(),

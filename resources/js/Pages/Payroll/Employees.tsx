@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { Clock, Eye, KeyRound, Pencil, Plus, UserCheck, UserPlus, Users, Wallet } from 'lucide-react';
+import { Clock, Eye, Fingerprint, KeyRound, Pencil, Plus, UserCheck, UserPlus, Users, Wallet } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
 import { Badge, Button, ConfirmAction, DataTable, PageHeader, StatCard, type Column } from '@/Components/ui';
 import { useCurrency } from '@/hooks/useShared';
@@ -11,6 +11,8 @@ export type EmployeeRow = {
     id: number; name: string; phone: string | null; email: string | null; hired_at: string | null; status: string;
     job_title_id: number | null; job_title: string | null; branch_id: number | null; branch: string | null;
     user_id: number | null; user: { name: string; email: string; role: string | null; is_active: boolean } | null; trainer: string | null;
+    /** On the door device with face and finger (the list only). */
+    on_device?: boolean;
     basic_salary: string | null; allowances: Allowance[] | null; training_commission?: string | null; nutrition_commission?: string | null; monthly: string | null; payment_method: string | null; bank_name: string | null; iban: string | null; account_number: string | null;
 };
 export type Can = { create: boolean; manage: boolean; access: boolean; salaries: boolean; compensation: boolean; payslips: boolean; attendance: boolean; attendance_manage: boolean; audit: boolean };
@@ -56,7 +58,7 @@ export default function Employees({ employees, stats, counts, jobTitles, unlinke
         { key: 'job_title', header: 'المسمى', cell: (e) => <span className="text-[13px]">{e.job_title ?? '—'}</span> },
         { key: 'branch', header: 'الفرع', cell: (e) => <span className="text-[13px]">{e.branch ?? 'الفرع الرئيسي'}</span> },
         { key: 'phone', header: 'الهاتف', cell: (e) => <span className="text-[13px] num" dir="ltr">{e.phone ? phone(e.phone) : '—'}</span> },
-        { key: 'account', header: 'حساب الدخول', cell: (e) => <span className="text-[13px]">{e.user ? <><span className="block">{e.user.role ?? '—'}</span>{!e.user.is_active && <Badge tone="red">موقوف</Badge>}</> : <span className="text-muted">بلا حساب</span>}</span> },
+        { key: 'account', header: 'حساب الدخول', cell: (e) => <span className="text-[13px]">{e.user ? <><span className="block">{e.user.role ?? '—'}</span>{!e.user.is_active && <Badge tone="red">موقوف</Badge>}{e.on_device && <Badge tone="green"><Fingerprint className="me-1 inline size-3" />على الجهاز</Badge>}</> : <span className="text-muted">بلا حساب</span>}</span> },
         ...(confidential ? [{ key: 'monthly', header: 'الراتب الشهري', align: 'end' as const, cell: (e: EmployeeRow) => <span className="num font-medium">{money(e.monthly, currency)}</span> }] : []),
         { key: 'status', header: 'الحالة', cell: (e) => <Badge tone={statusTone[e.status]}>{statuses[e.status]}</Badge> },
         { key: 'actions', header: '', align: 'end', cell: (e) => <Actions e={e} /> },
