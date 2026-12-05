@@ -9,16 +9,21 @@ use Carbon\CarbonImmutable;
  * `GET /iclock/cdata?SN=…&options=all&pushver=2.4.1&DeviceType=att&PushOptionsFlag=1`, then
  * `POST /iclock/cdata?SN=…&table=options`, then `GET /iclock/getrequest?SN=…` every few seconds (docs/DEVICES.md).
  *
- * Phase 1 reads the device and nothing more. The handshake asks it to upload no records (TransFlag all off), the
- * system never answers getrequest with a command, and of what the device sends only its own description is kept.
+ * The handshake asks it to upload no records (TransFlag all off), and of what the device sends only its own
+ * description is kept. Phase 2 answers getrequest with the commands of DeviceCommand::KINDS only — put a member on the
+ * device, open its screen for a face or a finger — built here from the kind, so no other command (a delete above all)
+ * can reach the device.
  */
 final class ZkPushProtocol
 {
     /** The protocol version the server answers with: the one this device speaks (pushver=2.4.1, DeviceType=att). */
     public const SERVER_VERSION = '2.4.1';
 
-    /** Seconds between the device's getrequest calls, and before it retries after an error. */
-    public const DELAY = 30;
+    /**
+     * Seconds between the device's getrequest calls, and before it retries after an error. Short, so the screen opens
+     * within seconds of reception pressing the button; the device reads it at its next handshake.
+     */
+    public const DELAY = 5;
 
     public const ERROR_DELAY = 60;
 
@@ -117,6 +122,82 @@ final class ZkPushProtocol
         }
 
         return null;
+    }
+
+    /** A user number on the device: digits only, as an attendance terminal keeps it. */
+    public const PIN = '/^[1-9][0-9]{0,8}$/';
+
+    /** The finger the device asks for first (ZKTeco numbering: 6 is the right index finger). */
+    public const FINGER = 6;
+
+    /** ENROLL_BIO's type for a visible-light face, the SpeedFace's camera. */
+    public const FACE_TYPE = 9;
+
+    /**
+     * The wire line of a command, `C:<id>:<command>`, fields separated by tabs. An enrollment never overwrites a print
+     * the device already holds (OVERWRITE=0) and gives the person three tries.
+     *
+     * The user line is the attendance protocol's documented form. ENROLL_FP and ENROLL_BIO are ZKTeco's remote
+     * enrollment commands; their acceptance by this firmware is what the first test on the device shows (its Return).
+     */
+    public static function command(int $id, string $kind, string $pin, string $name = ''): string
+    {
+        if (! preg_match(self::PIN, $pin)) {
+            throw new \InvalidArgumentException('Not a device user number.');
+        }
+
+        $body = match ($kind) {
+            'user' => 'DATA UPDATE USERINFO '.self::fields(['PIN' => $pin, 'Name' => self::name($name), 'Pri' => '0', 'Passwd' => '', 'Card' => '', 'Grp' => '1', 'TZ' => '0000000100000000', 'Verify' => '-1']),
+            'enroll_face' => 'ENROLL_BIO '.self::fields(['TYPE' => (string) self::FACE_TYPE, 'NO' => '0', 'PIN' => $pin, 'RETRY' => '3', 'OVERWRITE' => '0']),
+            'enroll_finger' => 'ENROLL_FP '.self::fields(['PIN' => $pin, 'FID' => (string) self::FINGER, 'RETRY' => '3', 'OVERWRITE' => '0']),
+            default => throw new \InvalidArgumentException('Not a command the system sends.'),
+        };
+
+        return 'C:'.$id.':'.$body;
+    }
+
+    /**
+     * What the device reports on `POST devicecmd`: a line per command, `ID=<id>&Return=<code>&CMD=<name>`. A line
+     * without a numeric ID and Return, or naming a field twice, is skipped.
+     *
+     * @return array<int, int> command id => return code
+     */
+    public static function results(string $body): array
+    {
+        $out = [];
+        foreach (preg_split('/\r?\n/', $body) ?: [] as $line) {
+            $fields = [];
+            foreach (explode('&', trim($line)) as $pair) {
+                if (! str_contains($pair, '=')) {
+                    continue;
+                }
+                [$key, $value] = explode('=', $pair, 2);
+                if (array_key_exists($key, $fields)) {
+                    continue 2;
+                }
+                $fields[$key] = trim($value);
+            }
+            if (preg_match('/^\d{1,18}$/', $fields['ID'] ?? '') && preg_match('/^-?\d{1,9}$/', $fields['Return'] ?? '')) {
+                $out[(int) $fields['ID']] = (int) $fields['Return'];
+            }
+            if (count($out) >= 50) {
+                break;
+            }
+        }
+
+        return $out;
+    }
+
+    /** @param  array<string, string>  $fields */
+    private static function fields(array $fields): string
+    {
+        return implode("\t", array_map(fn ($k, $v) => $k.'='.$v, array_keys($fields), $fields));
+    }
+
+    /** A name as the device's screen can hold it: one line, no tabs, at most 24 letters. */
+    private static function name(string $name): string
+    {
+        return mb_substr(trim(preg_replace('/[\p{C}=&]+/u', ' ', $name) ?? ''), 0, 24);
     }
 
     public static function isBiometric(string $table): bool

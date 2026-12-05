@@ -113,10 +113,11 @@ export function PushDeviceCard({ device, address }: { device: PushDevice; addres
 
             <div className="mt-4 space-y-1.5 rounded-xl bg-emerald-50 p-3 text-xs leading-6 text-emerald-900">
                 <p className="flex gap-2 font-semibold"><ShieldCheck className="mt-1 size-3.5 shrink-0" />ما يفعله النظام الآن</p>
-                <p className="flex gap-2"><CheckCircle2 className="mt-1 size-3.5 shrink-0" />يتابع اتصال الجهاز ويقرأ معلوماته فقط.</p>
-                <p className="flex gap-2"><CheckCircle2 className="mt-1 size-3.5 shrink-0" />لا يضيف ولا يغيّر ولا يحذف أي شخص أو بصمة أو وجه في الجهاز.</p>
+                <p className="flex gap-2"><CheckCircle2 className="mt-1 size-3.5 shrink-0" />يتابع اتصال الجهاز ويقرأ معلوماته.</p>
+                <p className="flex gap-2"><CheckCircle2 className="mt-1 size-3.5 shrink-0" />يضيف المشترك الجديد إلى الجهاز ويفتح شاشة تسجيل وجهه وإصبعه فقط حين تضغط الاستقبال «ابدأ على الجهاز» في «تفعيل المشترك»، برقم من 100001 فما فوق.</p>
+                <p className="flex gap-2"><CheckCircle2 className="mt-1 size-3.5 shrink-0" />لا يحذف أي شخص أو بصمة أو وجه في الجهاز، ولا يكتب فوق بصمة مسجّلة.</p>
                 <p className="flex gap-2"><CheckCircle2 className="mt-1 size-3.5 shrink-0" />البصمات وصور الوجوه تبقى داخل الجهاز ولا تُحفظ في النظام.</p>
-                <p className="flex gap-2"><Info className="mt-1 size-3.5 shrink-0" />ربط العضوات بالجهاز وفتح البوابة حسب الاشتراك يأتي في المرحلة التالية.</p>
+                <p className="flex gap-2"><Info className="mt-1 size-3.5 shrink-0" />فتح البوابة حسب الاشتراك واستقبال سجلات الدخول يأتي في خطوة تالية.</p>
             </div>
 
             <details className="mt-4 rounded-xl border border-line p-3 text-sm" open={!device.last_seen_ago}>

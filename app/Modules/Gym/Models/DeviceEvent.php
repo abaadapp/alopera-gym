@@ -32,6 +32,9 @@ class DeviceEvent extends Model
         'upload_deferred' => ['warning', 'حاول الجهاز إرسال سجلات لا يستقبلها النظام بعد؛ تبقى محفوظة في الجهاز'],
         'biometric_discarded' => ['info', 'أرسل الجهاز بيانات بصمة أو وجه، ولم تُحفظ'],
         'unexpected' => ['warning', 'طلب غير متوقع من الجهاز'],
+        'command_sent' => ['info', 'أُرسل أمر إلى الجهاز'],
+        'command_done' => ['info', 'نفّذ الجهاز الأمر'],
+        'command_failed' => ['error', 'لم ينفّذ الجهاز الأمر'],
     ];
 
     protected $table = 'gym_device_events';

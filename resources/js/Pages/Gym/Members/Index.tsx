@@ -1,10 +1,11 @@
 import { Link, router, useForm } from '@inertiajs/react';
 import { Fingerprint, UserPlus, UserRound } from 'lucide-react';
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import ClubLayout from '@/Layouts/ClubLayout';
 import { Badge, Button, Checkbox, DataTable, Modal, PageHeader, type Column, type PageMeta, type TableFilter } from '@/Components/ui';
 import ExportMenu from '@/Components/Reports/ExportMenu';
 import { useCan } from '@/hooks/useShared';
+import { postJson } from '@/lib/http';
 import { date } from '@/lib/format';
 import { label, memberStatus, membershipStatus } from '@/lib/labels';
 import type { Paginated } from '@/types';
@@ -128,34 +129,119 @@ export default function MembersIndex({ members, filters }: { members: Paginated<
     );
 }
 
-/** تفعيل المشترك: reception ticks that the face and the fingerprint were taken on the door device, on the first visit. */
+interface DeviceStep { id: number; kind: string; label: string; status: string; status_label: string; return_code: number | null }
+interface DeviceState { enrolled: boolean; pin: string; devices: { id: number; name: string; online: boolean }[]; steps: DeviceStep[] }
+
+const STEP_TONE: Record<string, 'gray' | 'blue' | 'green' | 'red' | 'amber'> = { queued: 'gray', sent: 'blue', done: 'green', failed: 'red', expired: 'amber', cancelled: 'gray' };
+
+/**
+ * تفعيل المشترك. With a door device that takes commands: reception presses «ابدأ على الجهاز», the device adds the member
+ * and opens its screen for the face, then for a finger, and the member is activated by itself when both are taken.
+ * Below, the manual way: reception ticks that both prints were taken on the device.
+ */
 function EnrollModal({ member, onClose }: { member: MemberRow; onClose: () => void }) {
     const form = useForm({ face: false, fingerprint: false });
     const submit = () => form.post(route('club.members.enroll', member.id), { preserveScroll: true, onSuccess: onClose });
+    const [state, setState] = useState<DeviceState | null>(null);
+    const [deviceId, setDeviceId] = useState<number | null>(null);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const load = useCallback(async () => {
+        const res = await fetch(route('club.members.device-enrollment', member.id), { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+        if (res.ok) setState((await res.json()) as DeviceState);
+    }, [member.id]);
+
+    useEffect(() => { void load(); }, [load]);
+    useEffect(() => {
+        if (state && !deviceId && state.devices.length) setDeviceId(state.devices[0].id);
+    }, [state, deviceId]);
+
+    const running = !!state?.steps.some((s) => s.status === 'queued' || s.status === 'sent');
+    useEffect(() => {
+        if (!running) return;
+        const timer = window.setInterval(() => void load(), 2000);
+        return () => window.clearInterval(timer);
+    }, [running, load]);
+
+    useEffect(() => {
+        if (state?.enrolled) router.reload({ only: ['members'] });
+    }, [state?.enrolled]);
+
+    const start = async () => {
+        if (!deviceId) return;
+        setBusy(true);
+        setError(null);
+        const res = await postJson(route('club.members.device-enrollment.store', member.id), { device_id: deviceId });
+        const body = await res.json().catch(() => null);
+        if (res.ok) setState(body as DeviceState);
+        else setError(body?.message ?? 'تعذّر بدء التسجيل على الجهاز.');
+        setBusy(false);
+    };
 
     return (
         <Modal
             open
             onClose={onClose}
-            size="confirm"
             title="تفعيل المشترك"
             footer={
-                <>
-                    <Button variant="outline" onClick={onClose} disabled={form.processing}>إلغاء</Button>
-                    <Button loading={form.processing} disabled={!form.data.face || !form.data.fingerprint} onClick={submit}>تفعيل</Button>
-                </>
+                state?.enrolled ? (
+                    <Button onClick={onClose}>تم</Button>
+                ) : (
+                    <>
+                        <Button variant="outline" onClick={onClose} disabled={form.processing}>إغلاق</Button>
+                        <Button variant="outline" loading={form.processing} disabled={!form.data.face || !form.data.fingerprint} onClick={submit}>تفعيل يدويًا</Button>
+                    </>
+                )
             }
         >
-            <div className="space-y-3 text-sm">
+            <div className="space-y-5 text-sm">
                 <p>
-                    تأكّد أن <strong>{member.full_name}</strong> <span className="num text-muted">({member.member_no})</span> سجّل بصمته على جهاز الدخول. التفعيل مرة واحدة فقط.
+                    <strong>{member.full_name}</strong> <span className="num text-muted">({member.member_no})</span>
+                    {state && <> — رقمه في الجهاز <span className="num font-medium">{state.pin}</span></>}
                 </p>
-                <div className="flex flex-col gap-2">
-                    <Checkbox label="تم تسجيل بصمة الوجه" checked={form.data.face} onChange={(e) => form.setData('face', e.target.checked)} />
-                    {form.errors.face && <p className="text-xs text-red-600">{form.errors.face}</p>}
-                    <Checkbox label="تم تسجيل بصمة الإصبع" checked={form.data.fingerprint} onChange={(e) => form.setData('fingerprint', e.target.checked)} />
-                    {form.errors.fingerprint && <p className="text-xs text-red-600">{form.errors.fingerprint}</p>}
-                </div>
+
+                {state?.enrolled && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-emerald-800">تم تسجيل الوجه والإصبع، وتفعّل المشترك.</p>}
+
+                {state && state.devices.length > 0 && !state.enrolled && (
+                    <section className="space-y-3 rounded-xl border border-[#e5e7eb] p-4">
+                        <h3 className="font-semibold">على جهاز البوابة</h3>
+                        <p className="text-muted">اضغط «ابدأ» واطلب من المشترك الوقوف أمام الجهاز: تُفتح شاشة الوجه ثم الإصبع خلال ثوانٍ.</p>
+                        {state.devices.length > 1 && (
+                            <select className="w-full rounded-lg border border-[#d1d5db] px-3 py-2" value={deviceId ?? ''} onChange={(e) => setDeviceId(Number(e.target.value))} disabled={running}>
+                                {state.devices.map((d) => <option key={d.id} value={d.id}>{d.name}{d.online ? '' : ' (غير متصل)'}</option>)}
+                            </select>
+                        )}
+                        {state.devices.length === 1 && !state.devices[0].online && <p className="text-amber-700">الجهاز غير متصل الآن: يُرسل الأمر عند اتصاله.</p>}
+                        {state.steps.length > 0 && (
+                            <ol className="space-y-1.5">
+                                {state.steps.map((s) => (
+                                    <li key={s.id} className="flex items-center justify-between gap-3">
+                                        <span>{s.label}</span>
+                                        <Badge tone={STEP_TONE[s.status] ?? 'gray'}>{s.status_label}{s.status === 'failed' && s.return_code !== null ? ` (${s.return_code})` : ''}</Badge>
+                                    </li>
+                                ))}
+                            </ol>
+                        )}
+                        {error && <p className="text-xs text-red-600">{error}</p>}
+                        <Button icon={<Fingerprint className="size-4" />} loading={busy || running} disabled={!deviceId || running} onClick={start}>
+                            {state.steps.length ? 'إعادة المحاولة' : 'ابدأ على الجهاز'}
+                        </Button>
+                    </section>
+                )}
+
+                {!state?.enrolled && (
+                    <section className="space-y-2">
+                        <h3 className="font-semibold">أو يدويًا</h3>
+                        <p className="text-muted">إذا سجّلت البصمة من قائمة الجهاز نفسه، أكّد هنا. التفعيل مرة واحدة فقط.</p>
+                        <div className="flex flex-col gap-2">
+                            <Checkbox label="تم تسجيل بصمة الوجه" checked={form.data.face} onChange={(e) => form.setData('face', e.target.checked)} />
+                            {form.errors.face && <p className="text-xs text-red-600">{form.errors.face}</p>}
+                            <Checkbox label="تم تسجيل بصمة الإصبع" checked={form.data.fingerprint} onChange={(e) => form.setData('fingerprint', e.target.checked)} />
+                            {form.errors.fingerprint && <p className="text-xs text-red-600">{form.errors.fingerprint}</p>}
+                        </div>
+                    </section>
+                )}
             </div>
         </Modal>
     );
