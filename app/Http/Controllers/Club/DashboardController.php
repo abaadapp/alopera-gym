@@ -101,7 +101,8 @@ class DashboardController extends Controller
         $today = $now->startOfDay();
         $monthStart = $today->startOfMonth();
         $prevStart = $monthStart->subMonthNoOverflow();
-        $prevEnd = $prevStart->addDays((int) $monthStart->diffInDays($today))->endOfDay();
+        // The same days of last month, never past its end (on 31 March: 1–28/29 February, not into March).
+        $prevEnd = $prevStart->addDays((int) $monthStart->diffInDays($today))->min($prevStart->endOfMonth())->endOfDay();
         $b = fn ($query) => app(BranchContext::class)->narrow($query, $branch);
         $out = [];
         $put = function (string $key, float $current, float $previous, string $label) use (&$out) {

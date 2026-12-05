@@ -10,9 +10,18 @@ final class Money
 {
     public const SCALE = 1000;
 
+    /** The largest amount a decimal(12,3) column holds, in thousandths. */
+    public const MAX_MINOR = 999_999_999_999;
+
     public static function toMinor(string|int|float|null $amount): int
     {
-        return (int) round(((float) $amount) * self::SCALE);
+        $minor = round(((float) $amount) * self::SCALE);
+        // Past what an int holds the cast would wrap to a small, wrong amount: refused instead.
+        if (! is_finite($minor) || abs($minor) >= PHP_INT_MAX) {
+            throw new \InvalidArgumentException('Amount out of range.');
+        }
+
+        return (int) $minor;
     }
 
     public static function fromMinor(int $minor): string

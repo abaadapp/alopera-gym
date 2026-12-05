@@ -24,12 +24,14 @@ const current = "bg-[#f2f2f0] font-[650] text-[#111] before:absolute before:-sta
  * on phones; a 64px top bar; and the page, up to 1600px wide with 16/24px gutters. Everything inside is in the
  * control-panel look (AdminScope).
  *
- * `topbar` draws the bar (search, quick icons, bell, user).
+ * `topbar` draws the bar (search, quick icons, bell, user); `tabbar`, on phones and tablets, the bottom bar of the
+ * staff app (PhoneTabBar), whose «المزيد» opens this menu. The page then keeps the bar's height free at its foot.
  */
-export default function PanelShell({ identity, groups, topbar, children, fullBleed = false }: {
+export default function PanelShell({ identity, groups, topbar, tabbar, children, fullBleed = false }: {
     identity: ReactNode;
     groups: PanelGroup[];
     topbar: (openMenu: () => void) => ReactNode;
+    tabbar?: (openMenu: () => void) => ReactNode;
     children: ReactNode;
     /** The page fills the space under the top bar edge to edge, with no gutters and no page scroll (the WhatsApp inbox). */
     fullBleed?: boolean;
@@ -51,7 +53,7 @@ export default function PanelShell({ identity, groups, topbar, children, fullBle
     }, [open]);
 
     return (
-        <AdminScope className="min-h-dvh bg-canvas">
+        <AdminScope className="min-h-dvh bg-canvas pe-[env(safe-area-inset-right)] ps-[env(safe-area-inset-left)]">
             {open && <div className="fixed inset-0 z-30 bg-black/20 backdrop-blur-sm lg:hidden" onClick={() => setOpen(false)} aria-hidden />}
 
             <aside
@@ -92,11 +94,13 @@ export default function PanelShell({ identity, groups, topbar, children, fullBle
                     className={cn(
                         'w-full outline-none animate-[ui-in_0.28s_cubic-bezier(0.22,1,0.36,1)]',
                         fullBleed ? 'flex h-[calc(100dvh-4rem)] min-h-0 flex-col overflow-hidden' : 'mx-auto max-w-[1600px] p-4 lg:p-6',
+                        tabbar && (fullBleed ? 'max-lg:h-[calc(100dvh-8rem-env(safe-area-inset-bottom))]' : 'max-lg:pb-[calc(6rem+env(safe-area-inset-bottom))]'),
                     )}
                 >
                     {children}
                 </main>
             </div>
+            {tabbar?.(() => setOpen(true))}
             <Flash />
         </AdminScope>
     );

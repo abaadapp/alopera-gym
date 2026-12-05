@@ -22,10 +22,15 @@ class PurchasesReport extends TabularReport
             ->with(['supplier:id,name', 'branch:id,name'])->orderBy('order_date')->get();
         $bills = $this->in(SupplierBill::query(), $f)->whereNull('purchase_order_id')->where('status', SupplierBill::APPROVED)->whereBetween('issue_date', [$f->from, $f->to])->with('supplier:id,name')->get();
         $received = DB::table('goods_receipts')->whereIn('purchase_order_id', $orders->pluck('id'))->where('status', 'approved')->groupBy('purchase_order_id')->selectRaw('purchase_order_id, sum(total) as t')->pluck('t', 'purchase_order_id');
-        $products = DB::table('purchase_order_items as i')->join('products as p', 'p.id', '=', 'i.product_id')->whereIn('i.purchase_order_id', $orders->pluck('id'))
-            ->groupBy('p.name')->selectRaw('p.name, sum(i.quantity * i.unit_factor) as qty, sum(i.line_total) as total')->orderByDesc('total')->get();
-        $total = round((float) $orders->sum('total') + (float) $bills->sum('total'), 3);
-        $bySupplier = $orders->map(fn ($o) => [$o->supplier?->name, (float) $o->total])->concat($bills->map(fn ($b) => [$b->supplier?->name, (float) $b->total]))->groupBy(0)->map(fn ($g, $name) => [$name, $g->count(), round($g->sum(1), 3)])->sortByDesc(2)->values();
+        // An order closed short (received in part, nothing more expected) is worth what arrived, not what was ordered.
+        $closed = PurchaseOrder::CLOSED;
+        $products = DB::table('purchase_order_items as i')->join('products as p', 'p.id', '=', 'i.product_id')->join('purchase_orders as o', 'o.id', '=', 'i.purchase_order_id')
+            ->whereIn('i.purchase_order_id', $orders->pluck('id'))->groupBy('p.name')
+            ->selectRaw("p.name, sum(case when o.status = '$closed' then i.received_quantity else i.quantity end * i.unit_factor) as qty, sum(case when o.status = '$closed' then round(i.line_total * i.received_quantity / nullif(i.quantity, 0), 3) else i.line_total end) as total")
+            ->orderByDesc('total')->get();
+        $worth = fn (PurchaseOrder $o) => $o->status === $closed ? (float) ($received[$o->id] ?? 0) : (float) $o->total;
+        $total = round($orders->sum($worth) + (float) $bills->sum('total'), 3);
+        $bySupplier = $orders->map(fn ($o) => [$o->supplier?->name, $worth($o)])->concat($bills->map(fn ($b) => [$b->supplier?->name, (float) $b->total]))->groupBy(0)->map(fn ($g, $name) => [$name, $g->count(), round($g->sum(1), 3)])->sortByDesc(2)->values();
 
         return [
             'figures' => [['إجمالي المشتريات', $total, S::MONEY], ['أوامر الشراء', $orders->count(), S::INT], ['سندات بلا أمر', $bills->count(), S::INT], ['قيمة ما استُلم', round((float) $received->sum(), 3), S::MONEY]],

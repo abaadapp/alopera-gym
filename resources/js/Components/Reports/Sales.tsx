@@ -29,7 +29,7 @@ export function SalesBody({ data }: { data: Sales }) {
                 <Kpi label="إجمالي المبيعات" metric={c.total} format={f.money} metricKey="total" />
                 <Kpi label="عدد العمليات" metric={c.count} format={f.num} metricKey="count" />
                 <Kpi label="متوسط العملية" metric={c.average} format={f.money} metricKey="average" />
-                <Kpi label="الملغاة والمستردة" metric={c.voided_total} format={f.money} metricKey="voided_total" hint={`${number(c.voided_count?.current ?? 0)} عملية لا تدخل في الإجمالي`} />
+                <Kpi label="الملغاة" metric={c.voided_total} format={f.money} metricKey="voided_total" hint={`${number(c.voided_count?.current ?? 0)} عملية (مستردة أو لم تُدفع) لا تدخل في الإجمالي`} />
             </StatGrid>
             <div className="mt-4 grid gap-4 lg:grid-cols-3">
                 <ChartCard className="lg:col-span-2" title="المبيعات اليومية" empty="لا مبيعات في هذه الفترة" has={data.days.length > 0}>
@@ -69,7 +69,7 @@ export function BranchesBody({ data, canFinancial }: { data: Branches; canFinanc
         { key: 'memberships_sold', label: 'عضويات مفعّلة' },
         { key: 'checkins', label: 'مرات الدخول' },
         { key: 'sessions', label: 'الحصص' },
-        ...(canFinancial ? [{ key: 'revenue', label: 'صافي التحصيل', money: true }, { key: 'expenses', label: 'المصروفات', money: true }] : []),
+        ...(canFinancial ? [{ key: 'revenue', label: 'صافي التحصيل', money: true }, { key: 'expenses', label: 'المصروفات التشغيلية', money: true }] : []),
     ];
     const chartKey = canFinancial ? 'revenue' : 'checkins';
     const fmt = (metric: { money?: boolean }, v: number | string) => (metric.money ? f.money(v) : number(v));
