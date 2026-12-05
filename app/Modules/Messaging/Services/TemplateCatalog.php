@@ -22,7 +22,8 @@ final class TemplateCatalog
             'label' => 'الترحيب بعضو جديد',
             'category' => 'utility',
             'variables' => ['member_name', 'club_name', 'member_no'],
-            'body' => 'أهلًا {{1}}، يسعدنا انضمامك إلى {{2}}. رقم عضويتك هو {{3}}، احتفظ به عند مراجعة الاستقبال. نتمنى لك تمرينًا ممتعًا.',
+            // A notice of the account made, not a greeting: Meta refused the warmer text as marketing (2026-12-05).
+            'body' => 'تم تسجيل عضويتك يا {{1}} في {{2}} بنجاح. رقم عضويتك هو {{3}}، يُطلب منك عند الاستقبال وعند حجز الحصص.',
             'refresh_draft' => true,
             // Meta refuses a text ending with a value (MetaTemplates::check): the earlier default did.
             'previous_bodies' => ['أهلًا {{1}}، يسعدنا انضمامك إلى {{2}}. رقم عضويتك: {{3}}.'],
