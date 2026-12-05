@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class CheckinsReport extends Report
 {
-    public const METHODS = ['manual' => 'يدوي (الاستقبال)', 'qr' => 'رمز QR', 'card' => 'بطاقة', 'fingerprint' => 'بصمة', 'barcode' => 'باركود', 'pin' => 'رمز سري'];
+    public const METHODS = ['manual' => 'يدوي (الاستقبال)', 'qr' => 'رمز QR', 'card' => 'بطاقة', 'fingerprint' => 'بصمة', 'face' => 'الوجه', 'palm' => 'كف اليد', 'device' => 'جهاز البوابة', 'barcode' => 'باركود', 'pin' => 'رمز سري'];
 
     public const RESULTS = ['allowed' => 'مسموح', 'duplicate' => 'مكرر', 'denied' => 'مرفوض'];
 

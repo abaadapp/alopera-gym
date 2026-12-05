@@ -217,7 +217,7 @@ class MemberController extends Controller
             'loyalty' => $this->loyalty($member),
             'bookings' => Booking::where('member_id', $member->id)->with('session.program:id,name')->latest('id')->limit(30)->get()
                 ->map(fn (Booking $b) => ['id' => $b->id, 'status' => $b->status, 'source' => $b->source, 'program' => $b->session?->program?->name, 'starts_at' => $b->session?->starts_at->format('Y-m-d H:i'), 'session_id' => $b->class_session_id]),
-            'checkins' => CheckIn::where('member_id', $member->id)->latest('id')->limit(30)->get()
+            'checkins' => CheckIn::where('member_id', $member->id)->orderByDesc('checked_in_at')->orderByDesc('id')->limit(30)->get()
                 ->map(fn (CheckIn $c) => $c->only('id', 'method', 'result', 'reason') + ['at' => $c->checked_in_at->format('Y-m-d H:i')]),
             // Sent only to whom the tab shows them (members.documents): a document's title and file name say what is in it.
             'documents' => $user->can('members.documents') ? $member->documents()->with('uploader:id,name')->latest()->get()

@@ -1028,7 +1028,7 @@ function AttendanceTab({ bookings, checkins }: Props) {
                                 {checkins.map((c) => (
                                     <tr key={c.id}>
                                         <td className="text-xs num">{c.at}</td>
-                                        <td className="text-xs">{{ manual: 'يدوي', qr: 'QR', card: 'بطاقة', fingerprint: 'بصمة', barcode: 'باركود', pin: 'رمز' }[c.method] ?? c.method}</td>
+                                        <td className="text-xs">{{ manual: 'يدوي', qr: 'QR', card: 'بطاقة', fingerprint: 'بصمة', face: 'الوجه', palm: 'كف اليد', device: 'جهاز البوابة', barcode: 'باركود', pin: 'رمز' }[c.method] ?? c.method}</td>
                                         <td>
                                             <Badge tone={c.result === 'allowed' ? 'green' : 'red'}>{c.result === 'allowed' ? 'مسموح' : checkinReason[c.reason ?? ''] ?? 'مرفوض'}</Badge>
                                         </td>

@@ -29,7 +29,7 @@ class ReceptionController extends Controller
             'todaySessions' => BranchContext::scope(ClassSession::with(['program:id,name,color', 'trainer:id,name']))
                 ->whereDate('starts_at', today())->where('status', '!=', ClassSession::CANCELLED)
                 ->orderBy('starts_at')->get()->map(fn ($s) => GymPresenter::session($s)),
-            'recentCheckins' => BranchContext::scope(CheckIn::with('member:id,full_name,member_no'))->latest('id')->limit(12)->get()
+            'recentCheckins' => BranchContext::scope(CheckIn::with('member:id,full_name,member_no'))->orderByDesc('checked_in_at')->orderByDesc('id')->limit(12)->get()
                 ->map(fn (CheckIn $c) => ['id' => $c->id, 'member' => $c->member?->full_name, 'member_id' => $c->member_id, 'result' => $c->result, 'reason' => $c->reason, 'at' => $c->checked_in_at->format('H:i')]),
             'expiringToday' => BranchContext::scope(Membership::with('member:id,full_name,phone'))->where('status', Membership::ACTIVE)->whereDate('ends_on', '<=', today()->addDays(3))
                 ->orderBy('ends_on')->limit(10)->get()->map(fn ($m) => ['member_id' => $m->member_id, 'member' => $m->member?->full_name, 'ends_on' => $m->ends_on->toDateString(), 'plan' => $m->plan_snapshot['name'] ?? '']),
