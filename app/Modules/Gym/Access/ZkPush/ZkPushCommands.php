@@ -1,0 +1,201 @@
+<?php
+
+namespace App\Modules\Gym\Access\ZkPush;
+
+use App\Core\Support\BusinessRuleException;
+use App\Models\User;
+use App\Modules\Gym\Models\AccessCredential;
+use App\Modules\Gym\Models\AccessDevice;
+use App\Modules\Gym\Models\DeviceCommand;
+use App\Modules\Gym\Models\Member;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The commands a ZKTeco PUSH device is sent (phase 2, docs/DEVICES.md): reception presses «تسجيل على الجهاز» for a new
+ * member, and the device is told to add the member, then to open its screen for the face, then for a finger. One is
+ * out at a time; each waits for the device's report (devicecmd) or its time (DeviceCommand::WAIT_SECONDS). When the
+ * face and the finger are both reported taken, the member is enrolled (تفعيل المشترك) by the one who pressed.
+ *
+ * Runs in the device's club (the controller's tenant context). Nothing here deletes anything on the device.
+ */
+final class ZkPushCommands
+{
+    /** A member's number on the device sits above this, clear of the users the device held before the system. */
+    public const PIN_BASE = 100000;
+
+    public function __construct(private readonly ZkPushDevices $devices) {}
+
+    /** The devices a member can be enrolled on: the club's active ZKTeco PUSH devices for members. */
+    public static function devicesFor(Member $member): Collection
+    {
+        return AccessDevice::where('driver', ZkPushDevices::DRIVER)->where('is_active', true)
+            ->whereIn('purpose', ['members', 'both'])
+            ->when($member->branch_id, fn ($q) => $q->where(fn ($q) => $q->whereNull('branch_id')->orWhere('branch_id', $member->branch_id)))
+            ->orderBy('id')->get();
+    }
+
+    /**
+     * The member's user number on the device: the fingerprint number already on their file, or PIN_BASE plus their
+     * member number (M-00012 → 100012).
+     */
+    public static function pinFor(Member $member): string
+    {
+        $known = AccessCredential::where('holder_type', 'member')->where('holder_id', $member->id)->where('type', 'fingerprint')
+            ->orderBy('id')->value('identifier');
+        if ($known !== null && preg_match(ZkPushProtocol::PIN, $known)) {
+            return $known;
+        }
+        $number = (int) preg_replace('/\D/', '', (string) $member->member_no);
+        if ($number < 1) {
+            throw new BusinessRuleException('device.no_member_number', 'لا يوجد رقم عضوية لهذا المشترك.');
+        }
+
+        return (string) (self::PIN_BASE + $number);
+    }
+
+    /**
+     * Queue the member's enrollment on the device: add them, take the face, take a finger. Refused while one is
+     * still open for them, or when their device number belongs to someone else.
+     *
+     * @return Collection<int, DeviceCommand>
+     */
+    public function enroll(AccessDevice $device, Member $member, ?User $by): Collection
+    {
+        if ($device->driver !== ZkPushDevices::DRIVER || ! $device->is_active) {
+            throw new BusinessRuleException('device.no_commands', 'هذا الجهاز لا يستقبل أوامر من النظام.');
+        }
+
+        return DB::transaction(function () use ($device, $member, $by) {
+            AccessDevice::whereKey($device->id)->lockForUpdate()->first();
+            if (DeviceCommand::where('access_device_id', $device->id)->where('member_id', $member->id)->whereIn('status', DeviceCommand::OPEN)->exists()) {
+                throw new BusinessRuleException('device.enrollment_running', 'تسجيل هذا المشترك على الجهاز جارٍ الآن.');
+            }
+
+            $pin = self::pinFor($member);
+            $holder = AccessCredential::where('type', 'fingerprint')->where('identifier', $pin)->first();
+            if ($holder && ! ($holder->holder_type === 'member' && (int) $holder->holder_id === $member->id)) {
+                throw new BusinessRuleException('device.pin_taken', 'رقم الجهاز '.$pin.' مسجّل لشخص آخر في النظام.');
+            }
+            $holder ??= AccessCredential::create(['holder_type' => 'member', 'holder_id' => $member->id, 'type' => 'fingerprint', 'identifier' => $pin, 'label' => 'جهاز البصمة']);
+
+            return collect(array_keys(DeviceCommand::KINDS))->map(fn (string $kind) => DeviceCommand::create([
+                'access_device_id' => $device->id, 'member_id' => $member->id, 'created_by' => $by?->id,
+                'kind' => $kind, 'pin' => $pin, 'status' => DeviceCommand::QUEUED,
+            ]));
+        });
+    }
+
+    /** The line to answer getrequest with — the next queued command — or null while one is out or none waits. */
+    public function next(AccessDevice $device, string $serial, ?string $ip): ?string
+    {
+        $sent = DB::transaction(function () use ($device) {
+            AccessDevice::whereKey($device->id)->lockForUpdate()->first();
+            $this->expire($device);
+
+            if (DeviceCommand::where('access_device_id', $device->id)->where('status', DeviceCommand::SENT)->exists()) {
+                return null;
+            }
+            $command = DeviceCommand::with('member:id,full_name')->where('access_device_id', $device->id)->where('status', DeviceCommand::QUEUED)->orderBy('id')->first();
+            $command?->forceFill(['status' => DeviceCommand::SENT, 'sent_at' => now()])->save();
+
+            return $command;
+        });
+        if (! $sent) {
+            return null;
+        }
+        $this->devices->note('command_sent', $device, $serial, $ip, ['command' => $sent->id, 'kind' => $sent->kind, 'pin' => $sent->pin], quiet: false);
+
+        return ZkPushProtocol::command($sent->id, $sent->kind, $sent->pin, (string) $sent->member?->full_name);
+    }
+
+    /**
+     * What the device reported on its commands (devicecmd). Return 0 or more is done; a negative one failed. A late
+     * report on a command whose time ran out still counts. Unknown ids — another device's, or none — are ignored.
+     *
+     * @param  array<int, int>  $results
+     */
+    public function report(AccessDevice $device, array $results, string $serial, ?string $ip): void
+    {
+        foreach ($results as $id => $code) {
+            $command = DB::transaction(function () use ($device, $id, $code) {
+                $command = DeviceCommand::where('access_device_id', $device->id)->whereKey($id)
+                    ->whereIn('status', [DeviceCommand::SENT, DeviceCommand::EXPIRED])->lockForUpdate()->first();
+                if (! $command) {
+                    return null;
+                }
+                $command->forceFill(['status' => $code >= 0 ? DeviceCommand::DONE : DeviceCommand::FAILED, 'return_code' => $code, 'finished_at' => now()])->save();
+                if ($command->status === DeviceCommand::FAILED && $command->kind === 'user') {
+                    $this->cancelRest($command);
+                }
+                if ($command->status === DeviceCommand::DONE) {
+                    $this->enrollWhenComplete($command);
+                }
+
+                return $command;
+            });
+            if ($command) {
+                $this->devices->note($command->status === DeviceCommand::DONE ? 'command_done' : 'command_failed', $device, $serial, $ip,
+                    ['command' => $command->id, 'kind' => $command->kind, 'pin' => $command->pin, 'return' => $code], quiet: false);
+            }
+        }
+    }
+
+    /** Reception's view of a member's enrollment on the devices: the latest round, command by command. */
+    public static function progress(Member $member): array
+    {
+        $last = DeviceCommand::where('member_id', $member->id)->where('kind', 'user')->latest('id')->first();
+        if (! $last) {
+            return [];
+        }
+
+        return DeviceCommand::with('device:id,name')->where('member_id', $member->id)->where('access_device_id', $last->access_device_id)
+            ->where('id', '>=', $last->id)->orderBy('id')->limit(count(DeviceCommand::KINDS))->get()
+            ->map(fn (DeviceCommand $c) => [
+                'id' => $c->id, 'kind' => $c->kind, 'label' => DeviceCommand::KINDS[$c->kind] ?? $c->kind,
+                'status' => $c->status, 'status_label' => DeviceCommand::STATUS_LABELS[$c->status] ?? $c->status,
+                'return_code' => $c->return_code, 'pin' => $c->pin, 'device' => $c->device?->name,
+            ])->all();
+    }
+
+    /** A sent command not answered in its time is given up, and what was to follow an unanswered «add» with it. */
+    private function expire(AccessDevice $device): void
+    {
+        DeviceCommand::where('access_device_id', $device->id)->where('status', DeviceCommand::SENT)->get()
+            ->filter(fn (DeviceCommand $c) => $c->sent_at->lt(now()->subSeconds(DeviceCommand::WAIT_SECONDS[$c->kind] ?? 60)))
+            ->each(function (DeviceCommand $c) {
+                $c->forceFill(['status' => DeviceCommand::EXPIRED, 'finished_at' => now()])->save();
+                if ($c->kind === 'user') {
+                    $this->cancelRest($c);
+                }
+            });
+    }
+
+    /** The member is not on the device: taking a face or a finger for them is not sent. */
+    private function cancelRest(DeviceCommand $command): void
+    {
+        DeviceCommand::where('access_device_id', $command->access_device_id)->where('member_id', $command->member_id)
+            ->where('id', '>', $command->id)->where('status', DeviceCommand::QUEUED)
+            ->update(['status' => DeviceCommand::CANCELLED, 'finished_at' => now(), 'updated_at' => now()]);
+    }
+
+    /** Face and finger both taken on the device in this round: the member is enrolled, by whom pressed the button. */
+    private function enrollWhenComplete(DeviceCommand $command): void
+    {
+        if (! $command->member_id || $command->kind === 'user') {
+            return;
+        }
+        $round = DeviceCommand::where('member_id', $command->member_id)->where('access_device_id', $command->access_device_id)
+            ->where('kind', 'user')->where('id', '<', $command->id)->max('id');
+        $done = DeviceCommand::where('member_id', $command->member_id)->where('access_device_id', $command->access_device_id)
+            ->where('id', '>', (int) $round)->where('status', DeviceCommand::DONE)->whereIn('kind', ['enroll_face', 'enroll_finger'])
+            ->distinct()->count('kind');
+        if ($done < 2) {
+            return;
+        }
+        $member = Member::whereKey($command->member_id)->lockForUpdate()->first();
+        if ($member && ! $member->isEnrolled()) {
+            $member->forceFill(['enrolled_at' => now(), 'enrolled_by' => $command->created_by])->save();
+        }
+    }
+}

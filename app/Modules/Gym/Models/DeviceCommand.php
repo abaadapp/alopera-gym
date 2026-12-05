@@ -1,0 +1,83 @@
+<?php
+
+namespace App\Modules\Gym\Models;
+
+use App\Core\Tenancy\BelongsToTenant;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * A command for a ZKTeco PUSH device: put a member on it, or open its screen to take the member's face or finger.
+ * The device takes one with getrequest and answers it with devicecmd (ZkPushCommands). There is no delete among the
+ * kinds, and none can be written: the wire text is built from the kind (ZkPushProtocol::command), never stored.
+ */
+class DeviceCommand extends Model
+{
+    use BelongsToTenant;
+
+    /** The kinds, in the order an enrollment sends them, with the owner's words. */
+    public const KINDS = [
+        'user' => 'إضافة المشترك إلى الجهاز',
+        'enroll_face' => 'تسجيل بصمة الوجه',
+        'enroll_finger' => 'تسجيل بصمة الإصبع',
+    ];
+
+    public const QUEUED = 'queued';
+
+    public const SENT = 'sent';
+
+    public const DONE = 'done';
+
+    public const FAILED = 'failed';
+
+    public const EXPIRED = 'expired';
+
+    public const CANCELLED = 'cancelled';
+
+    public const OPEN = [self::QUEUED, self::SENT];
+
+    /**
+     * How long a sent command is waited for: putting a user on the device is at once; an enrollment waits for the
+     * person in front of the screen (the device itself gives up after its retries).
+     */
+    public const WAIT_SECONDS = ['user' => 60, 'enroll_face' => 180, 'enroll_finger' => 180];
+
+    public const STATUS_LABELS = [
+        self::QUEUED => 'بالانتظار',
+        self::SENT => 'على الجهاز الآن',
+        self::DONE => 'تم',
+        self::FAILED => 'لم يتم',
+        self::EXPIRED => 'انتهى الوقت',
+        self::CANCELLED => 'أُلغي',
+    ];
+
+    protected $table = 'gym_device_commands';
+
+    protected $guarded = ['id', 'tenant_id'];
+
+    protected function casts(): array
+    {
+        return ['sent_at' => 'datetime', 'finished_at' => 'datetime', 'return_code' => 'integer'];
+    }
+
+    public function device(): BelongsTo
+    {
+        return $this->belongsTo(AccessDevice::class, 'access_device_id');
+    }
+
+    public function member(): BelongsTo
+    {
+        return $this->belongsTo(Member::class);
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function isOpen(): bool
+    {
+        return in_array($this->status, self::OPEN, true);
+    }
+}

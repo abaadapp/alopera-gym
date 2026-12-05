@@ -9,6 +9,7 @@ use App\Modules\Gym\Http\Controllers\GiftController;
 use App\Modules\Gym\Http\Controllers\LoyaltyController;
 use App\Modules\Gym\Http\Controllers\MemberController;
 use App\Modules\Gym\Http\Controllers\MemberCredentialController;
+use App\Modules\Gym\Http\Controllers\MemberDeviceController;
 use App\Modules\Gym\Http\Controllers\MemberDocumentController;
 use App\Modules\Gym\Http\Controllers\MemberNoteController;
 use App\Modules\Gym\Http\Controllers\MembershipController;
@@ -47,6 +48,8 @@ Route::get('/members/{member}/edit', [MemberController::class, 'edit'])->middlew
 Route::put('/members/{member}', [MemberController::class, 'update'])->middleware('can:members.manage')->name('members.update');
 Route::delete('/members/{member}', [MemberController::class, 'destroy'])->middleware('can:members.delete')->name('members.destroy');
 Route::post('/members/{member}/portal-password', [MemberController::class, 'portalPassword'])->middleware('can:members.manage')->name('members.portal-password');
+Route::get('/members/{member}/device-enrollment', [MemberDeviceController::class, 'show'])->middleware('can:members.manage')->name('members.device-enrollment');
+Route::post('/members/{member}/device-enrollment', [MemberDeviceController::class, 'store'])->middleware(['can:members.manage', 'throttle:20,1'])->name('members.device-enrollment.store');
 Route::post('/members/{member}/enroll', [MemberController::class, 'enroll'])->middleware('can:members.manage')->name('members.enroll');
 Route::post('/members/{member}/rotate-qr', [MemberController::class, 'rotateQr'])->middleware('can:members.manage')->name('members.rotate-qr');
 

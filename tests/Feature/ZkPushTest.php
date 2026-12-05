@@ -15,7 +15,7 @@ use Tests\TestCase;
 
 /**
  * ZKTeco PUSH, phase 1 (docs/DEVICES.md): the club's SpeedFace-V5L (pushver 2.4.1, DeviceType=att) shakes hands,
- * describes itself and keeps in touch over HTTPS. Nothing is ever sent to it, no fingerprint or face data is kept,
+ * describes itself and keeps in touch over HTTPS. Nothing is sent to it that reception did not ask for (ZkPushCommandsTest), no fingerprint or face data is kept,
  * and its attendance records wait on the device for phase 2.
  */
 class ZkPushTest extends TestCase
@@ -93,7 +93,7 @@ class ZkPushTest extends TestCase
         $this->assertStringNotContainsString('123456', json_encode($device->settings));
     }
 
-    public function test_getrequest_never_carries_a_command(): void
+    public function test_getrequest_carries_no_command_while_none_is_queued(): void
     {
         $club = $this->club();
         $device = $this->pushDevice($club);
