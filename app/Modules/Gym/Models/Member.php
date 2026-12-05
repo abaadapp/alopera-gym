@@ -5,6 +5,7 @@ namespace App\Modules\Gym\Models;
 use App\Core\Audit\Auditable;
 use App\Core\Support\ImageStore;
 use App\Core\Tenancy\BelongsToTenant;
+use App\Core\Tenancy\TenantContext;
 use App\Models\Branch;
 use App\Modules\Finance\Contracts\Billable;
 use App\Modules\Finance\Models\Invoice;
@@ -90,6 +91,23 @@ class Member extends Authenticatable implements Billable
     {
         return $this->enrolled_at !== null;
     }
+
+    /**
+     * May the member's face and fingerprint be taken (تفعيل المشترك)? Only with a paid membership that has not ended:
+     * active, frozen or scheduled, ending today or later in the club's day. Unpaid, expired and cancelled do not count.
+     */
+    public function hasPaidMembership(): bool
+    {
+        $zone = app(TenantContext::class)->get()?->timezone ?: (string) config('app.timezone');
+
+        return $this->memberships()
+            ->whereIn('status', [Membership::ACTIVE, Membership::FROZEN, Membership::SCHEDULED])
+            ->whereDate('ends_on', '>=', now($zone)->toDateString())
+            ->exists();
+    }
+
+    /** The owner's words for why a member without one may not be enrolled. */
+    public const NO_MEMBERSHIP_TO_ENROLL = 'لا يمكن تسجيل بصمة مشترك ليس عنده عضوية مدفوعة سارية. بِع له اشتراكًا أولًا.';
 
     /** «إيقاف مؤقت» on the door device: kept on it, let in no more until «إعادة التفعيل». */
     public function isDeviceSuspended(): bool

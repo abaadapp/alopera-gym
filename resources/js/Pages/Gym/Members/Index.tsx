@@ -132,7 +132,7 @@ export default function MembersIndex({ members, filters }: { members: Paginated<
 }
 
 interface DeviceStep { id: number; kind: string; label: string; status: string; status_label: string; return_code: number | null }
-interface DeviceState { enrolled: boolean; pin: string; devices: { id: number; name: string; online: boolean }[]; steps: DeviceStep[] }
+interface DeviceState { enrolled: boolean; eligible: boolean; ineligible_reason: string | null; pin: string; devices: { id: number; name: string; online: boolean }[]; steps: DeviceStep[] }
 
 const STEP_TONE: Record<string, 'gray' | 'blue' | 'green' | 'red' | 'amber'> = { queued: 'gray', sent: 'blue', done: 'green', failed: 'red', expired: 'amber', cancelled: 'gray' };
 
@@ -192,7 +192,7 @@ function EnrollModal({ member, onClose }: { member: MemberRow; onClose: () => vo
                 ) : (
                     <>
                         <Button variant="outline" onClick={onClose} disabled={form.processing}>إغلاق</Button>
-                        <Button variant="outline" loading={form.processing} disabled={!form.data.face || !form.data.fingerprint} onClick={submit}>تفعيل يدويًا</Button>
+                        <Button variant="outline" loading={form.processing} disabled={!form.data.face || !form.data.fingerprint || state?.eligible === false} onClick={submit}>تفعيل يدويًا</Button>
                     </>
                 )
             }
@@ -204,6 +204,9 @@ function EnrollModal({ member, onClose }: { member: MemberRow; onClose: () => vo
                 </p>
 
                 {state?.enrolled && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-emerald-800">تم تسجيل الوجه والإصبع، وتفعّل المشترك.</p>}
+                {state && !state.enrolled && !state.eligible && (
+                    <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-800">{state.ineligible_reason}</p>
+                )}
 
                 {state && state.devices.length > 0 && !state.enrolled && (
                     <section className="space-y-3 rounded-xl border border-[#e5e7eb] p-4">
@@ -226,7 +229,7 @@ function EnrollModal({ member, onClose }: { member: MemberRow; onClose: () => vo
                             </ol>
                         )}
                         {error && <p className="text-xs text-red-600">{error}</p>}
-                        <Button icon={<Fingerprint className="size-4" />} loading={busy || running} disabled={!deviceId || running} onClick={start}>
+                        <Button icon={<Fingerprint className="size-4" />} loading={busy || running} disabled={!deviceId || running || !state.eligible} onClick={start}>
                             {state.steps.length ? 'إعادة المحاولة' : 'ابدأ على الجهاز'}
                         </Button>
                     </section>
