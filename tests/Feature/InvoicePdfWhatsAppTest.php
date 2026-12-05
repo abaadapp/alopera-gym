@@ -143,9 +143,16 @@ class InvoicePdfWhatsAppTest extends TestCase
         $this->assertSame(['سارة', 'حصص خاصة', '12.340 OMR'], array_slice($message->template_params, 0, 3));
         $this->assertStringContainsString('/pay/', $message->template_params[3]);
 
-        // Someone with no member file: from the staff phone.
+        // Someone with no member file (a new subscriber, a walk-in): from the club's number too, to the invoice's phone.
         $this->post(route('club.payment-links.store'), ['amount' => '5.000', 'description' => 'منتج', 'customer_name' => 'زائرة', 'customer_phone' => '99887766', 'valid_days' => 7])->assertSessionHasNoErrors();
         $other = $this->asTenant($club, fn () => PaymentLink::latest('id')->first());
-        $this->post(route('club.payment-links.send', $other))->assertSessionHas('error');
+        $this->post(route('club.payment-links.send', $other))->assertSessionHas('success');
+        $sent = $this->asTenant($club, fn () => Message::where('template_key', 'payment_link')->latest('id')->first());
+        $this->assertSame(['96899887766', 'زائرة'], [$sent->to_phone, $sent->template_params[0]]);
+
+        // No phone at all: said so, nothing queued.
+        $this->post(route('club.payment-links.store'), ['amount' => '5.000', 'description' => 'منتج', 'customer_name' => 'بلا رقم', 'valid_days' => 7])->assertSessionHasNoErrors();
+        $none = $this->asTenant($club, fn () => PaymentLink::latest('id')->first());
+        $this->post(route('club.payment-links.send', $none))->assertSessionHas('error');
     }
 }
