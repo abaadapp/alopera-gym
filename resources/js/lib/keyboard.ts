@@ -18,6 +18,8 @@ export function watchOnScreenKeyboard(): void {
     const measure = () => {
         const hidden = window.innerHeight - viewport.height - viewport.offsetTop;
         root.style.setProperty('--kb', `${hidden > MIN_KEYBOARD ? Math.round(hidden) : 0}px`);
+        // The phone's bottom bar steps aside while the keyboard is up (PhoneTabBar).
+        root.toggleAttribute('data-kb', hidden > MIN_KEYBOARD);
     };
     measure();
     viewport.addEventListener('resize', measure);

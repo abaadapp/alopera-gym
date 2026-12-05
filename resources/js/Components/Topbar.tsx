@@ -3,6 +3,8 @@ import { Link, router } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
 import { Bell, Blocks, BriefcaseBusiness, Building2, DatabaseBackup, Check, CheckCheck, ChevronDown, Clock, CreditCard, FileText, FolderOpen, Globe, LayoutGrid, LoaderCircle, Lock, Mail, Menu, MessageCircle, Package, PlusCircle, Search, ShoppingBag, Store, Ticket, Users, Wallet } from 'lucide-react';
 import { Dropdown, DropdownAction, DropdownItem, DropdownLabel, DropdownSeparator } from '@/Components/ui/Dropdown';
+import InstallAppModal from '@/Components/InstallAppModal';
+import { isStandalone } from '@/lib/staff-app';
 import { useCan, useShared } from '@/hooks/useShared';
 import { NAV } from '@/lib/nav';
 import { cn } from '@/lib/cn';
@@ -285,57 +287,66 @@ function UserMenu({ unread }: { unread: number }) {
     const { auth, tenant } = useShared();
     const can = useCan();
     const user = auth?.user;
+    const [installOpen, setInstallOpen] = useState(false);
     if (!user) return null;
 
     return (
-        <Dropdown
-            hover
-            label="حساب المستخدم"
-            panelClassName="w-72 p-2"
-            trigger={({ open }) => (
-                <span className={cn('flex items-center gap-2 rounded-[10px] px-1.5 py-1 transition-colors hover:bg-[rgba(17,17,17,0.045)]', open && 'bg-[rgba(17,17,17,0.045)]')}>
-                    <Avatar name={user.name} />
-                    <span className="hidden text-start sm:block">
-                        <span className="block max-w-[10rem] truncate text-[13px] font-medium leading-tight text-[#111]">{user.name}</span>
-                        <span className="block max-w-[10rem] truncate text-[11px] leading-tight text-[#9ca3af]">{user.role}</span>
+        <>
+            <Dropdown
+                hover
+                label="حساب المستخدم"
+                panelClassName="w-72 p-2"
+                trigger={({ open }) => (
+                    <span className={cn('flex items-center gap-2 rounded-[10px] px-1.5 py-1 transition-colors hover:bg-[rgba(17,17,17,0.045)]', open && 'bg-[rgba(17,17,17,0.045)]')}>
+                        <Avatar name={user.name} />
+                        <span className="hidden text-start sm:block">
+                            <span className="block max-w-[10rem] truncate text-[13px] font-medium leading-tight text-[#111]">{user.name}</span>
+                            <span className="block max-w-[10rem] truncate text-[11px] leading-tight text-[#9ca3af]">{user.role}</span>
+                        </span>
+                        <ChevronDown className="hidden size-3.5 text-[#9ca3af] sm:block" />
                     </span>
-                    <ChevronDown className="hidden size-3.5 text-[#9ca3af] sm:block" />
-                </span>
-            )}
-        >
-            {(close) => (
-                <>
-                    <div className="flex items-center gap-3 px-1.5 pb-2 pt-1">
-                        <Avatar name={user.name} size={40} />
-                        <div className="min-w-0 text-start">
-                            <p className="truncate text-[14px] font-bold text-[#111]">{user.name}</p>
-                            <p className="truncate text-[12px] text-[#6b7280]" dir="ltr">{user.email}</p>
-                            <p className="truncate text-[12px] text-[#9ca3af]">{[user.role, auth?.branch?.current?.name, tenant?.name].filter(Boolean).join(' · ')}</p>
+                )}
+            >
+                {(close) => (
+                    <>
+                        <div className="flex items-center gap-3 px-1.5 pb-2 pt-1">
+                            <Avatar name={user.name} size={40} />
+                            <div className="min-w-0 text-start">
+                                <p className="truncate text-[14px] font-bold text-[#111]">{user.name}</p>
+                                <p className="truncate text-[12px] text-[#6b7280]" dir="ltr">{user.email}</p>
+                                <p className="truncate text-[12px] text-[#9ca3af]">{[user.role, auth?.branch?.current?.name, tenant?.name].filter(Boolean).join(' · ')}</p>
+                            </div>
                         </div>
-                    </div>
-                    <DropdownSeparator />
-                    <DropdownItem href={route('club.account.show')} className={accountRow} onClick={close}>
-                        حسابي
-                    </DropdownItem>
-                    <DropdownItem href={route('club.notifications.index')} className={accountRow} onClick={close}>
-                        <span className="flex-1">الإشعارات</span>
-                        {unread > 0 && <span className="rounded-full bg-[#dc2626] px-1.5 text-[10px] font-semibold leading-4 text-white">{unread > 99 ? '99+' : unread}</span>}
-                    </DropdownItem>
-                    <DropdownItem className={accountRow} onClick={() => { close(); router.post(route('club.staff-attendance.punch'), {}, { preserveScroll: true }); }}>
-                        تسجيل حضور/انصراف
-                    </DropdownItem>
-                    {SETTINGS_PERMISSIONS.some(can) && (
-                        <DropdownItem href={route('club.settings.index')} className={accountRow} onClick={close}>
-                            الإعدادات
+                        <DropdownSeparator />
+                        <DropdownItem href={route('club.account.show')} className={accountRow} onClick={close}>
+                            حسابي
                         </DropdownItem>
-                    )}
-                    <DropdownSeparator />
-                    <DropdownItem destructive className="justify-center text-[14px] font-semibold" onClick={() => router.post(route('logout'))}>
-                        تسجيل الخروج
-                    </DropdownItem>
-                </>
-            )}
-        </Dropdown>
+                        <DropdownItem href={route('club.notifications.index')} className={accountRow} onClick={close}>
+                            <span className="flex-1">الإشعارات</span>
+                            {unread > 0 && <span className="rounded-full bg-[#dc2626] px-1.5 text-[10px] font-semibold leading-4 text-white">{unread > 99 ? '99+' : unread}</span>}
+                        </DropdownItem>
+                        <DropdownItem className={accountRow} onClick={() => { close(); router.post(route('club.staff-attendance.punch'), {}, { preserveScroll: true }); }}>
+                            تسجيل حضور/انصراف
+                        </DropdownItem>
+                        {!isStandalone() && (
+                            <DropdownItem className={accountRow} onClick={() => { close(); setInstallOpen(true); }}>
+                                تثبيت التطبيق على الجوال
+                            </DropdownItem>
+                        )}
+                        {SETTINGS_PERMISSIONS.some(can) && (
+                            <DropdownItem href={route('club.settings.index')} className={accountRow} onClick={close}>
+                                الإعدادات
+                            </DropdownItem>
+                        )}
+                        <DropdownSeparator />
+                        <DropdownItem destructive className="justify-center text-[14px] font-semibold" onClick={() => router.post(route('logout'))}>
+                            تسجيل الخروج
+                        </DropdownItem>
+                    </>
+                )}
+            </Dropdown>
+            <InstallAppModal open={installOpen} onClose={() => setInstallOpen(false)} />
+        </>
     );
 }
 
