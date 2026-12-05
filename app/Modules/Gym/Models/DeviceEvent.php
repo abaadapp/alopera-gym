@@ -29,9 +29,14 @@ class DeviceEvent extends Model
         'device_disabled' => ['warning', 'جهاز موقوف حاول الاتصال، ورُفض'],
         'insecure' => ['error', 'رُفض اتصال غير مشفّر: يجب أن يتصل الجهاز عبر HTTPS'],
         'too_large' => ['error', 'رُفض طلب أكبر من المسموح'],
+        'records_received' => ['info', 'وصلت سجلات دخول من الجهاز'],
+        'records_skipped' => ['warning', 'أرسل الجهاز أسطرًا ليست سجلات دخول صحيحة، ولم تُحفظ'],
         'upload_deferred' => ['warning', 'حاول الجهاز إرسال سجلات لا يستقبلها النظام بعد؛ تبقى محفوظة في الجهاز'],
         'biometric_discarded' => ['info', 'أرسل الجهاز بيانات بصمة أو وجه، ولم تُحفظ'],
         'unexpected' => ['warning', 'طلب غير متوقع من الجهاز'],
+        'command_sent' => ['info', 'أُرسل أمر إلى الجهاز'],
+        'command_done' => ['info', 'نفّذ الجهاز الأمر'],
+        'command_failed' => ['error', 'لم ينفّذ الجهاز الأمر'],
     ];
 
     protected $table = 'gym_device_events';

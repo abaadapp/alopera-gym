@@ -15,6 +15,7 @@ use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Models\StaffAttendance;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
@@ -152,17 +153,31 @@ final class AccessControlService
      */
     public function checkIn(?Member $member, string $method, ?AccessDevice $device = null, ?string $credentialHint = null): AccessDecision
     {
+        return $this->recordEntry($member, $method, $device, $credentialHint)[0];
+    }
+
+    /**
+     * checkIn() for an entry that happened at $at (a record a device kept and sent later, as a ZKTeco PUSH terminal
+     * does): judged by the membership on that day of the club, counted against the entries before it, and logged at
+     * that time. Returns the decision and the row written.
+     *
+     * @return array{0: AccessDecision, 1: CheckIn}
+     */
+    public function recordEntry(?Member $member, string $method, ?AccessDevice $device = null, ?string $credentialHint = null, ?CarbonInterface $at = null): array
+    {
+        $at = CarbonImmutable::instance($at ?? now());
+        $day = CarbonImmutable::parse($at->setTimezone($this->zone())->toDateString());
         $decision = $device && ! $device->acceptsMembers()
             ? AccessDecision::deny('device_not_for_members', $member)
-            : $this->evaluate($member);
+            : $this->evaluate($member, $day);
 
-        return DB::transaction(function () use ($decision, $member, $method, $device, $credentialHint) {
+        return DB::transaction(function () use ($decision, $member, $method, $device, $credentialHint, $at) {
             $entering = $device?->direction !== 'out';
-            if ($decision->allowed && $member && $entering && $this->isRepeatEntry($member)) {
+            if ($decision->allowed && $member && $entering && $this->isRepeatEntry($member, $at)) {
                 $decision = $decision->asDuplicate();
             }
 
-            CheckIn::create([
+            $row = CheckIn::create([
                 // Where it happened: the device's branch, else the branch of the staff at reception, else the member's.
                 'branch_id' => $device?->branch_id ?? app(BranchContext::class)->id() ?? $member?->branch_id,
                 'member_id' => $member?->id,
@@ -174,20 +189,22 @@ final class AccessControlService
                 'reason' => $decision->reason,
                 'credential_hint' => $credentialHint,
                 'performed_by' => Auth::guard('web')->id(),
-                'checked_in_at' => now(),
+                'checked_in_at' => $at,
             ]);
 
             if ($decision->allowed && ! $decision->isDuplicate() && $member) {
-                $member->forceFill(['last_check_in_at' => now()])->saveQuietly();
-                $this->markTodaysBookingsAttended($member);
+                if (! $member->last_check_in_at || $member->last_check_in_at->lt($at)) {
+                    $member->forceFill(['last_check_in_at' => $at])->saveQuietly();
+                }
+                $this->markBookingsAttended($member, $at);
             }
 
-            return $decision;
+            return [$decision, $row];
         });
     }
 
-    /** An allowed entry of this member inside the duplicate window. Locks the member so two simultaneous reads count once. */
-    private function isRepeatEntry(Member $member): bool
+    /** An allowed entry of this member inside the duplicate window before $at. Locks the member so two simultaneous reads count once. */
+    private function isRepeatEntry(Member $member, CarbonImmutable $at): bool
     {
         $minutes = (int) $this->tenants->require()->setting('duplicate_scan_minutes', 5);
         if ($minutes <= 0) {
@@ -197,17 +214,17 @@ final class AccessControlService
         Member::whereKey($member->id)->lockForUpdate()->first();
 
         return CheckIn::where('member_id', $member->id)->where('result', 'allowed')->where('direction', 'in')
-            ->where('checked_in_at', '>=', now()->subMinutes($minutes))->exists();
+            ->whereBetween('checked_in_at', [$at->subMinutes($minutes), $at])->exists();
     }
 
-    private function markTodaysBookingsAttended(Member $member): void
+    private function markBookingsAttended(Member $member, CarbonImmutable $at): void
     {
         $window = (int) $this->tenants->require()->setting('checkin_class_window_minutes', 60);
 
         Booking::where('member_id', $member->id)
             ->where('status', Booking::BOOKED)
-            ->whereHas('session', fn ($q) => $q->whereBetween('starts_at', [now()->subMinutes(15), now()->addMinutes($window)]))
-            ->update(['status' => Booking::ATTENDED, 'attended_at' => now(), 'updated_at' => now()]);
+            ->whereHas('session', fn ($q) => $q->whereBetween('starts_at', [$at->subMinutes(15), $at->addMinutes($window)]))
+            ->update(['status' => Booking::ATTENDED, 'attended_at' => $at, 'updated_at' => now()]);
     }
 
     /**
@@ -240,30 +257,33 @@ final class AccessControlService
      * is locked), and a punch within the duplicate window of her last one — a double scan on the reader — is
      * ignored, so it can neither open a second record nor clock her out the moment she clocked in.
      */
-    public function staffPunch(User $user, ?AccessDevice $device = null, string $method = 'manual'): StaffAttendance
+    public function staffPunch(User $user, ?AccessDevice $device = null, string $method = 'manual', ?CarbonInterface $at = null): StaffAttendance
     {
-        return DB::transaction(function () use ($user, $device, $method) {
+        $at = CarbonImmutable::instance($at ?? now());
+
+        return DB::transaction(function () use ($user, $device, $method, $at) {
             User::whereKey($user->id)->lockForUpdate()->first();
 
             $window = (int) ($this->tenants->require()->settings['payroll']['punch_window_seconds'] ?? 60);
             $last = StaffAttendance::where('user_id', $user->id)->latest('clock_in_at')->first();
             $lastPunch = $last ? max($last->clock_in_at, $last->clock_out_at ?? $last->clock_in_at) : null;
-            if ($last && $window > 0 && abs($lastPunch->diffInSeconds(now())) < $window) {
+            if ($last && $window > 0 && abs($lastPunch->diffInSeconds($at)) < $window) {
                 return $last;
             }
 
             // Open today, or open since last night within a shift's length: a shift that ends after midnight closes
             // where it began instead of opening the next day's record (and leaving its own open).
-            $since = min(now()->startOfDay(), now()->subHours(self::OVERNIGHT_SHIFT_HOURS));
+            $since = min($at->startOfDay(), $at->subHours(self::OVERNIGHT_SHIFT_HOURS));
             $open = StaffAttendance::where('user_id', $user->id)
                 ->whereNull('clock_out_at')
                 ->where('clock_in_at', '>=', $since)
+                ->where('clock_in_at', '<=', $at)
                 ->lockForUpdate()
                 ->latest('clock_in_at')
                 ->first();
 
             if ($open) {
-                $open->forceFill(['clock_out_at' => now()])->save();
+                $open->forceFill(['clock_out_at' => $at])->save();
 
                 return $open;
             }
@@ -272,7 +292,7 @@ final class AccessControlService
                 'user_id' => $user->id,
                 'branch_id' => $device?->branch_id ?? app(BranchContext::class)->id($user),
                 'access_device_id' => $device?->id,
-                'clock_in_at' => now(),
+                'clock_in_at' => $at,
                 'method' => $method,
             ]);
         });

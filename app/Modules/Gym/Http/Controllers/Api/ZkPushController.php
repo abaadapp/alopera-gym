@@ -5,6 +5,8 @@ namespace App\Modules\Gym\Http\Controllers\Api;
 use App\Core\Tenancy\HomeGym;
 use App\Core\Tenancy\TenantContext;
 use App\Models\Tenant;
+use App\Modules\Gym\Access\ZkPush\ZkPushAttendance;
+use App\Modules\Gym\Access\ZkPush\ZkPushCommands;
 use App\Modules\Gym\Access\ZkPush\ZkPushDevices;
 use App\Modules\Gym\Access\ZkPush\ZkPushProtocol;
 use App\Modules\Gym\Models\AccessDevice;
@@ -12,12 +14,14 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 /**
- * ZKTeco PUSH (ADMS / Cloud Server), phase 1 (docs/DEVICES.md): the device listed in the panel by its serial number
- * shakes hands, describes itself and keeps in touch; the panel shows it online with its firmware, model and counts.
+ * ZKTeco PUSH (ADMS / Cloud Server, docs/DEVICES.md): the device listed in the panel by its serial number shakes
+ * hands, describes itself, keeps in touch and sends its entry records; the panel shows it online with its firmware,
+ * model and counts, and its records as members' entries and staff attendance (ZkPushAttendance).
  *
- * Read-only towards the device: getrequest is always answered "OK" — no command is ever sent, so no user, fingerprint
- * or face on it is added, changed or deleted. Of what it uploads, only its own description is kept: fingerprint and
- * face data are dropped unread, and attendance records are refused (they stay on the device) until phase 2.
+ * Commands: getrequest is answered with the next command reception queued — add a member, open the screen for their
+ * face or finger (ZkPushCommands, DeviceCommand::KINDS: never a delete) — and devicecmd brings the device's report on
+ * it. Of what it uploads, its own description and its entry records are kept: fingerprint and face data are dropped
+ * unread, and other logs are refused (they stay on the device).
  *
  * Every path: a serial listed for an active device of the gym, over HTTPS, with a body of bounded size.
  */
@@ -26,7 +30,7 @@ final class ZkPushController
     /** The device is written to at most this often while nothing about it changes. */
     private const TOUCH_SECONDS = 30;
 
-    public function __construct(private readonly ZkPushDevices $devices, private readonly TenantContext $tenants) {}
+    public function __construct(private readonly ZkPushDevices $devices, private readonly TenantContext $tenants, private readonly ZkPushCommands $commands, private readonly ZkPushAttendance $attendance) {}
 
     public function __invoke(Request $request, string $path): Response
     {
@@ -73,6 +77,7 @@ final class ZkPushController
                 $path === 'cdata' && $request->isMethod('GET') => $this->handshake($request, $device, $serial),
                 $path === 'cdata' => $this->upload($request, $device, $serial, $ip, $body),
                 $path === 'getrequest' => $this->poll($request, $device, $serial, $ip),
+                $path === 'devicecmd' && $request->isMethod('POST') => $this->reported($device, $serial, $ip, $body),
                 $path === 'ping' => $this->text('OK'),
                 default => $this->unexpected($request, $path, $device, $serial, $ip),
             };
@@ -93,7 +98,7 @@ final class ZkPushController
         return $this->text(ZkPushProtocol::handshake(strtoupper($serial), $this->tenants->require()->timezone ?: (string) config('app.timezone')));
     }
 
-    /** `POST cdata?table=…`: its own description is kept; biometric data is dropped; records wait for phase 2. */
+    /** `POST cdata?table=…`: its own description and entry records are kept; biometric data is dropped; other logs wait. */
     private function upload(Request $request, AccessDevice $device, string $serial, string $ip, string $body): Response
     {
         $table = strtoupper($this->short($request->query('table')) ?? '');
@@ -110,6 +115,10 @@ final class ZkPushController
             return $this->text('OK');
         }
 
+        if ($table === 'ATTLOG') {
+            return $this->attendance($device, $serial, $ip, $body);
+        }
+
         if (ZkPushProtocol::isBiometric($table)) {
             // Read only to be counted: the body is not parsed, stored or logged.
             $this->devices->note('biometric_discarded', $device, $serial, $ip, ['table' => $table, 'bytes' => strlen($body)]);
@@ -117,19 +126,46 @@ final class ZkPushController
             return $this->text('OK');
         }
 
-        // Attendance records, operation logs, user lists: not taken yet. Not acknowledged, so the device keeps them.
+        // Operation logs, user lists: not taken. Not acknowledged, so the device keeps them.
         $this->devices->note('upload_deferred', $device, $serial, $ip, ['table' => $table ?: null]);
 
         return $this->text('Not accepted yet', 503);
     }
 
-    /** `GET getrequest`: keeping in touch, sometimes with INFO (firmware and counts). Never a command. */
+    /**
+     * `POST cdata?table=ATTLOG`: entry records, kept once each and logged as entries or attendance. The answer counts
+     * the lines read, so the device moves past them; a line that is no record is noted and passed over with them.
+     */
+    private function attendance(AccessDevice $device, string $serial, string $ip, string $body): Response
+    {
+        $parsed = ZkPushProtocol::attendance($body, $this->tenants->require()->timezone ?: (string) config('app.timezone'));
+        $received = $this->attendance->receive($device, $parsed['records']);
+
+        if ($received['new'] > 0) {
+            $this->devices->note('records_received', $device, $serial, $ip, ['records' => $received['new']]);
+        }
+        if ($parsed['skipped'] > 0) {
+            $this->devices->note('records_skipped', $device, $serial, $ip, ['lines' => $parsed['skipped']]);
+        }
+
+        return $this->text('OK: '.(count($parsed['records']) + $parsed['skipped']));
+    }
+
+    /** `GET getrequest`: keeping in touch, sometimes with INFO (firmware and counts); the next command, if one waits. */
     private function poll(Request $request, AccessDevice $device, string $serial, string $ip): Response
     {
         if ($info = ZkPushProtocol::info($this->short($request->query('INFO'), 400))) {
             $this->remember($device, ['info' => $info, 'info_at' => now()->toIso8601String()]);
         }
         $this->checkFirmware($device, $serial, $ip);
+
+        return $this->text($this->commands->next($device, $serial, $ip) ?? 'OK');
+    }
+
+    /** `POST devicecmd`: the device's report on the commands it ran. */
+    private function reported(AccessDevice $device, string $serial, string $ip, string $body): Response
+    {
+        $this->commands->report($device, ZkPushProtocol::results($body), $serial, $ip);
 
         return $this->text('OK');
     }
@@ -138,8 +174,7 @@ final class ZkPushController
     {
         $this->devices->note('unexpected', $device, $serial, $ip, ['path' => mb_substr($path, 0, 40), 'method' => $request->method()]);
 
-        // devicecmd reports on a command; none is ever sent, so there is nothing to take — but it is not refused.
-        return $path === 'devicecmd' ? $this->text('OK') : $this->text('Not found', 404);
+        return $this->text('Not found', 404);
     }
 
     /** Last contact and address, written at most every TOUCH_SECONDS; back online and a new address are noted. */
