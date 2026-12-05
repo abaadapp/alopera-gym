@@ -13,6 +13,9 @@ use Illuminate\Support\Facades\Schema;
  *  - features / features_en: what the package includes, a list; sort: its place on the website.
  *  - whatsapp_group: the subscriber joins the club's WhatsApp group with the nutritionists for the subscription.
  *  - sessions_count may be 0 (a package without follow-up sessions): the column is unsigned already.
+ *
+ * @deploy-destructive-reviewed 2026-12-05: the one change() makes validity_days nullable with no default — it loosens
+ * the column (same smallint type, no rewrite), keeps every existing value and deletes nothing.
  */
 return new class extends Migration
 {
