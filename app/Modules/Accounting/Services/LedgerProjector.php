@@ -32,7 +32,7 @@ use Throwable;
  *   credit note          Dr returns & allowances, Dr VAT payable    Cr receivable
  *                        (on a gift still owed: Dr gifts not yet used instead of returns)
  *   gift invoice         Dr receivable   Cr gifts not yet used (a liability: deferred revenue), Cr VAT payable
- *   gift redeemed        Dr gifts not yet used                     Cr membership revenue (what is left of it)
+ *   gift redeemed        Dr gifts not yet used                     Cr membership revenue (what is left of it; a package: PT revenue)
  *   gift closed unused   Dr gifts not yet used                     Cr expired gifts revenue (expired, or refunded in part)
  *   expense              Dr the category's account                  Cr the cash or bank account that paid it (edits and deletes reverse)
  *
@@ -337,7 +337,8 @@ final class LedgerProjector
     }
 
     /**
-     * A gift leaves the liability once (#192): redeemed, it becomes membership revenue; closed unused (its window
+     * A gift leaves the liability once (#192): redeemed, it becomes membership revenue (a package gift: personal-training
+     * revenue); closed unused (its window
      * passed, or finance refunded it in part), what is left of it is income. The amount is what its invoice put there
      * (net of tax) less the credit notes issued while it was still owed; what is credited later comes out of revenue.
      * VAT was charged on the gift's invoice when it was sold, so neither move carries tax.
@@ -381,7 +382,9 @@ final class LedgerProjector
     private function giftMove(GiftMembership $gift): ?array
     {
         [$event, $at, $to, $label] = match ($gift->status) {
-            GiftMembership::REDEEMED => ['redeem', $gift->redeemed_at, 'revenue_membership', 'استخدام الهدية'],
+            // A plan becomes membership revenue; a training or nutrition package, personal-training revenue (4102,
+            // where every package sold is credited, ChartOfAccounts::forInvoiceType('pt')).
+            GiftMembership::REDEEMED => ['redeem', $gift->redeemed_at, $gift->isPackage() ? 'revenue_pt' : 'revenue_membership', 'استخدام الهدية'],
             GiftMembership::EXPIRED => ['expire', $gift->expired_at, 'revenue_gift_breakage', 'انتهاء مهلة الهدية'],
             GiftMembership::REFUNDED => ['close', $gift->refunded_at, 'revenue_gift_breakage', 'ما بقي من الهدية بعد ردّ مبلغها'],
             default => [null, null, null, null],

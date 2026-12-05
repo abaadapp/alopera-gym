@@ -183,6 +183,18 @@ class Membership extends Model
         return ! $this->enforcesPlanType() || in_array($this->plan_snapshot['type'] ?? null, ['classes', 'combo'], true);
     }
 
+    /** A pass of N hours (plan_snapshot duration_unit «hour»): its one day, the door N hours from her first entry. */
+    public function isHourPass(): bool
+    {
+        return ($this->plan_snapshot['duration_unit'] ?? null) === 'hour';
+    }
+
+    /** The hours of an hour pass (at least one). */
+    public function passHours(): int
+    {
+        return max(1, (int) ($this->plan_snapshot['duration_value'] ?? 1));
+    }
+
     public function hasSessionsLeft(): bool
     {
         return $this->sessions_total === null || $this->sessions_used < $this->sessions_total;

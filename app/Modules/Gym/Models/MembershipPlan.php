@@ -5,6 +5,7 @@ namespace App\Modules\Gym\Models;
 use App\Core\Audit\Auditable;
 use App\Core\Support\SiteLanguage;
 use App\Core\Tenancy\BelongsToTenant;
+use App\Core\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -15,7 +16,18 @@ class MembershipPlan extends Model
 {
     use Auditable, BelongsToTenant, SoftDeletes;
 
-    public const UNITS = ['day', 'week', 'month', 'year'];
+    /**
+     * «hour»: a pass of N hours (owner's request, 2026-12-02). Its period is the single day it starts (starts_on =
+     * ends_on), and the door lets her in from her first entry that day until N hours after it
+     * (AccessControlService::hourPassOver).
+     */
+    public const UNITS = ['hour', 'day', 'week', 'month', 'year'];
+
+    /**
+     * The groups the website lists plans in, in this order (owner's request, 2026-12-02). Another group is one more
+     * line here (and its English in lang/en.json).
+     */
+    public const CATEGORIES = ['regular' => 'اشتراكات اللياقة والأجهزة', 'offer' => 'عروض الافتتاح'];
 
     public const TYPES = ['gym' => 'دخول النادي', 'classes' => 'حصص جماعية', 'combo' => 'شاملة'];
 
@@ -54,7 +66,7 @@ class MembershipPlan extends Model
 
     protected $guarded = ['id', 'tenant_id'];
 
-    protected $attributes = ['type' => 'gym', 'is_active' => true, 'is_public' => true, 'is_featured' => false, 'giftable' => true, 'freeze_allowed' => true, 'signup_fee' => 0, 'max_freeze_days' => 0, 'max_freezes' => 0, 'sort' => 0];
+    protected $attributes = ['category' => 'regular', 'type' => 'gym', 'is_active' => true, 'is_public' => true, 'is_featured' => false, 'giftable' => true, 'freeze_allowed' => true, 'signup_fee' => 0, 'max_freeze_days' => 0, 'max_freezes' => 0, 'sort' => 0];
 
     protected function casts(): array
     {
@@ -68,6 +80,8 @@ class MembershipPlan extends Model
             'is_featured' => 'boolean',
             'is_active' => 'boolean',
             'giftable' => 'boolean',
+            'offer_starts_on' => 'immutable_date',
+            'offer_ends_on' => 'immutable_date',
         ];
     }
 
@@ -81,14 +95,67 @@ class MembershipPlan extends Model
         return $query->where('is_active', true);
     }
 
+    /**
+     * On the website, the sign-up, the portal and the WhatsApp assistant: active, public, and inside its offer window
+     * (a plan sold between two dates is not listed before or after them).
+     */
     public function scopePublic(Builder $query): Builder
     {
-        return $query->where('is_active', true)->where('is_public', true);
+        return self::withinOffer($query->where('is_active', true)->where('is_public', true));
     }
 
-    /** Last day of a membership on this plan that starts on $start (inclusive). */
+    /** Plans whose offer window holds the club's today (a plan without a window always does). */
+    public static function withinOffer(Builder $query, ?CarbonImmutable $today = null): Builder
+    {
+        $day = ($today ?? self::clubToday())->toDateString();
+
+        return $query->where(fn ($q) => $q->whereNull('offer_starts_on')->orWhere('offer_starts_on', '<=', $day))
+            ->where(fn ($q) => $q->whereNull('offer_ends_on')->orWhere('offer_ends_on', '>=', $day));
+    }
+
+    /** Is the plan inside its offer window on $today (the club's day)? A plan without a window always is. */
+    public function onOffer(?CarbonImmutable $today = null): bool
+    {
+        $today ??= self::clubToday();
+
+        return ($this->offer_starts_on === null || $this->offer_starts_on->lte($today))
+            && ($this->offer_ends_on === null || $this->offer_ends_on->gte($today));
+    }
+
+    /** Why the plan cannot be sold today because of its offer window, or null when it can. */
+    public function offerRefusal(?CarbonImmutable $today = null): ?string
+    {
+        $today ??= self::clubToday();
+        if ($this->offer_starts_on !== null && $this->offer_starts_on->gt($today)) {
+            return 'عرض هذه الباقة يبدأ يوم '.$this->offer_starts_on->toDateString().'، ولا تُباع قبله.';
+        }
+        if ($this->offer_ends_on !== null && $this->offer_ends_on->lt($today)) {
+            return 'انتهى عرض هذه الباقة يوم '.$this->offer_ends_on->toDateString().'، ولم تعد تُباع.';
+        }
+
+        return null;
+    }
+
+    /** The club's date (its timezone), as a date of the app: the offer's dates are the club's days. */
+    public static function clubToday(): CarbonImmutable
+    {
+        $zone = app(TenantContext::class)->get()?->timezone ?: (string) config('app.timezone');
+
+        return CarbonImmutable::parse(CarbonImmutable::now($zone)->toDateString());
+    }
+
+    /** A pass of N hours: one day, the door open N hours from the first entry. */
+    public function isHourly(): bool
+    {
+        return $this->duration_unit === 'hour';
+    }
+
+    /** Last day of a membership on this plan that starts on $start (inclusive). An hour pass is its one day. */
     public function endDateFrom(CarbonImmutable $start): CarbonImmutable
     {
+        if ($this->duration_unit === 'hour') {
+            return $start;
+        }
         $end = match ($this->duration_unit) {
             'day' => $start->addDays($this->duration_value),
             'week' => $start->addWeeks($this->duration_value),
@@ -110,10 +177,11 @@ class MembershipPlan extends Model
         return $n.' '.$this->duration_unit.($n === 1 ? '' : 's');
     }
 
-    /** Arabic number agreement: «شهر»، «شهران»، «3 أشهر»، «12 شهرًا». */
+    /** Arabic number agreement: «شهر»، «شهران»، «3 أشهر»، «12 شهرًا»; «ساعة»، «ساعتان»، «3 ساعات»، «11 ساعة». */
     public function durationLabel(): string
     {
         $forms = [
+            'hour' => ['ساعة', 'ساعتان', 'ساعات', 'ساعة'],
             'day' => ['يوم', 'يومان', 'أيام', 'يومًا'],
             'week' => ['أسبوع', 'أسبوعان', 'أسابيع', 'أسبوعًا'],
             'month' => ['شهر', 'شهران', 'أشهر', 'شهرًا'],

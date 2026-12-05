@@ -9,6 +9,7 @@ use App\Modules\Finance\Models\Invoice;
 use App\Modules\Finance\Services\InvoiceService;
 use App\Modules\Gym\Events\PtSubscriptionActivated;
 use App\Modules\Gym\Models\ClassSession;
+use App\Modules\Gym\Models\GiftMembership;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\PtPackage;
 use App\Modules\Gym\Models\PtSession;
@@ -56,13 +57,14 @@ final class PtService
      *
      * @return array{0: PtSubscription, 1: array<string, mixed>}
      */
-    public function pendingForInvoice(Member $member, PtPackage $package, ?Trainer $trainer = null): array
+    public function pendingForInvoice(Member $member, PtPackage $package, ?Trainer $trainer = null, ?GiftMembership $gift = null): array
     {
-        if (! $package->is_active) {
+        // A paid gift is redeemed into the package it was bought for, even if that package is no longer sold.
+        if (! $gift && ! $package->is_active) {
             throw new BusinessRuleException('pt.package_inactive', 'الباقة غير متاحة.', 'pt_package_id');
         }
 
-        return DB::transaction(function () use ($member, $package, $trainer) {
+        return DB::transaction(function () use ($member, $package, $trainer, $gift) {
             // The same package waiting for payment is not sold again: a resent request (a double click) made two
             // subscriptions and two invoices.
             Member::whereKey($member->id)->lockForUpdate()->first();
@@ -70,22 +72,68 @@ final class PtService
             if ($waiting) {
                 throw new BusinessRuleException('pt.pending', 'للعضو هذه الباقة بانتظار الدفع'.($waiting->invoice ? ' (الفاتورة '.$waiting->invoice->number.')' : '').'. أكمل دفعها أو ألغِها قبل بيعها مرة أخرى.', 'pt_package_id');
             }
+            // A gift keeps the terms it was bought with, and was paid on its own invoice: the recipient's package costs
+            // nothing, so the money (and the coach's commission on it) is counted once.
+            $terms = $gift?->plan_snapshot ?? [];
+            $sessions = (int) ($gift ? ($terms['sessions_count'] ?? $package->sessions_count) : $package->sessions_count);
+            $price = $gift ? '0.000' : $package->price;
             $subscription = PtSubscription::create([
                 'member_id' => $member->id,
                 'pt_package_id' => $package->id,
-                'trainer_id' => $trainer?->id ?? $package->trainer_id,
+                'trainer_id' => $trainer?->id ?? ($gift ? ($terms['trainer_id'] ?? null) : null) ?? $package->trainer_id,
                 'status' => PtSubscription::PENDING,
-                'sessions_total' => $package->sessions_count,
-                'price' => $package->price,
+                'sessions_total' => $sessions,
+                'price' => $price,
                 'created_by' => Auth::guard('web')->id(),
             ]);
 
             return [$subscription, [
-                'description' => 'تدريب شخصي — '.$package->name.' ('.$package->sessions_count.' جلسات)',
-                'unit_price' => $package->price,
+                'description' => $gift
+                    ? 'هدية '.$gift->number.' — '.GiftMembership::KIND_LABELS[$gift->kind()].' — '.($terms['name'] ?? $package->name).' ('.($sessions === 0 ? 'دون جلسات متابعة' : $sessions.' جلسات').')'
+                    : $package->invoiceDescription(),
+                'unit_price' => $price,
                 'itemable' => $subscription,
             ]];
         });
+    }
+
+    /**
+     * A package gift redeemed (#192, package gifts; GiftService::redeem, which holds the gift's lock): the package sold
+     * to the recipient on a zero invoice that InvoiceService pays on issue, so ActivatePaidItems activates it by the
+     * only path there is. The gift names its subscription before that invoice is paid, so the activation reads the
+     * gift's terms (its validity), not the package's of today.
+     */
+    public function sellGift(Member $member, GiftMembership $gift, ?Trainer $trainer = null, ?int $branchId = null): PtSubscription
+    {
+        $package = PtPackage::withTrashed()->findOrFail($gift->pt_package_id);
+
+        return DB::transaction(function () use ($member, $gift, $package, $trainer, $branchId) {
+            [$subscription, $line] = $this->pendingForInvoice($member, $package, $trainer, $gift);
+            $gift->forceFill(['pt_subscription_id' => $subscription->id])->save();
+            $invoice = $this->invoices->issue($member, [$line], [
+                'type' => 'pt',
+                'branch_id' => $branchId ?? $member->branch_id,
+                'notes' => 'مدفوعة بهدية: الفاتورة '.(Invoice::whereKey($gift->invoice_id)->value('number') ?? '').'. لا مبلغ على المستلم.',
+            ]);
+
+            return $this->issuedOn($subscription, $invoice);
+        });
+    }
+
+    /**
+     * The last day of a subscription activated on $today, or null when it does not expire: a gift's validity as it was
+     * bought (days or months), else the package's.
+     */
+    public function expiryFor(PtSubscription $subscription, CarbonImmutable $today): ?CarbonImmutable
+    {
+        $package = PtPackage::withTrashed()->find($subscription->pt_package_id);
+        $gift = GiftMembership::where('pt_subscription_id', $subscription->id)->first(['id', 'plan_snapshot']);
+        $terms = $gift?->plan_snapshot ?? [];
+        if ($gift && (array_key_exists('validity_days', $terms) || array_key_exists('validity_months', $terms))) {
+            $package = (new PtPackage)->forceFill(['validity_days' => $terms['validity_days'] ?? null, 'validity_months' => $terms['validity_months'] ?? null]);
+        }
+
+        return $package?->expiryFrom($today);
     }
 
     /** The invoice the line of pendingForInvoice() was issued on. */
@@ -105,11 +153,14 @@ final class PtService
             return $subscription;
         }
 
-        $validity = (int) PtPackage::withTrashed()->whereKey($subscription->pt_package_id)->value('validity_days');
+        // No validity: no end date. A package without sessions and without an end date has nothing left to give once
+        // it is paid, so it completes at once; with an end date it stays active until then (expireDue), as the
+        // follow-up it is. A gift runs for the validity it was bought with.
+        $expires = $this->expiryFor($subscription, $today);
         $subscription->forceFill([
-            'status' => PtSubscription::ACTIVE,
+            'status' => (int) $subscription->sessions_total === 0 && $expires === null ? PtSubscription::COMPLETED : PtSubscription::ACTIVE,
             'starts_on' => $today,
-            'expires_on' => $today->addDays(max(1, $validity)),
+            'expires_on' => $expires,
             'activated_at' => now(),
         ])->save();
 
@@ -138,6 +189,9 @@ final class PtService
                 $this->fail('pt.expired', 'موعد الجلسة بعد انتهاء صلاحية الباقة.');
             }
 
+            if ((int) $subscription->sessions_total === 0) {
+                $this->fail('pt.no_follow_up', 'هذه الباقة بلا جلسات متابعة، فلا تُجدول عليها جلسة.');
+            }
             $booked = PtSession::where('pt_subscription_id', $subscription->id)
                 ->whereIn('status', [PtSession::SCHEDULED, PtSession::COMPLETED, PtSession::NO_SHOW])->count();
             if ($booked >= $subscription->sessions_total) {

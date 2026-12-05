@@ -16,7 +16,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * A plan bought for someone else (#192). Lifecycle:
+ * A plan or a package bought for someone else (#192; packages: client change request 2026-12-02). `kind` says what:
+ * a membership plan (membership_plan_id, redeemed into a membership), a personal-training package or a nutrition
+ * package (pt_package_id, redeemed into a PtSubscription). Its terms at purchase are in plan_snapshot either way.
+ * Lifecycle:
  *
  *   pending ──invoice paid (InvoicePaid)──▶ paid ──redeemed once──▶ redeemed
  *      │                                     │ │
@@ -61,6 +64,19 @@ class GiftMembership extends Model implements BranchOwned
 
     public const DEFAULT_REDEEM_DAYS = 90;
 
+    /** What a gift gives: a membership plan, or a package of the PT module (its `service`). */
+    public const KIND_MEMBERSHIP = 'membership';
+
+    public const KIND_TRAINING = 'training';
+
+    public const KIND_NUTRITION = 'nutrition';
+
+    public const KINDS = [self::KIND_MEMBERSHIP, self::KIND_TRAINING, self::KIND_NUTRITION];
+
+    public const KIND_LABELS = [self::KIND_MEMBERSHIP => 'اشتراك النادي', self::KIND_TRAINING => 'باقة تدريب شخصي', self::KIND_NUTRITION => 'باقة تغذية'];
+
+    public const KIND_LABELS_EN = [self::KIND_MEMBERSHIP => 'Club membership', self::KIND_TRAINING => 'Personal training package', self::KIND_NUTRITION => 'Nutrition package'];
+
     /** The languages the gift's WhatsApp message goes in, as the giver picks it (Meta's codes: ar, en). */
     public const LANGUAGES = ['ar' => 'العربية', 'en' => 'English'];
 
@@ -70,6 +86,8 @@ class GiftMembership extends Model implements BranchOwned
     protected $table = 'gym_gift_memberships';
 
     protected $guarded = ['id', 'tenant_id'];
+
+    protected $attributes = ['kind' => self::KIND_MEMBERSHIP];
 
     /**
      * Where the gift's WhatsApp message is (GiftWhatsApp::delivery), as the panel shows it. `sent` is WhatsApp having
@@ -107,6 +125,46 @@ class GiftMembership extends Model implements BranchOwned
             'phone_verified_at' => 'datetime',
             'is_anonymous' => 'boolean',
         ];
+    }
+
+    /** A gift of a PT or nutrition package (redeemed into a PtSubscription), not of a membership plan. */
+    public function isPackage(): bool
+    {
+        return in_array($this->kind, [self::KIND_TRAINING, self::KIND_NUTRITION], true);
+    }
+
+    public function kind(): string
+    {
+        return in_array($this->kind, self::KINDS, true) ? (string) $this->kind : self::KIND_MEMBERSHIP;
+    }
+
+    /** The plan's or package's name as bought, in the language asked (the Arabic one when it has no English one). */
+    public function itemName(string $language = 'ar'): string
+    {
+        $snapshot = $this->plan_snapshot ?? [];
+
+        return $language === 'en' ? (string) (($snapshot['name_en'] ?? null) ?: ($snapshot['name'] ?? '')) : (string) ($snapshot['name'] ?? '');
+    }
+
+    /**
+     * What the gift gives, as the recipient and staff read it: a plan's length, or a package's sessions and how long it
+     * is valid once redeemed. From the snapshot, so it says what was bought.
+     */
+    public function itemDuration(string $language = 'ar'): string
+    {
+        $s = $this->plan_snapshot ?? [];
+        if (! $this->isPackage()) {
+            $n = (int) ($s['duration_value'] ?? 0);
+
+            return $language === 'en' ? $n.' '.($s['duration_unit'] ?? '').($n === 1 ? '' : 's') : (string) ($s['duration_label'] ?? '');
+        }
+        $sessions = (int) ($s['sessions_count'] ?? 0);
+        $days = isset($s['validity_days']) ? (int) $s['validity_days'] : null;
+        if ($language === 'en') {
+            return $sessions.' session'.($sessions === 1 ? '' : 's').($days ? ' · valid '.$days.' day'.($days === 1 ? '' : 's') : '');
+        }
+
+        return $sessions.' '.($sessions >= 3 && $sessions <= 10 ? 'جلسات' : 'جلسة').($days ? ' · صالحة '.$days.' يومًا' : '');
     }
 
     /** The language the gift's WhatsApp message goes in: the giver's choice, Arabic for gifts from before it. */
@@ -208,6 +266,16 @@ class GiftMembership extends Model implements BranchOwned
     public function plan(): BelongsTo
     {
         return $this->belongsTo(MembershipPlan::class, 'membership_plan_id');
+    }
+
+    public function package(): BelongsTo
+    {
+        return $this->belongsTo(PtPackage::class, 'pt_package_id')->withTrashed();
+    }
+
+    public function ptSubscription(): BelongsTo
+    {
+        return $this->belongsTo(PtSubscription::class);
     }
 
     public function invoice(): BelongsTo

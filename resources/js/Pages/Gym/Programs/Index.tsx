@@ -22,6 +22,7 @@ type Program = {
     /** Its price on a customer invoice; null: not billed until set. */
     price: string | null;
     is_public: boolean;
+    in_programs_section: boolean;
     is_active: boolean;
     sort: number;
     schedules_count: number;
@@ -45,6 +46,7 @@ type FormData = {
     default_capacity: number | string;
     price: string;
     is_public: boolean;
+    in_programs_section: boolean;
     is_active: boolean;
     sort: number | string;
     image: File | null;
@@ -64,6 +66,7 @@ const empty: FormData = {
     default_capacity: 15,
     price: '',
     is_public: true,
+    in_programs_section: true,
     is_active: true,
     sort: 0,
     image: null,
@@ -101,6 +104,7 @@ export default function ProgramsIndex({ programs }: { programs: Program[] }) {
             default_capacity: p.default_capacity,
             price: p.price ?? '',
             is_public: p.is_public,
+            in_programs_section: p.in_programs_section ?? true,
             is_active: p.is_active,
             sort: p.sort,
             image: null,
@@ -278,7 +282,10 @@ export default function ProgramsIndex({ programs }: { programs: Program[] }) {
                         {editing?.image_download_url && !form.data.image && <a href={editing.image_download_url} className="mt-2 inline-block text-[13px] text-muted underline-offset-2 hover:text-ink hover:underline">{editing.image_has_original ? 'تنزيل الصورة الأصلية' : 'تنزيل الصورة'}</a>}
                     </Field>
                     <div className="space-y-2 sm:col-span-2">
-                        <Toggle checked={form.data.is_public} onChange={(v) => form.setData('is_public', v)} label="يظهر في الموقع" hint="صفحة البرامج وجدول الحصص العام" />
+                        <Toggle checked={form.data.is_public} onChange={(v) => form.setData('is_public', v)} label="يظهر في الموقع" hint="جدول الحصص العام، وقسم البرامج إن كان مفعّلًا أدناه" />
+                        {form.data.is_public && (
+                            <Toggle checked={form.data.in_programs_section} onChange={(v) => form.setData('in_programs_section', v)} label="يظهر في قسم البرامج" hint="أطفئيه لحصة تظهر في الجدول فقط دون أن تكون من برامج النادي" />
+                        )}
                         <Toggle checked={form.data.is_active} onChange={(v) => form.setData('is_active', v)} label="نشط" hint="البرامج الموقوفة لا تُضاف للجدول" />
                     </div>
                 </form>

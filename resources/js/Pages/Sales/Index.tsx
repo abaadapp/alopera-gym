@@ -16,7 +16,7 @@ interface Props {
     sales: Paginated<SaleRow>;
     period: Period;
     filters: Record<string, string | undefined>;
-    totals: { count: number; sold: string; cancelled: number; website_count: number; website_sold: string };
+    totals: { count: number; sold: string | null; cancelled: number; website_count: number; website_sold: string | null };
     options: { sources: Record<string, string>; states: Record<string, string>; methods: Record<string, string>; branches: Record<string, string> };
     can: { refund: boolean; orders: boolean; export: boolean; pos: boolean; websiteOnly: boolean };
 }
@@ -200,10 +200,10 @@ export default function SalesIndex({ sales, period, filters, totals, options, ca
                 />
                 {/* The sum of what is filtered, not of the page in view; cancelled sales are named, not counted. */}
                 <div className="border-t border-line px-4 py-3 text-sm text-[#6b7280]">
-                    العمليات: <span className="num">{number(totals.count)}</span> — المبيعات المكتملة: <span className="font-semibold text-ink num">{money(totals.sold, currency)}</span>
+                    العمليات: <span className="num">{number(totals.count)}</span>{totals.sold !== null && <> — المبيعات المكتملة: <span className="font-semibold text-ink num">{money(totals.sold, currency)}</span></>}
                     {totals.cancelled > 0 && <span className="text-[#9ca3af]"> (منها <span className="num">{number(totals.cancelled)}</span> ملغاة لا تُحسب)</span>}
                     {!allowed.websiteOnly && totals.website_count > 0 && (
-                        <span className="mt-1 block text-[#6d28d9]">منها من الموقع الإلكتروني: <span className="num">{number(totals.website_count)}</span> — <span className="font-semibold num">{money(totals.website_sold, currency)}</span></span>
+                        <span className="mt-1 block text-[#6d28d9]">منها من الموقع الإلكتروني: <span className="num">{number(totals.website_count)}</span>{totals.website_sold !== null && <> — <span className="font-semibold num">{money(totals.website_sold, currency)}</span></>}</span>
                     )}
                 </div>
             </Card>

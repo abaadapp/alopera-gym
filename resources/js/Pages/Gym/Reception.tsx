@@ -43,7 +43,8 @@ interface Props {
     expiringToday: { member_id: number; member: string | null; ends_on: string; plan: string }[];
     pendingPayments: { member_id: number; member: string | null; invoice_id: number | null; number: string | null; balance: string | null }[];
     plans: PlanItem[];
-    stats: { checkins: number; denied: number; collected: number };
+    /** collected: null for whoever lacks reports.financial (the server leaves it out). */
+    stats: { checkins: number; denied: number; collected: number | null };
 }
 
 interface Decision {
@@ -130,7 +131,7 @@ export default function Reception({ todaySessions, recentCheckins, expiringToday
             <StatGrid cols={3} className="mb-6">
                 <StatCard label="دخول اليوم" value={number(stats.checkins)} icon={<DoorOpen />} tone="green" />
                 <StatCard label="مرفوض اليوم" value={number(stats.denied)} icon={<Ban />} tone="red" />
-                <StatCard label="حصّلتُ اليوم" value={money(stats.collected, currency)} icon={<Wallet />} tone="brand" />
+                {stats.collected !== null && <StatCard label="حصّلتُ اليوم" value={money(stats.collected, currency)} icon={<Wallet />} tone="brand" />}
             </StatGrid>
 
             <div className="grid gap-6 lg:grid-cols-5">

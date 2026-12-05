@@ -39,7 +39,8 @@ class ReceptionController extends Controller
             'stats' => [
                 'checkins' => BranchContext::scope(CheckIn::query())->where('result', 'allowed')->where('checked_in_at', '>=', today())->count(),
                 'denied' => BranchContext::scope(CheckIn::query())->where('result', 'denied')->where('checked_in_at', '>=', today())->count(),
-                'collected' => (float) Payment::completed()->where('kind', 'payment')->where('paid_at', '>=', today())->where('received_by', auth()->id())->sum('amount'),
+                // What came in today is a takings figure: only for whoever sees the financial figures (reports.financial).
+                'collected' => ! auth()->user()?->can('reports.financial') ? null : (float) Payment::completed()->where('kind', 'payment')->where('paid_at', '>=', today())->where('received_by', auth()->id())->sum('amount'),
             ],
         ]);
     }

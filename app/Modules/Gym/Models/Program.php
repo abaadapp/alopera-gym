@@ -21,11 +21,11 @@ class Program extends Model
 
     protected $guarded = ['id', 'tenant_id'];
 
-    protected $attributes = ['is_active' => true, 'is_public' => true, 'category' => 'class', 'level' => 'all', 'duration_minutes' => 60, 'default_capacity' => 15, 'color' => '#db2777', 'sort' => 0];
+    protected $attributes = ['is_active' => true, 'is_public' => true, 'in_programs_section' => true, 'category' => 'class', 'level' => 'all', 'duration_minutes' => 60, 'default_capacity' => 15, 'color' => '#db2777', 'sort' => 0];
 
     protected function casts(): array
     {
-        return ['is_public' => 'boolean', 'is_active' => 'boolean', 'price' => 'decimal:3'];
+        return ['is_public' => 'boolean', 'in_programs_section' => 'boolean', 'is_active' => 'boolean', 'price' => 'decimal:3'];
     }
 
     public function schedules(): HasMany
@@ -41,6 +41,12 @@ class Program extends Model
     public function scopePublic(Builder $query): Builder
     {
         return $query->where('is_active', true)->where('is_public', true);
+    }
+
+    /** The site's programs section and /programs page: public, and not only a class on the timetable. */
+    public function scopeListed(Builder $query): Builder
+    {
+        return $query->public()->where('in_programs_section', true);
     }
 
     public function imageUrl(): ?string

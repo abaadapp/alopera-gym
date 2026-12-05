@@ -18,6 +18,8 @@ use App\Modules\Gym\Http\GymPresenter;
 use App\Modules\Gym\Models\GiftMembership;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\MembershipPlan;
+use App\Modules\Gym\Models\PtPackage;
+use App\Modules\Gym\Models\Trainer;
 use App\Modules\Gym\Services\GiftService;
 use App\Modules\Gym\Services\GiftWhatsApp;
 use App\Modules\Gym\Services\MemberService;
@@ -27,6 +29,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -66,6 +69,8 @@ final class GiftController extends Controller
                 ->through(fn (GiftMembership $g) => GymPresenter::gift($g)),
             'counts' => BranchContext::scope(GiftMembership::selectRaw('status, count(*) as how_many'))->groupBy('status')->pluck('how_many', 'status'),
             'plans' => $user->can('gifts.create') ? $this->giftablePlans() : [],
+            // Training and nutrition packages open to gifting (package gifts, 2026-12-02).
+            'packages' => $user->can('gifts.create') ? $this->giftablePackages() : [],
             'methods' => $user->can('payments.record') ? self::METHODS : [],
             // The club's window, for the policy the desk tells the buyer before payment.
             'redeemDays' => $this->gifts->redeemDays(),
@@ -76,7 +81,10 @@ final class GiftController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'membership_plan_id' => ['required', TenantRule::exists('gym_membership_plans')->where('is_active', true)->where('giftable', true)->whereNull('deleted_at')],
+            // The gift's type first (a club membership, a training or a nutrition package), then the plan or package.
+            'kind' => ['nullable', 'in:'.implode(',', GiftMembership::KINDS)],
+            'membership_plan_id' => ['nullable', 'required_if:kind,membership', 'required_without:kind', 'prohibited_if:kind,training,nutrition', TenantRule::exists('gym_membership_plans')->where('is_active', true)->where('giftable', true)->whereNull('deleted_at')],
+            'pt_package_id' => ['nullable', 'required_if:kind,training,nutrition', 'prohibited_if:kind,membership', TenantRule::exists('gym_pt_packages')->where('is_active', true)->where('giftable', true)->whereNull('deleted_at')],
             'giver_name' => ['required', 'string', 'max:120'],
             'giver_phone' => ['nullable', 'string', 'max:32', 'regex:/^[+0-9٠-٩\s-]{8,20}$/u'],
             'giver_email' => ['nullable', 'email', 'max:190'],
@@ -92,10 +100,14 @@ final class GiftController extends Controller
             'client_key' => SubmittedOnce::RULE,
         ]);
         abort_if($data['payment_method'] !== 'later' && ! $request->user()->can('payments.record'), 403);
+        $package = filled($data['pt_package_id'] ?? null) ? PtPackage::findOrFail($data['pt_package_id']) : null;
+        if ($package && ($data['kind'] ?? null) !== $package->serviceKind()) {
+            throw ValidationException::withMessages(['pt_package_id' => 'اختر باقة من نوع الهدية المختار.']);
+        }
 
-        $gift = SubmittedOnce::run($data['client_key'] ?? null, 'gift-issue', fn () => DB::transaction(function () use ($data) {
-            $plan = MembershipPlan::findOrFail($data['membership_plan_id']);
-            $gift = $this->gifts->issue($plan, $data + ['branch_id' => app(BranchContext::class)->id()], 'staff');
+        $gift = SubmittedOnce::run($data['client_key'] ?? null, 'gift-issue', fn () => DB::transaction(function () use ($data, $package) {
+            $item = $package ?? MembershipPlan::findOrFail($data['membership_plan_id']);
+            $gift = $this->gifts->issue($item, $data + ['branch_id' => app(BranchContext::class)->id()], 'staff');
             if ($data['payment_method'] !== 'later' && $gift->invoice->isOpen()) {
                 app(PaymentService::class)->record($gift->invoice, $gift->invoice->balance(), $data['payment_method'], [
                     'reference' => $data['payment_reference'] ?? null,
@@ -144,6 +156,10 @@ final class GiftController extends Controller
                 'min' => today()->toDateString(),
                 'max' => today()->addDays(GiftService::MAX_START_DAYS)->toDateString(),
                 'can_search' => $user->can('gifts.redeem'),
+                // A package gift starts the day it is taken; staff may pick its coach (the package's by default).
+                'trainers' => $gift->isPackage() && $gift->isRedeemable() && $user->can('gifts.redeem')
+                    ? Trainer::where('is_active', true)->orderBy('name')->get(['id', 'name'])->map(fn (Trainer $t) => ['id' => $t->id, 'name' => $t->name])->all() : [],
+                'default_trainer_id' => $gift->isPackage() ? ($gift->plan_snapshot['trainer_id'] ?? null) : null,
             ],
         ]);
     }
@@ -188,7 +204,9 @@ final class GiftController extends Controller
             'full_name' => ['required_if:mode,new', 'nullable', 'string', 'max:160'],
             'phone' => ['required_if:mode,new', 'nullable', 'string', 'max:32', 'regex:/^[+0-9٠-٩\s-]{8,20}$/u'],
             'email' => ['nullable', 'email', 'max:255', TenantRule::unique('gym_members', 'email')],
-            'starts_on' => ['required', 'date_format:Y-m-d'],
+            // A plan's period starts on the day chosen; a package starts the day it is taken.
+            'starts_on' => [$gift->isPackage() ? 'nullable' : 'required', 'date_format:Y-m-d'],
+            'trainer_id' => ['nullable', TenantRule::exists('gym_trainers')],
         ]);
 
         $gift = DB::transaction(function () use ($data, $gift) {
@@ -199,10 +217,12 @@ final class GiftController extends Controller
                     'branch_id' => app(BranchContext::class)->assign($gift->branch_id),
                 ]);
 
-            return $this->gifts->redeem($gift, $member, $data['starts_on'], 'staff');
+            $trainer = filled($data['trainer_id'] ?? null) ? Trainer::findOrFail($data['trainer_id']) : null;
+
+            return $this->gifts->redeem($gift, $member, $data['starts_on'] ?? null, 'staff', trainer: $trainer);
         });
 
-        return back()->with('success', 'تم تفعيل الهدية '.$gift->number.' للعضو '.$gift->member?->full_name.'.');
+        return back()->with('success', 'تم تفعيل الهدية '.$gift->number.' للعضو '.$gift->member?->full_name.($gift->isPackage() ? '، وبدأت الباقة اليوم.' : '.'));
     }
 
     /** A new confirmation code for the recipient's number (the old one stops); nothing is sent. */
@@ -283,6 +303,16 @@ final class GiftController extends Controller
     {
         return response()->json(Member::with(['currentMembership', 'upcomingMembership'])->search($request->string('q')->toString())->limit(10)->get()
             ->map(fn (Member $m) => GymPresenter::memberRow($m)));
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function giftablePackages(): array
+    {
+        return PtPackage::where('is_active', true)->where('giftable', true)->orderBy('price')->orderBy('id')->get()
+            ->map(fn (PtPackage $p) => ['id' => $p->id, 'name' => $p->name, 'price' => $p->price, 'kind' => $p->serviceKind(),
+                'sessions_count' => (int) $p->sessions_count, 'session_minutes' => (int) $p->session_minutes,
+                'validity_days' => $p->validity_days !== null ? (int) $p->validity_days : null, 'is_public' => (bool) $p->is_public])
+            ->all();
     }
 
     /** @return list<array<string, mixed>> */

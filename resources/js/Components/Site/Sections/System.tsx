@@ -5,14 +5,14 @@
  */
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useForm } from '@inertiajs/react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, MessageCircle } from 'lucide-react';
 import { CATEGORIES, LEVELS } from '@/Pages/Site/Programs';
 import { cn } from '@/lib/cn';
 import { currencyLabel, date as fmtDate, phone as fmtPhone, whatsappUrl } from '@/lib/format';
 import { useLocale, useT } from '@/lib/i18n';
 import { planAccess, say } from '@/lib/plan-access';
-import type { PlanFeed, PostFeed, ProductFeed, ProgramFeed, SessionFeed, TrainerFeed } from '@/types/site';
-import { Diamond, PhotoFrame, SectionHeading, SectionShell, bodyText, hairline, isDark, metaText, priceText, siteCard, twoDigits } from '../ui';
+import type { CatalogueGroup, PackageFeed, PlanFeed, PostFeed, ProductFeed, ProgramFeed, SessionFeed, TeamGroupFeed, TrainerFeed } from '@/types/site';
+import { Diamond, PhotoFrame, SectionHeading, SectionShell, bodyText, hairline, isDark, metaText, priceExact, priceText, siteCard, twoDigits } from '../ui';
 import { bool, link, str, type SectionProps } from './types';
 
 const arr = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
@@ -146,17 +146,57 @@ export function Schedule({ section, joined }: SectionProps) {
     );
 }
 
+/** A member of the team without a photo gets the first letter of her name, never a stand-in picture of a person. */
+export const teamInitial = (name: string) => name.replace(/^(الكوتش|كوتش|المدربة|الأخصائية|Coach)\s+/u, '').trim().charAt(0);
+
+/** The job title under the name: the one written in the panel, else (records from before titles) her first specialty. */
+export const jobTitle = (t: TrainerFeed): string => (t.title ?? '').trim() || ((t.specialties ?? [])[0] ?? '');
+
+/** Her specialties as pills, less the one already shown as her title. */
+export const teamTags = (t: TrainerFeed): string[] => ((t.title ?? '').trim() ? (t.specialties ?? []) : (t.specialties ?? []).slice(1));
+
+/**
+ * The team in its groups, trainers then nutritionists, as the server sends them. A feed from before the groups is one
+ * group without a heading.
+ */
+export function teamGroups(feed: Record<string, unknown> | undefined): TeamGroupFeed[] {
+    const groups = arr<TeamGroupFeed>(feed?.groups).map((g) => ({ ...g, trainers: arr<TrainerFeed>(g.trainers) })).filter((g) => g.trainers.length > 0);
+    if (groups.length > 0) return groups;
+    const all = arr<TrainerFeed>(feed?.trainers);
+    return all.length > 0 ? [{ role: 'trainer', label: '', trainers: all }] : [];
+}
+
+function TeamCard({ t, tone, framed }: { t: TrainerFeed; tone: SectionProps['section']['tone']; framed: boolean }) {
+    const title = jobTitle(t);
+    const tags = teamTags(t);
+    return (
+        <article className="flex min-w-0 flex-col gap-3">
+            {t.photo_url ? (
+                <PhotoFrame src={t.photo_url} alt={t.name} className="aspect-[4/5] w-full" />
+            ) : (
+                <span aria-hidden data-placeholder="initial" className={cn('grid place-items-center font-bold text-[var(--site-gold)]', framed ? 'aspect-[4/5] w-full rounded-[18px] text-[56px]' : 'size-16 rounded-full text-2xl', isDark(tone) ? 'bg-white/5' : framed ? 'bg-[#F1ECE3]' : 'bg-[#1A1612]')}>{teamInitial(t.name)}</span>
+            )}
+            <div className="flex flex-col gap-0.5 px-0.5">
+                <h4 className="m-0 text-[19px] font-bold break-words sm:text-[21px]">{t.name}</h4>
+                {title && <span className="text-[15px] text-[var(--site-accent)]">{title}</span>}
+            </div>
+            {tags.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                    {tags.map((tag) => <span key={tag} className={cn('rounded-full border px-2.5 py-0.5 text-xs', isDark(tone) ? 'border-white/20 text-[#CFC7B8]' : 'border-[rgba(26,22,18,0.14)] text-[#5E5648]')}>{tag}</span>)}
+                </div>
+            )}
+            {t.bio && <p className={cn('m-0 line-clamp-4 text-sm leading-6 whitespace-pre-line', metaText(tone))}>{t.bio}</p>}
+        </article>
+    );
+}
+
 export function Trainers({ section, joined }: SectionProps) {
     const d = section.data;
-    const trainers = arr<TrainerFeed>(section.feed?.trainers);
-    if (trainers.length === 0) return null;
-    const role = (t: TrainerFeed) => (t.specialties ?? [])[0] ?? '';
-    const tags = (t: TrainerFeed) => (t.specialties ?? []).slice(1);
+    const groups = teamGroups(section.feed);
+    if (groups.length === 0) return null;
     const tone = section.tone;
-    // No photo is invented: a trainer without one gets her initial on the soft frame, and when none has a photo
-    // the frames go and the initials sit in small circles instead.
-    const anyPhoto = trainers.some((t) => !!t.photo_url);
-    const initial = (t: TrainerFeed) => t.name.replace(/^(الكوتش|كوتش|المدربة|Coach)\s+/u, '').trim().charAt(0);
+    // Each group's heading shows when both groups are there; one group alone needs none under the section's title.
+    const headed = groups.length > 1;
     return (
         <SectionShell section={section} joined={joined}>
             <div className="flex flex-col gap-10 lg:gap-12">
@@ -164,35 +204,23 @@ export function Trainers({ section, joined }: SectionProps) {
                     <SectionHeading eyebrow={str(d.eyebrow)} title={str(d.title)} tone={tone} />
                     {str(d.subtitle) && <p className={cn('m-0 max-w-[460px] text-[17px] leading-8 whitespace-pre-line', bodyText(tone))}>{str(d.subtitle)}</p>}
                 </div>
-                {/* The design's row of trainer cards: the whole photo, the name, the role in gold, then her specialties as pills. */}
-                <div className="grid grid-cols-2 gap-x-4 gap-y-9 sm:gap-x-5 lg:grid-cols-4">
-                    {trainers.map((t) => (
-                        <article key={t.id} className="flex min-w-0 flex-col gap-3">
-                            {t.photo_url ? (
-                                <PhotoFrame src={t.photo_url} alt={t.name} className="aspect-[4/5] w-full" />
-                            ) : (
-                                <span aria-hidden className={cn('grid place-items-center font-bold text-[var(--site-gold)]', anyPhoto ? 'aspect-[4/5] w-full rounded-[18px] text-[56px]' : 'size-16 rounded-full text-2xl', isDark(tone) ? 'bg-white/5' : anyPhoto ? 'bg-[#F1ECE3]' : 'bg-[#1A1612]')}>{initial(t)}</span>
-                            )}
-                            <div className="flex flex-col gap-0.5 px-0.5">
-                                <h3 className="m-0 text-[19px] font-bold break-words sm:text-[21px]">{t.name}</h3>
-                                {role(t) && <span className="text-[15px] text-[var(--site-accent)]">{role(t)}</span>}
-                            </div>
-                            {tags(t).length > 0 && (
-                                <div className="flex flex-wrap gap-1.5">
-                                    {tags(t).map((tag) => <span key={tag} className={cn('rounded-full border px-2.5 py-0.5 text-xs', isDark(tone) ? 'border-white/20 text-[#CFC7B8]' : 'border-[rgba(26,22,18,0.14)] text-[#5E5648]')}>{tag}</span>)}
-                                </div>
-                            )}
-                            {!tags(t).length && t.bio && <p className={cn('m-0 line-clamp-3 text-sm leading-6', metaText(tone))}>{t.bio}</p>}
-                        </article>
-                    ))}
-                </div>
+                {groups.map((g) => (
+                    <div key={g.role} data-team-group={g.role} className="flex flex-col gap-6">
+                        {headed && g.label && <h3 className={cn('m-0 border-b pb-3 text-[20px] font-bold sm:text-[22px]', hairline(tone))}>{g.label}</h3>}
+                        {/* The design's row of cards: the whole photo (or her initial), the name, the title in gold, specialties, then the bio.
+                            When nobody in the group has a photo the frames go and the initials sit in small circles. */}
+                        <div className="grid grid-cols-2 gap-x-4 gap-y-9 sm:gap-x-5 lg:grid-cols-4">
+                            {g.trainers.map((t) => <TeamCard key={t.id} t={t} tone={tone} framed={g.trainers.some((x) => !!x.photo_url)} />)}
+                        </div>
+                    </div>
+                ))}
             </div>
         </SectionShell>
     );
 }
 
 /** The plans as the design's cards: white with a faint ring; the featured one dark with a gold badge and a gold button. */
-export function PlansGrid({ plans, currency, featuredLabel, buttonLabel }: { plans: PlanFeed[]; currency: string; featuredLabel: string; buttonLabel: string }) {
+export function PlansGrid({ plans, currency, featuredLabel, buttonLabel, join = true }: { plans: PlanFeed[]; currency: string; featuredLabel: string; buttonLabel: string; join?: boolean }) {
     const t = useT();
     const english = useLocale() === 'en';
     const giftable = plans.some((p) => p.gift_url);
@@ -206,13 +234,18 @@ export function PlansGrid({ plans, currency, featuredLabel, buttonLabel }: { pla
                             <h3 className="m-0 text-[22px] font-bold break-words">{p.name}</h3>
                             {featured && featuredLabel && <span className="rounded-full bg-[var(--site-gold)] px-3 py-1 text-xs font-semibold whitespace-nowrap text-[var(--site-ink)]">{featuredLabel}</span>}
                         </div>
+                        {p.offer_ends_on && (
+                            <span className={cn('-mt-2 inline-flex w-fit items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-semibold', featured ? 'bg-white/10 text-[#E9DFC8]' : 'bg-[var(--site-surface)] text-[var(--site-accent)]')}>
+                                {t('العرض حتى :date', { date: fmtDate(p.offer_ends_on) })}
+                            </span>
+                        )}
                         {p.description && <p className={cn('m-0 min-h-[3rem] text-[15px] leading-7 whitespace-pre-line', featured ? 'text-[#CFC7B8]' : 'text-[#5E5648]')}>{p.description}</p>}
                         <div className={cn('flex flex-col gap-0.5 border-b pb-5', featured ? 'border-white/10' : 'border-[rgba(26,22,18,0.08)]')}>
                             <div className="flex flex-wrap items-baseline gap-2">
-                                <span dir="ltr" className="text-[clamp(44px,4.8vw,56px)] leading-[1.1] font-bold [unicode-bidi:isolate]">{priceText(p.price)}</span>
+                                <span dir="ltr" className="text-[clamp(40px,4.4vw,52px)] leading-[1.1] font-bold [unicode-bidi:isolate]">{priceExact(p.price)}</span>
                                 <span className={cn('text-[15px]', featured ? 'text-[#CFC7B8]' : 'text-[#6E6555]')}>{currencyLabel(currency)}{p.duration_label ? ` / ${p.duration_label}` : ''}</span>
                             </div>
-                            {p.signup_fee && Number(p.signup_fee) > 0 && <span className={cn('text-[13px]', featured ? 'text-[#9A9284]' : 'text-[#7A7060]')}>{t('رسوم تسجيل لمرة واحدة:')} <span dir="ltr" className="[unicode-bidi:isolate]">{priceText(p.signup_fee)}</span> {currencyLabel(currency)}</span>}
+                            {p.signup_fee && Number(p.signup_fee) > 0 && <span className={cn('text-[13px]', featured ? 'text-[#9A9284]' : 'text-[#7A7060]')}>{t('رسوم تسجيل لمرة واحدة:')} <span dir="ltr" className="[unicode-bidi:isolate]">{priceExact(p.signup_fee)}</span> {currencyLabel(currency)}</span>}
                         </div>
                         <ul className="m-0 flex flex-1 list-none flex-col gap-2.5 p-0">
                             {planAccess(p).included.map((x, i) => (
@@ -225,18 +258,21 @@ export function PlansGrid({ plans, currency, featuredLabel, buttonLabel }: { pla
                                 <li key={i} className="flex gap-2.5 text-[15px] font-medium"><Diamond />{f}</li>
                             ))}
                         </ul>
+                        {p.programs && p.programs.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                                {p.programs.map((name) => <span key={name} className={cn('rounded-full border px-2.5 py-0.5 text-xs', featured ? 'border-white/15 text-[#CFC7B8]' : 'border-[rgba(26,22,18,0.12)] text-[#6E6555]')}>{name}</span>)}
+                            </div>
+                        )}
                         <div className="mt-2 flex flex-col gap-3">
-                            <a href={p.join_url} className={cn('inline-flex h-[52px] items-center justify-center rounded-full border text-[15px] font-semibold transition-colors', featured ? 'border-[var(--site-gold)] bg-[var(--site-gold)] text-[var(--site-ink)] hover:border-[#DDB85C] hover:bg-[#DDB85C]' : 'border-[rgba(26,22,18,0.2)] bg-white text-[var(--site-ink)] hover:border-[var(--site-ink)] hover:bg-[var(--site-ink)] hover:text-white')}>
-                                {buttonLabel || t('اختاري الباقة')}
-                            </a>
+                            {join && (
+                                <a href={p.join_url} className={cn('inline-flex h-[52px] items-center justify-center rounded-full border text-[15px] font-semibold transition-colors', featured ? 'border-[var(--site-gold)] bg-[var(--site-gold)] text-[var(--site-ink)] hover:border-[#DDB85C] hover:bg-[#DDB85C]' : 'border-[rgba(26,22,18,0.2)] bg-white text-[var(--site-ink)] hover:border-[var(--site-ink)] hover:bg-[var(--site-ink)] hover:text-white')}>
+                                    {buttonLabel || t('اختاري الباقة')}
+                                </a>
+                            )}
                             {/* «إهداء هذه الباقة» (#192); the same empty row on the others, so the cards stay alike. */}
                             {giftable && (
                                 <div className="flex h-7 items-center justify-center">
-                                    {p.gift_url && (
-                                        <a href={p.gift_url} className={cn('inline-flex items-center gap-1.5 border-b pb-0.5 text-[13px] font-medium transition-colors', featured ? 'border-[var(--site-gold)]/60 text-[var(--site-gold)] hover:border-[#DDB85C] hover:text-[#DDB85C]' : 'border-[var(--site-ink)]/25 text-[var(--site-ink)] hover:border-[var(--site-accent)] hover:text-[var(--site-accent)]')}>
-                                            <span aria-hidden>🎁</span> {t('إهداء هذه الباقة')}
-                                        </a>
-                                    )}
+                                    {p.gift_url && <GiftLink href={p.gift_url} dark={featured} />}
                                 </div>
                             )}
                         </div>
@@ -247,15 +283,142 @@ export function PlansGrid({ plans, currency, featuredLabel, buttonLabel }: { pla
     );
 }
 
+/** «إهداء هذه الباقة», under a card's button. */
+function GiftLink({ href, dark = false, pkg = false }: { href: string; dark?: boolean; pkg?: boolean }) {
+    const t = useT();
+    return (
+        <a href={href} className={cn('inline-flex items-center gap-1.5 border-b pb-0.5 text-[13px] font-medium transition-colors', dark ? 'border-[var(--site-gold)]/60 text-[var(--site-gold)] hover:border-[#DDB85C] hover:text-[#DDB85C]' : 'border-[var(--site-ink)]/25 text-[var(--site-ink)] hover:border-[var(--site-accent)] hover:text-[var(--site-accent)]')}>
+            <span aria-hidden>🎁</span> {t(pkg ? 'إهداء الباقة' : 'إهداء هذه الباقة')}
+        </a>
+    );
+}
+
+/** «جلسة واحدة»، «جلستان»، «3 جلسات»، «12 جلسة» — and in English "1 session", "8 sessions". */
+function sessionsText(n: number, t: Translate, english: boolean): string {
+    if (english) return n === 1 ? '1 session' : t(':count جلسات', { count: n });
+    if (n === 1) return t('جلسة واحدة');
+    if (n === 2) return t('جلستان');
+    return n <= 10 ? t(':count جلسات', { count: n }) : t(':count جلسة', { count: n });
+}
+
+/**
+ * Training and nutrition packages as the plans' cards (white, a faint ring): the price, the facts side by side so
+ * packages compare at a glance (follow-up sessions, minutes, length), what each includes, and the WhatsApp group
+ * note when the owner turned it on. Asking for one goes to the contact page, as before; a gift link shows when
+ * package gifts are sold (none yet).
+ */
+export function PackagesGrid({ packages, currency, contactUrl }: { packages: PackageFeed[]; currency: string; contactUrl: string }) {
+    const t = useT();
+    const english = useLocale() === 'en';
+    const giftable = packages.some((p) => p.gift_url);
+    return (
+        <div className={cn('grid items-stretch gap-5', packages.length > 1 && 'md:grid-cols-2', packages.length > 2 && 'lg:grid-cols-3', packages.length === 1 && 'max-w-md')}>
+            {packages.map((p) => {
+                const nutrition = p.service === 'nutrition';
+                const facts = [
+                    p.sessions_count > 0
+                        ? (nutrition ? `${t('جلسات المتابعة')}: ${sessionsText(p.sessions_count, t, english)}` : sessionsText(p.sessions_count, t, english))
+                        : t('بلا جلسات متابعة'),
+                    p.service === 'training' && p.sessions_count > 0 && p.session_minutes > 0 ? t(':count دقيقة للجلسة', { count: p.session_minutes }) : null,
+                    p.duration_label ? `${nutrition ? t('مدة المتابعة') : t('الصلاحية')}: ${p.duration_label}` : null,
+                ].filter(Boolean) as string[];
+                return (
+                    <article key={p.id} className="flex min-w-0 flex-col gap-5 rounded-[24px] bg-white px-6 pt-8 pb-7 text-[var(--site-ink)] ring-1 ring-[rgba(26,22,18,0.08)] sm:px-8">
+                        <h3 className="m-0 text-[22px] font-bold break-words">{p.name}</h3>
+                        {p.description && <p className="m-0 text-[15px] leading-7 whitespace-pre-line text-[#5E5648]">{p.description}</p>}
+                        <div className="flex flex-col gap-3 border-b border-[rgba(26,22,18,0.08)] pb-5">
+                            <div className="flex flex-wrap items-baseline gap-2">
+                                <span dir="ltr" className="text-[clamp(40px,4.4vw,52px)] leading-[1.1] font-bold [unicode-bidi:isolate]">{priceExact(p.price)}</span>
+                                <span className="text-[15px] text-[#6E6555]">{currencyLabel(currency)}</span>
+                            </div>
+                            <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+                                {facts.map((f) => <li key={f} className="rounded-full bg-[var(--site-surface)] px-3 py-1 text-[13px] font-medium text-[#4A443A]">{f}</li>)}
+                            </ul>
+                        </div>
+                        <ul className="m-0 flex flex-1 list-none flex-col gap-2.5 p-0">
+                            {p.features.filter(Boolean).map((f, i) => (
+                                <li key={i} className="flex gap-2.5 text-[15px] font-medium"><Diamond />{f}</li>
+                            ))}
+                        </ul>
+                        {p.whatsapp_group && (
+                            <p className="m-0 flex gap-2.5 rounded-2xl bg-[var(--site-surface)] px-4 py-3 text-[14px] leading-6 text-[#4A443A]">
+                                <MessageCircle className="mt-0.5 size-4 shrink-0 text-[var(--site-accent)]" aria-hidden />
+                                {t('تُضاف المشتركة إلى مجموعة واتساب تفاعلية مع أخصائيات التغذية طوال فترة الاشتراك')}
+                            </p>
+                        )}
+                        <div className="mt-2 flex flex-col gap-3">
+                            {contactUrl && (
+                                <a href={contactUrl} className="inline-flex h-[52px] items-center justify-center rounded-full border border-[rgba(26,22,18,0.2)] bg-white text-[15px] font-semibold text-[var(--site-ink)] transition-colors hover:border-[var(--site-ink)] hover:bg-[var(--site-ink)] hover:text-white">
+                                    {t('اسألي عن الباقة')}
+                                </a>
+                            )}
+                            {giftable && <div className="flex h-7 items-center justify-center">{p.gift_url && <GiftLink href={p.gift_url} pkg />}</div>}
+                        </div>
+                    </article>
+                );
+            })}
+        </div>
+    );
+}
+
+/**
+ * The club's price list in its groups, in the server's order (SiteCatalogue): fitness memberships, opening offers,
+ * personal training, nutrition. A group comes only with items; with more than one, a row of chips leads to each.
+ * `titles` and `subtitles` put the owner's words on a group's heading (the plans page's «التدريب الشخصي» and its line).
+ */
+export function Catalogue({ id, groups, currency, featuredLabel, buttonLabel, contactUrl, join = true, titles = {}, subtitles = {} }: {
+    id: string;
+    groups: CatalogueGroup[];
+    currency: string;
+    featuredLabel: string;
+    buttonLabel: string;
+    contactUrl: string;
+    join?: boolean;
+    titles?: Record<string, string | null | undefined>;
+    subtitles?: Record<string, string | null | undefined>;
+}) {
+    const t = useT();
+    const anchor = (key: string) => `${id}-${key}`;
+    return (
+        <div className="flex flex-col gap-14 lg:gap-16">
+            {groups.length > 1 && (
+                <nav aria-label={t('مجموعات الأسعار')} className="-mb-4 flex flex-wrap justify-center gap-2">
+                    {groups.map((g) => (
+                        <a key={g.key} href={`#${anchor(g.key)}`} className="rounded-full border border-[rgba(26,22,18,0.15)] bg-white px-4 py-2 text-[14px] font-medium text-[var(--site-ink)] transition-colors hover:border-[var(--site-ink)]">
+                            {titles[g.key] || g.title}
+                        </a>
+                    ))}
+                </nav>
+            )}
+            {groups.map((g) => (
+                <div key={g.key} id={anchor(g.key)} className="flex scroll-mt-24 flex-col gap-6">
+                    {(titles[g.key] || g.title) && (
+                        <div className="flex items-center gap-4">
+                            <h3 className="m-0 text-[24px] leading-[1.3] font-bold sm:text-[28px]">{titles[g.key] || g.title}</h3>
+                            <span aria-hidden className="h-px flex-1 bg-[rgba(26,22,18,0.12)]" />
+                        </div>
+                    )}
+                    {subtitles[g.key] && <p className="-mt-3 mb-0 max-w-[640px] text-[16px] leading-7 whitespace-pre-line text-[#4A443A]">{subtitles[g.key]}</p>}
+                    {g.kind === 'plans'
+                        ? <PlansGrid plans={g.items} currency={currency} featuredLabel={featuredLabel} buttonLabel={buttonLabel} join={join} />
+                        : <PackagesGrid packages={g.items} currency={currency} contactUrl={contactUrl} />}
+                </div>
+            ))}
+        </div>
+    );
+}
+
 export function Plans({ section, joined }: SectionProps) {
     const d = section.data;
     const plans = arr<PlanFeed>(section.feed?.plans);
+    // A feed from before the groups (a cached page) has its plans only: they show as one group.
+    const groups = Array.isArray(section.feed?.groups) ? arr<CatalogueGroup>(section.feed?.groups) : plans.length ? [{ key: 'regular', kind: 'plans' as const, title: '', items: plans }] : [];
     const more = link(d.button);
     return (
         <SectionShell section={section} joined={joined}>
             <div className="flex flex-col gap-10 lg:gap-12">
                 <SectionHeading eyebrow={str(d.eyebrow)} title={str(d.title)} subtitle={str(d.subtitle)} tone={section.tone} align="center" />
-                <PlansGrid plans={plans} currency={str(section.feed?.currency) || 'OMR'} featuredLabel={str(d.featured_label)} buttonLabel={str(d.button_label)} />
+                <Catalogue id={section.id} groups={groups} currency={str(section.feed?.currency) || 'OMR'} featuredLabel={str(d.featured_label)} buttonLabel={str(d.button_label)} contactUrl={url(section.feed?.contact_url)} />
                 {more && <div className="flex justify-center"><MoreLink href={more.href} label={more.label} tone={section.tone} /></div>}
             </div>
         </SectionShell>

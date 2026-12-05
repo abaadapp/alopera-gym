@@ -190,5 +190,7 @@ class User extends Authenticatable
         'purchases.view' => 'club.purchases.register',
         'suppliers.view' => 'club.purchases.suppliers',
         'employees.view' => 'club.employees.index',
+        'nutrition.view_all' => 'club.nutrition.index',
+        'nutrition.view' => 'club.nutrition.index',
     ];
 }

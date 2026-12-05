@@ -284,6 +284,11 @@ final class MembershipService
         if (! isset($options['gift']) && ! $plan->is_active) {
             throw new BusinessRuleException('membership.plan_inactive', 'هذه الباقة غير متاحة للبيع.', 'membership_plan_id');
         }
+        // An offer is sold between its dates only, wherever it is sold (the desk too). A sale paid online while the
+        // offer stood is made when Paymob confirms the money, even after its last day (MembershipCheckouts::complete).
+        if (! isset($options['gift']) && empty($options['offer_honoured']) && ($refusal = $plan->offerRefusal())) {
+            throw new BusinessRuleException('membership.offer_window', $refusal, 'membership_plan_id');
+        }
 
         if ($member->status === Member::BLOCKED) {
             throw new BusinessRuleException('member.blocked', 'حساب العضو موقوف.');

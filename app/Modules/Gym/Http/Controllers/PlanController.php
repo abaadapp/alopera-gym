@@ -11,6 +11,7 @@ use App\Modules\Gym\Models\Program;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -34,6 +35,7 @@ class PlanController extends Controller
                         ->whereIn('status', [Membership::ACTIVE, Membership::SCHEDULED, Membership::FROZEN, Membership::PENDING])->count(),
                 ]),
             'programs' => Program::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'categories' => MembershipPlan::CATEGORIES,
         ]);
     }
 
@@ -105,6 +107,11 @@ class PlanController extends Controller
             'is_active' => ['boolean'],
             'giftable' => ['boolean'],
             'sort' => ['nullable', 'integer'],
+            // The website's group (MembershipPlan::CATEGORIES) and an offer's dates: outside them the plan is not
+            // listed on the website and is not sold anywhere (MembershipService refuses the sale).
+            'category' => ['nullable', Rule::in(array_keys(MembershipPlan::CATEGORIES))],
+            'offer_starts_on' => ['nullable', 'date'],
+            'offer_ends_on' => ['nullable', 'date', 'after_or_equal:offer_starts_on'],
             'program_ids' => ['array'],
             'program_ids.*' => [TenantRule::exists('gym_programs')],
         ]);
@@ -118,6 +125,18 @@ class PlanController extends Controller
             $data['sessions_limit'] = null;
             $data['program_ids'] = [];
         }
+        // An hour pass is one day: its hours fit in it, and there is nothing to freeze.
+        if ($data['duration_unit'] === 'hour') {
+            if ((int) $data['duration_value'] > 24) {
+                throw ValidationException::withMessages(['duration_value' => 'باقة الساعات لا تزيد على 24 ساعة: مدتها يوم واحد.']);
+            }
+            $data['freeze_allowed'] = false;
+            $data['max_freeze_days'] = 0;
+            $data['max_freezes'] = 0;
+        }
+        $data['category'] ??= 'regular';
+        $data['offer_starts_on'] ??= null;
+        $data['offer_ends_on'] ??= null;
         unset($data['allows_gym'], $data['allows_classes']);
         $data['features'] ??= [];
         $data['signup_fee'] ??= 0;

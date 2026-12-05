@@ -330,7 +330,7 @@ class SpacesOriginalsTest extends TestCase
         $this->assertStringContainsString('X-Amz-Expires=60', $location);
         $this->assertStringContainsString('response-content-disposition=attachment', $location);
 
-        $this->actingAs($this->staff($club, 'trainer'))->get(route('club.members.photo', $member))->assertForbidden();
+        $this->actingAs($this->staff($club, 'nutritionist'))->get(route('club.members.photo', $member))->assertForbidden();
         $this->actingAs($this->owner($this->club('Other')))->get(route('club.members.photo', $member))->assertNotFound();
     }
 

@@ -268,7 +268,7 @@ class GiftWhatsAppTest extends TestCase
         $this->assertStringNotContainsString('birthday', json_encode($message->template_params));
         // Kept for staff without it, and never in an array or JSON.
         $this->assertStringContainsString('[رابط الهدية]', $message->body);
-        $this->assertStringContainsString('أهداك Sara اشتراكًا في باقة Gold', $message->body);
+        $this->assertStringContainsString('أهداكِ Sara باقة Gold من نادي الأوبرا', $message->body);
         foreach ([$token, '30', $invoice, 'OMR', 'ر.ع'] as $secret) {
             $this->assertStringNotContainsString($secret, $message->body);
         }
