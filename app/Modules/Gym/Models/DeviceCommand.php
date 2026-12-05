@@ -21,7 +21,15 @@ class DeviceCommand extends Model
         'user' => 'إضافة المشترك إلى الجهاز',
         'enroll_face' => 'تسجيل بصمة الوجه',
         'enroll_finger' => 'تسجيل بصمة الإصبع',
+        'suspend' => 'إيقاف مؤقت على الجهاز',
+        'resume' => 'إعادة التفعيل على الجهاز',
     ];
+
+    /** The commands of an enrollment, in order. */
+    public const ENROLLMENT = ['user', 'enroll_face', 'enroll_finger'];
+
+    /** The commands that let a member in or not, without touching their prints. */
+    public const ACCESS = ['suspend', 'resume'];
 
     public const QUEUED = 'queued';
 
@@ -41,7 +49,7 @@ class DeviceCommand extends Model
      * How long a sent command is waited for: putting a user on the device is at once; an enrollment waits for the
      * person in front of the screen (the device itself gives up after its retries).
      */
-    public const WAIT_SECONDS = ['user' => 60, 'enroll_face' => 180, 'enroll_finger' => 180];
+    public const WAIT_SECONDS = ['user' => 60, 'enroll_face' => 180, 'enroll_finger' => 180, 'suspend' => 60, 'resume' => 60];
 
     public const STATUS_LABELS = [
         self::QUEUED => 'بالانتظار',

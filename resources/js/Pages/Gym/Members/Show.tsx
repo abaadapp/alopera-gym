@@ -1,5 +1,5 @@
 import { Link, useForm } from '@inertiajs/react';
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import QRCode from 'react-qr-code';
 import {
     CalendarPlus, CreditCard, Download, FileText, HeartPulse, KeyRound, MessageCircle, MoreVertical, Pencil, Phone, Plus, QrCode, RefreshCw,
@@ -17,6 +17,7 @@ import { bookingStatus, checkinReason, invoiceStatus, invoiceType, label, member
 import type { Option } from '@/types';
 import { roleForService, teamFor, type TeamOption } from '@/lib/team';
 import { SOURCES } from './Form';
+import { postJson } from '@/lib/http';
 import { PrintLink } from '@/Components/Printing/PrintButton';
 import useDialogRequest from '@/hooks/useDialogRequest';
 
@@ -1325,6 +1326,81 @@ function WhatsAppTab({ messages, templates, member }: Props) {
     );
 }
 
+/* ───────────────────────── door device: suspend / resume ───────────────────────── */
+
+interface DeviceStepRow { id: number; kind: string; label: string; status: string; status_label: string; return_code: number | null; device: string | null }
+interface DeviceAccessState { on_device: boolean; suspended: boolean; pin: string; devices: { id: number; name: string; online: boolean }[]; access: DeviceStepRow[] }
+
+const DEVICE_STEP_TONE: Record<string, 'gray' | 'blue' | 'green' | 'red' | 'amber'> = { queued: 'gray', sent: 'blue', done: 'green', failed: 'red', expired: 'amber', cancelled: 'gray' };
+
+/**
+ * The member on the door device: «إيقاف مؤقت» keeps them on it with their face and finger and refuses them at the door;
+ * «إعادة التفعيل» lets them in again. Nothing is deleted from the device either way.
+ */
+function DeviceAccessCard({ memberId }: { memberId: number }) {
+    const [state, setState] = useState<DeviceAccessState | null>(null);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const load = useCallback(async () => {
+        const res = await fetch(route('club.members.device-enrollment', memberId), { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+        if (res.ok) setState((await res.json()) as DeviceAccessState);
+    }, [memberId]);
+
+    useEffect(() => { void load(); }, [load]);
+    const running = !!state?.access.some((s) => s.status === 'queued' || s.status === 'sent');
+    useEffect(() => {
+        if (!running) return;
+        const timer = window.setInterval(() => void load(), 2000);
+        return () => window.clearInterval(timer);
+    }, [running, load]);
+
+    if (!state || state.devices.length === 0) return null;
+
+    const act = async (action: 'suspend' | 'resume') => {
+        setBusy(true);
+        setError(null);
+        const res = await postJson(route('club.members.device-access', memberId), { action });
+        const body = await res.json().catch(() => null);
+        if (res.ok) setState(body as DeviceAccessState);
+        else setError(body?.message ?? 'تعذّر إرسال الأمر إلى الجهاز.');
+        setBusy(false);
+    };
+
+    return (
+        <Card className="lg:col-span-3">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="space-y-1">
+                    <h3 className="flex items-center gap-2 font-semibold"><Fingerprint className="size-4" />جهاز البوابة</h3>
+                    {!state.on_device ? (
+                        <p className="text-sm text-muted">المشترك غير مسجّل على الجهاز بعد: سجّله من «الأعضاء ← الجدد ← تفعيل المشترك».</p>
+                    ) : state.suspended ? (
+                        <p className="text-sm"><Badge tone="red">موقوف مؤقتًا</Badge> <span className="text-muted">الجهاز لا يُدخله، وبصمته محفوظة فيه. رقمه في الجهاز <span className="num">{state.pin}</span>.</span></p>
+                    ) : (
+                        <p className="text-sm"><Badge tone="green">يدخل</Badge> <span className="text-muted">رقمه في الجهاز <span className="num">{state.pin}</span>.</span></p>
+                    )}
+                </div>
+                {state.on_device && (state.suspended ? (
+                    <Button icon={<Play className="size-4" />} loading={busy} disabled={running} onClick={() => void act('resume')}>إعادة التفعيل</Button>
+                ) : (
+                    <Button variant="danger" icon={<Ban className="size-4" />} loading={busy} disabled={running} onClick={() => void act('suspend')}>إيقاف مؤقت</Button>
+                ))}
+            </div>
+            {state.access.length > 0 && (
+                <ul className="mt-3 space-y-1.5 text-sm">
+                    {state.access.map((s) => (
+                        <li key={s.id} className="flex items-center justify-between gap-3">
+                            <span>{s.label}{state.devices.length > 1 && s.device ? ` — ${s.device}` : ''}</span>
+                            <Badge tone={DEVICE_STEP_TONE[s.status] ?? 'gray'}>{s.status_label}{s.status === 'failed' && s.return_code !== null ? ` (${s.return_code})` : ''}</Badge>
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+        </Card>
+    );
+}
+
 /* ───────────────────────── access credentials ───────────────────────── */
 
 function AccessTab({ credentials, member }: Props) {
@@ -1337,6 +1413,7 @@ function AccessTab({ credentials, member }: Props) {
 
     return (
         <div className="grid gap-6 lg:grid-cols-3">
+            <DeviceAccessCard memberId={member.id} />
             <Card padded={false} className="lg:col-span-2">
                 <div className="p-5 pb-0">
                     <CardHeader title="وسائل الدخول" subtitle="ما تقرؤه أجهزة البوابة: بطاقة، بصمة (رقم المستخدم المسجل في الجهاز)، رمز. رمز QR يُدار من زر QR أعلى الصفحة." />

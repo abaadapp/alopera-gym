@@ -115,6 +115,7 @@ export function PushDeviceCard({ device, address }: { device: PushDevice; addres
                 <p className="flex gap-2 font-semibold"><ShieldCheck className="mt-1 size-3.5 shrink-0" />ما يفعله النظام الآن</p>
                 <p className="flex gap-2"><CheckCircle2 className="mt-1 size-3.5 shrink-0" />يتابع اتصال الجهاز ويقرأ معلوماته.</p>
                 <p className="flex gap-2"><CheckCircle2 className="mt-1 size-3.5 shrink-0" />يضيف المشترك الجديد إلى الجهاز ويفتح شاشة تسجيل وجهه وإصبعه فقط حين تضغط الاستقبال «ابدأ على الجهاز» في «تفعيل المشترك»، برقم من 100001 فما فوق.</p>
+                <p className="flex gap-2"><CheckCircle2 className="mt-1 size-3.5 shrink-0" />يوقف المشترك مؤقتًا أو يعيد تفعيله من ملفه («وسائل الدخول ← جهاز البوابة») دون أن تُمس بصمته.</p>
                 <p className="flex gap-2"><CheckCircle2 className="mt-1 size-3.5 shrink-0" />لا يحذف أي شخص أو بصمة أو وجه في الجهاز، ولا يكتب فوق بصمة مسجّلة.</p>
                 <p className="flex gap-2"><CheckCircle2 className="mt-1 size-3.5 shrink-0" />البصمات وصور الوجوه تبقى داخل الجهاز ولا تُحفظ في النظام.</p>
                 <p className="flex gap-2"><Info className="mt-1 size-3.5 shrink-0" />فتح البوابة حسب الاشتراك واستقبال سجلات الدخول يأتي في خطوة تالية.</p>
