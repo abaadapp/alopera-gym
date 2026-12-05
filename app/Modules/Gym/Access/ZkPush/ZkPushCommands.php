@@ -63,6 +63,9 @@ final class ZkPushCommands
         if ($device->driver !== ZkPushDevices::DRIVER || ! $device->is_active) {
             throw new BusinessRuleException('device.no_commands', 'هذا الجهاز لا يستقبل أوامر من النظام.');
         }
+        if (! $member->hasPaidMembership()) {
+            throw new BusinessRuleException('device.no_membership', Member::NO_MEMBERSHIP_TO_ENROLL);
+        }
 
         return DB::transaction(function () use ($device, $member, $by) {
             AccessDevice::whereKey($device->id)->lockForUpdate()->first();

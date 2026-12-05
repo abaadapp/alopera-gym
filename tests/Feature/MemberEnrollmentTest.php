@@ -2,8 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Models\Tenant;
+use App\Modules\Gym\Models\AccessDevice;
+use App\Modules\Gym\Models\DeviceCommand;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
+use App\Modules\Gym\Services\MembershipService;
 use Illuminate\Database\Eloquent\MassAssignmentException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -19,11 +23,20 @@ class MemberEnrollmentTest extends TestCase
 {
     use BuildsClubs, RefreshDatabase;
 
+    /** A member with a paid membership: only such a member may have their prints taken. */
+    private function paidMember(Tenant $club, array $attributes = []): Member
+    {
+        $member = $this->member($club, $attributes);
+        $this->activeMembership($club, $member);
+
+        return $member->fresh();
+    }
+
     public function test_a_new_member_is_listed_under_new_until_reception_activates_them(): void
     {
         $club = $this->club();
-        $new = $this->member($club);
-        $done = $this->member($club);
+        $new = $this->paidMember($club);
+        $done = $this->paidMember($club);
         $this->asTenant($club, fn () => Member::whereKey($done->id)->update(['enrolled_at' => now()]));
         $reception = $this->staff($club, 'reception');
 
@@ -42,6 +55,45 @@ class MemberEnrollmentTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->where('members.total', 0));
     }
 
+    public function test_no_prints_without_a_paid_membership_that_has_not_ended(): void
+    {
+        $this->travelTo(now()->setTime(10, 0));
+        $club = $this->club();
+        $owner = $this->owner($club);
+        $device = $this->asTenant($club, function () {
+            $device = new AccessDevice(['name' => 'جهاز البوابة', 'type' => 'fingerprint', 'driver' => 'zkteco_push', 'serial_number' => 'AJE1260501144', 'purpose' => 'members', 'direction' => 'in']);
+            $device->issueToken();
+            $device->save();
+
+            return $device;
+        });
+
+        $none = $this->member($club);
+        $unpaid = $this->member($club);
+        $this->asTenant($club, fn () => app(MembershipService::class)->sell($unpaid, $this->plan($club)));
+        $expired = $this->member($club);
+        $this->activeMembership($club, $expired, $this->plan($club, ['duration_value' => 1, 'duration_unit' => 'day']));
+        $paid = $this->member($club);
+
+        $this->travel(3)->days();
+        $this->asTenant($club, fn () => app(MembershipService::class)->runDailyTransitions());
+        $this->activeMembership($club, $paid);
+
+        foreach ([$none, $unpaid, $expired] as $member) {
+            $this->actingAs($owner)->getJson(route('club.members.device-enrollment', $member))->assertJson(['eligible' => false]);
+            $this->actingAs($owner)->postJson(route('club.members.device-enrollment.store', $member), ['device_id' => $device->id])
+                ->assertStatus(422)->assertJson(['message' => Member::NO_MEMBERSHIP_TO_ENROLL]);
+            $this->actingAs($owner)->post(route('club.members.enroll', $member), ['face' => '1', 'fingerprint' => '1'])
+                ->assertSessionHas('error', Member::NO_MEMBERSHIP_TO_ENROLL);
+            $this->assertFalse($this->asTenant($club, fn () => Member::find($member->id)->isEnrolled()));
+        }
+        $this->asTenant($club, fn () => $this->assertSame(0, DeviceCommand::count()));
+
+        $this->actingAs($owner)->getJson(route('club.members.device-enrollment', $paid))->assertJson(['eligible' => true]);
+        $this->actingAs($owner)->postJson(route('club.members.device-enrollment.store', $paid), ['device_id' => $device->id])->assertOk();
+        $this->actingAs($owner)->post(route('club.members.enroll', $paid), ['face' => '1', 'fingerprint' => '1'])->assertSessionHas('success');
+    }
+
     public function test_both_prints_must_be_confirmed(): void
     {
         $club = $this->club();
@@ -56,7 +108,7 @@ class MemberEnrollmentTest extends TestCase
     public function test_it_is_given_once_and_keeps_the_first_confirmation(): void
     {
         $club = $this->club();
-        $member = $this->member($club);
+        $member = $this->paidMember($club);
         $owner = $this->owner($club);
         $reception = $this->staff($club, 'reception');
 

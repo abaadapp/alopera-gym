@@ -46,6 +46,9 @@ class MemberDeviceController extends Controller
     {
         return [
             'enrolled' => $member->isEnrolled(),
+            // Only a member with a paid membership that has not ended may have their prints taken.
+            'eligible' => $member->hasPaidMembership(),
+            'ineligible_reason' => $member->hasPaidMembership() ? null : Member::NO_MEMBERSHIP_TO_ENROLL,
             'on_device' => ZkPushCommands::devicePin($member) !== null,
             'suspended' => $member->isDeviceSuspended(),
             'access' => ZkPushCommands::accessProgress($member),
