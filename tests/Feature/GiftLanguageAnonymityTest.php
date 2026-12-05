@@ -174,9 +174,15 @@ class GiftLanguageAnonymityTest extends TestCase
         $hiddenEn = $this->confirmAndPay($club, $this->buyOnSite($club, $plan, ['message_language' => 'en', 'is_anonymous' => '1']));
         $this->assertTrue($hiddenAr->is_anonymous);
 
-        // The message: the real name when shown, the wording of the gift's language when hidden.
-        $givers = collect($this->templatesSent())->map(fn ($d) => $d['template']['components'][0]['parameters'][0]['text'])->all();
-        $this->assertSame(['Sara Named', 'شخص يفضّل عدم ذكر اسمه', 'Someone who prefers to remain anonymous'], $givers);
+        // The message: the real name when shown; when hidden, the anonymous template of the gift's language, whose
+        // values carry no giver at all (the plan, the link).
+        $sent = collect($this->templatesSent());
+        $this->assertSame(['alopera_gift_received', 'alopera_gift_received_anonymous', 'alopera_gift_received_anonymous'], $sent->pluck('template.name')->all());
+        $this->assertSame(['ar', 'ar', 'en'], $sent->pluck('template.language.code')->all());
+        $firsts = $sent->map(fn ($d) => $d['template']['components'][0]['parameters'][0]['text'])->all();
+        $this->assertSame(['Sara Named', 'ذهبية', 'Gold'], $firsts);
+        $this->assertSame([3, 2, 2], $sent->map(fn ($d) => count($d['template']['components'][0]['parameters']))->all());
+        $this->assertStringNotContainsString(self::REAL_NAME, json_encode($sent->all(), JSON_UNESCAPED_UNICODE));
         $this->asTenant($club, fn () => $this->assertStringNotContainsString(self::REAL_NAME, Message::where('type', 'template')->pluck('body')->implode(' ')));
 
         // Everything the link opens, in both languages, for anyone holding it: no real name anywhere in the response.
@@ -276,7 +282,7 @@ class GiftLanguageAnonymityTest extends TestCase
         });
         $this->actingAs($this->owner($club))->get(route('club.automation.index'))->assertInertia(fn (AssertableInertia $page) => $page
             ->where('events', fn ($events) => collect($events)->firstWhere('key', 'gift_received')['templates'][0]['approved'] === false
-                && collect(collect($events)->firstWhere('key', 'gift_received')['templates'])->pluck('key')->all() === ['gift_received', 'gift_received_en']));
+                && collect(collect($events)->firstWhere('key', 'gift_received')['templates'])->pluck('key')->all() === ['gift_received', 'gift_received_en', 'gift_received_anonymous', 'gift_received_anonymous_en']));
 
         // Back to a draft: it takes the new text and its three values.
         $this->asTenant($club, function () {
@@ -305,8 +311,11 @@ class GiftLanguageAnonymityTest extends TestCase
 
         $this->asTenant($club, function () use ($gift) {
             $message = Message::where('type', 'template')->sole();
-            $this->assertSame(['gift_received_en', 'gift:'.$gift->id.':1'], [$message->template_key, $message->dedupe_key]);
-            $this->assertSame('Someone who prefers to remain anonymous', $message->template_params[0]);
+            // A hidden giver: the anonymous template of the gift's language, no giver among its values.
+            $this->assertSame(['gift_received_anonymous_en', 'gift:'.$gift->id.':1'], [$message->template_key, $message->dedupe_key]);
+            $this->assertSame(['Gold'], array_slice($message->template_params, 0, 1));
+            $this->assertCount(2, $message->template_params);
+            $this->assertStringNotContainsString(self::REAL_NAME, json_encode($message->template_params));
             $this->assertSame(1, $gift->fresh()->whatsapp_attempts);
         });
     }

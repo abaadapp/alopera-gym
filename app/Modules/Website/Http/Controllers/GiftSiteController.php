@@ -14,6 +14,7 @@ use App\Modules\Gym\Models\GiftMembership;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Models\MembershipPlan;
+use App\Modules\Gym\Models\PtPackage;
 use App\Modules\Gym\Services\GiftService;
 use App\Modules\Gym\Services\GiftWhatsApp;
 use App\Modules\Gym\Services\MemberService;
@@ -61,6 +62,30 @@ class GiftSiteController extends Controller
         return MembershipPlan::public()->where('giftable', true)->findOrFail($plan);
     }
 
+    /** Only a training or nutrition package the site shows (active and public) and the club offers as a gift. */
+    private function giftablePackage(int $package): PtPackage
+    {
+        return PtPackage::where('is_active', true)->where('is_public', true)->where('giftable', true)->findOrFail($package);
+    }
+
+    /** A package as the gift form shows it, in the page's language. @return array<string, mixed> */
+    private function sitePackage(PtPackage $package): array
+    {
+        $kind = $package->serviceKind();
+
+        return [
+            'id' => $package->id,
+            'kind' => $kind,
+            'kind_label' => SiteLanguage::isEnglish() ? GiftMembership::KIND_LABELS_EN[$kind] : GiftMembership::KIND_LABELS[$kind],
+            'name' => SiteLanguage::pick($package->name, $package->name_en),
+            'description' => SiteLanguage::pick($package->description, $package->description_en),
+            'price' => (string) $package->price,
+            'sessions_count' => (int) $package->sessions_count,
+            'session_minutes' => (int) $package->session_minutes,
+            'validity_days' => $package->validity_days !== null ? (int) $package->validity_days : null,
+        ];
+    }
+
     private function gift(string $token): GiftMembership
     {
         return GiftMembership::findByToken($token) ?? abort(404);
@@ -68,13 +93,29 @@ class GiftSiteController extends Controller
 
     public function create(int $plan, OnlinePaymentService $online): Response
     {
-        $plan = $this->giftablePlan($plan);
+        return $this->buyPage($this->giftablePlan($plan), $online);
+    }
 
+    /** «إهداء هذه الباقة» on a training or nutrition package: the same form, payment and confirmation as a plan's. */
+    public function createPackage(int $package, OnlinePaymentService $online): Response
+    {
+        return $this->buyPage($this->giftablePackage($package), $online);
+    }
+
+    public function storePackage(Request $request, int $package, OnlinePaymentService $online): HttpResponse|RedirectResponse
+    {
+        return $this->buy($request, $this->giftablePackage($package), $online);
+    }
+
+    private function buyPage(MembershipPlan|PtPackage $item, OnlinePaymentService $online): Response
+    {
+        $package = $item instanceof PtPackage ? $item : null;
         // The total as the gift's invoice will be issued (InvoiceService computes the tax the same way): no other fees.
-        $preview = app(InvoiceService::class)->preview(null, [['description' => $plan->name, 'unit_price' => $plan->price]], ['type' => 'gift']);
+        $preview = app(InvoiceService::class)->preview(null, [['description' => $item->name, 'unit_price' => $item->price]], ['type' => 'gift']);
 
         return $this->page('Site/GiftBuy', [
-            'plan' => GymPresenter::sitePlan($plan),
+            'plan' => $package ? null : GymPresenter::sitePlan($item),
+            'package' => $package ? $this->sitePackage($package) : null,
             'summary' => ['price' => $preview->subtotal, 'tax' => $preview->tax_total, 'tax_rate' => (float) $preview->tax_rate, 'total' => $preview->total],
             'onlinePayments' => $online->available(),
             // The recipient confirms her WhatsApp number before the gift is paid; said up front when that cannot be done.
@@ -82,12 +123,16 @@ class GiftSiteController extends Controller
             'terms' => $this->terms(),
             // The message's language starts as the page's; the giver may pick the other one.
             'message_language' => SiteLanguage::isEnglish() ? 'en' : 'ar',
-        ], __('إهداء باقة :name', ['name' => SiteLanguage::pick($plan->name, $plan->name_en)]));
+        ], __('إهداء باقة :name', ['name' => SiteLanguage::pick($item->name, $item->name_en)]));
     }
 
     public function store(Request $request, int $plan, OnlinePaymentService $online): HttpResponse|RedirectResponse
     {
-        $plan = $this->giftablePlan($plan);
+        return $this->buy($request, $this->giftablePlan($plan), $online);
+    }
+
+    private function buy(Request $request, MembershipPlan|PtPackage $item, OnlinePaymentService $online): HttpResponse|RedirectResponse
+    {
         $data = $request->validate([
             'giver_name' => ['required', 'string', 'max:120'],
             'giver_phone' => ['required', 'string', 'max:32', 'regex:/^[+0-9٠-٩\s-]{8,20}$/u'],
@@ -109,7 +154,7 @@ class GiftSiteController extends Controller
             throw ValidationException::withMessages(['error' => SiteLanguage::word('تأكيد رقم واتساب المستلمة غير متاح حاليًا، فلا يمكن شراء الهدية من الموقع الآن. يمكن شراؤها من استقبال النادي.')]);
         }
 
-        $gift = DB::transaction(fn () => $this->gifts->issue($plan, [
+        $gift = DB::transaction(fn () => $this->gifts->issue($item, [
             'giver_name' => $data['giver_name'],
             'giver_phone' => Phone::normalize($data['giver_phone']),
             'giver_email' => $data['giver_email'] ?? null,
@@ -325,6 +370,8 @@ class GiftSiteController extends Controller
         return $this->page('Portal/GiftRedeem', [
             'gift' => $this->card($gift),
             'token' => $token,
+            // A package starts the day it is taken: no start date to choose.
+            'choose_start' => ! $gift->isPackage(),
             'min' => $today->toDateString(),
             'max' => $max->toDateString(),
             'suggested' => ($suggested->lt($today) ? $today : ($suggested->gt($max) ? $max : $suggested))->toDateString(),
@@ -338,11 +385,13 @@ class GiftSiteController extends Controller
     public function redeem(Request $request, string $token): RedirectResponse
     {
         $gift = $this->gift($token);
-        $data = $request->validate(['starts_on' => ['required', 'date_format:Y-m-d']]);
+        $data = $request->validate(['starts_on' => [$gift->isPackage() ? 'nullable' : 'required', 'date_format:Y-m-d']]);
 
-        $this->gifts->redeem($gift, $request->user('member'), $data['starts_on'], 'link');
+        $this->gifts->redeem($gift, $request->user('member'), $data['starts_on'] ?? null, 'link');
 
-        return redirect()->route('portal.dashboard')->with('success', SiteLanguage::word('استلمتِ هديتكِ. أُضيف الاشتراك إلى حسابكِ ويبدأ في التاريخ الذي اخترتِه.'));
+        return redirect()->route('portal.dashboard')->with('success', SiteLanguage::word($gift->isPackage()
+            ? 'استلمتِ هديتكِ. أُضيفت الباقة إلى حسابكِ وبدأت اليوم.'
+            : 'استلمتِ هديتكِ. أُضيف الاشتراك إلى حسابكِ ويبدأ في التاريخ الذي اخترتِه.'));
     }
 
     /** What the card shows, in the page's language. @return array<string, mixed> */
@@ -350,16 +399,24 @@ class GiftSiteController extends Controller
     {
         $snapshot = $gift->plan_snapshot ?? [];
         $english = SiteLanguage::isEnglish();
-        $n = (int) ($snapshot['duration_value'] ?? 0);
+        $language = $english ? 'en' : 'ar';
 
         return [
             'status' => $gift->displayStatus(),
             'recipient_name' => $gift->recipient_name,
             // Whoever holds the link reads the giver as the recipient may: the anonymous wording when it is hidden.
-            'giver_name' => $gift->publicGiverName($english ? 'en' : 'ar'),
+            'giver_name' => $gift->publicGiverName($language),
             'message' => $gift->message,
-            'plan_name' => $english ? (($snapshot['name_en'] ?? null) ?: ($snapshot['name'] ?? '')) : ($snapshot['name'] ?? ''),
-            'duration_label' => $english ? $n.' '.($snapshot['duration_unit'] ?? '').($n === 1 ? '' : 's') : ($snapshot['duration_label'] ?? ''),
+            // What is given: a club membership, or a training / nutrition package with its sessions and validity.
+            'kind' => $gift->kind(),
+            'kind_label' => $english ? GiftMembership::KIND_LABELS_EN[$gift->kind()] : GiftMembership::KIND_LABELS[$gift->kind()],
+            'plan_name' => $gift->itemName($language),
+            'duration_label' => $gift->itemDuration($language),
+            'package' => $gift->isPackage() ? [
+                'sessions_count' => (int) ($snapshot['sessions_count'] ?? 0),
+                'session_minutes' => (int) ($snapshot['session_minutes'] ?? 0),
+                'validity_days' => isset($snapshot['validity_days']) ? (int) $snapshot['validity_days'] : null,
+            ] : null,
             'expires_on' => $gift->paid_at ? $gift->expires_on?->toDateString() : null,
             'club' => app(TenantContext::class)->require()->name,
             // Whether only the recipient's number can take it; the number itself is never shown on the card.

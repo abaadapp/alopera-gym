@@ -74,7 +74,11 @@ final class GymPresenter
     public static function plan(MembershipPlan $p): array
     {
         return $p->only('id', 'name', 'name_en', 'type', 'description', 'description_en', 'duration_value', 'duration_unit', 'price', 'signup_fee', 'sessions_limit',
-            'freeze_allowed', 'max_freeze_days', 'max_freezes', 'features', 'features_en', 'color', 'is_public', 'is_featured', 'is_active', 'giftable', 'sort') + [
+            'freeze_allowed', 'max_freeze_days', 'max_freezes', 'features', 'features_en', 'color', 'is_public', 'is_featured', 'is_active', 'giftable', 'sort', 'category') + [
+                'offer_starts_on' => $p->offer_starts_on?->toDateString(),
+                'offer_ends_on' => $p->offer_ends_on?->toDateString(),
+                // Inside its offer window today (always, without one): outside it the plan is not sold.
+                'on_offer' => $p->onOffer(),
                 'duration_label' => $p->durationLabel(),
                 'type_label' => MembershipPlan::TYPES[$p->type] ?? $p->type,
                 // What a sale of it gives now (the panel's switches, the website's and portal's lists).
@@ -110,12 +114,24 @@ final class GymPresenter
             'message_language_label' => GiftMembership::LANGUAGES[$g->messageLanguage()],
             'is_anonymous' => (bool) $g->is_anonymous,
             'public_giver_name' => $g->publicGiverName($g->messageLanguage()),
+            // What is given: a membership plan, or a training / nutrition package (its sessions and validity as bought).
+            'kind' => $g->kind(),
+            'kind_label' => GiftMembership::KIND_LABELS[$g->kind()],
+            'kind_label_en' => GiftMembership::KIND_LABELS_EN[$g->kind()],
             'plan' => [
-                'id' => $g->membership_plan_id,
+                'id' => $g->isPackage() ? $g->pt_package_id : $g->membership_plan_id,
                 'name' => $snapshot['name'] ?? '',
                 'name_en' => $snapshot['name_en'] ?? null,
-                'duration_label' => $snapshot['duration_label'] ?? null,
+                'duration_label' => $g->itemDuration() ?: null,
             ],
+            'package' => $g->isPackage() ? [
+                'id' => $g->pt_package_id,
+                'service' => $snapshot['service'] ?? $g->kind(),
+                'sessions_count' => (int) ($snapshot['sessions_count'] ?? 0),
+                'session_minutes' => (int) ($snapshot['session_minutes'] ?? 0),
+                'validity_days' => isset($snapshot['validity_days']) ? (int) $snapshot['validity_days'] : null,
+            ] : null,
+            'pt_subscription_id' => $g->pt_subscription_id,
             'price' => $g->price,
             'invoice' => $invoice ? [
                 'id' => $invoice->id, 'number' => $invoice->number, 'status' => $invoice->status,

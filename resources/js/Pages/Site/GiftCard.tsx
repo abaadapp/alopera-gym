@@ -116,7 +116,7 @@ export default function GiftCard({ site, seo, gift, link, whatsapp, claim_url, p
 
                     <div className="rounded-[24px] bg-white p-5 ring-1 ring-[rgba(26,22,18,0.08)] sm:p-7">
                         <h2 className="m-0 mb-3 text-base font-bold">{t('شروط الهدية')}</h2>
-                        <GiftTermsList terms={terms} />
+                        <GiftTermsList terms={terms} packageGift={!!gift.package} />
                     </div>
                 </section>
             </div>

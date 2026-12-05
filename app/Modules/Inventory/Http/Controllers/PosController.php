@@ -215,7 +215,8 @@ class PosController extends Controller
                 'cashier' => $p->receiver?->name,
                 'sale' => ($sale = $sales[$p->invoice_id] ?? null) ? ['id' => $sale->id, 'number' => $sale->number, 'voided' => $sale->status === Sale::VOIDED] : null,
             ]),
-            'total' => $amounts ? Money::normalize($payments->reduce(fn ($sum, Payment $p) => Money::add($sum, $p->amount), '0')) : null,
+            // The day's total is a takings figure: also needs reports.financial (each receipt's amount does not).
+            'total' => $amounts && $request->user()->can('reports.financial') ? Money::normalize($payments->reduce(fn ($sum, Payment $p) => Money::add($sum, $p->amount), '0')) : null,
             'can' => ['refund' => $request->user()->can('sales.refund'), 'print' => $request->user()->can('papers.print'), 'invoices' => $request->user()->can('invoices.view'), 'amounts' => $amounts],
             // A receipt printed again goes to this till's printer, through the printing layer.
             'printer' => $device?->loadMissing('peripherals')->printer()?->forPrinting(),

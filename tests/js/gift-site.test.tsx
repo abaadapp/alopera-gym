@@ -313,3 +313,29 @@ describe('the buyer\'s view of the gift\'s WhatsApp message (#192)', () => {
     });
 });
 
+describe('package gifts on the site and the portal', () => {
+    const pkg = { id: 3, kind: 'training' as const, kind_label: 'باقة تدريب شخصي', name: 'تدريب 8 جلسات', description: null, price: '80.000', sessions_count: 8, session_minutes: 60, validity_days: 45 };
+    const packageCard: GiftCardData = { ...card('paid'), kind: 'training', kind_label: 'باقة تدريب شخصي', plan_name: 'تدريب 8 جلسات', duration_label: '8 جلسات · صالحة 45 يومًا', package: { sessions_count: 8, session_minutes: 60, validity_days: 45 } };
+
+    it('the gift form shows the package (type, sessions, validity) and says it starts the day it is taken', () => {
+        const { container } = render(<GiftBuy site={site} seo={{ title: 'إهداء' }} plan={null} package={pkg} summary={{ price: '80.000', tax: '0.000', tax_rate: 0, total: '80.000' }} onlinePayments whatsapp={{ available: true, refusal: null }} terms={terms} message_language="ar" />);
+        expect(container.textContent).toContain('باقة تدريب شخصي');
+        expect(container.textContent).toContain('تدريب 8 جلسات');
+        expect(container.textContent).toContain('صالحة 45 يومًا من الاستلام');
+        expect(container.textContent).toContain('تبدأ الباقة يوم تستلمها المستلمة، وتُحسب صلاحيتها منه.');
+        expect(container.textContent).not.toContain('يبدأ الاشتراك في يوم تختاره المستلمة');
+    });
+
+    it('the portal asks no start date for a package and shows what is given', () => {
+        const { container } = render(<GiftRedeem site={site} seo={{ title: 'استلام الهدية' }} gift={packageCard} token={'a'.repeat(48)} min="2026-11-17" max="2027-02-15" suggested="2026-11-17" covered_until={null} member_name="سارة" not_recipient={false} choose_start={false} />);
+        expect(container.querySelector('input[type="date"]')).toBeNull();
+        expect(container.textContent).toContain('تبدأ الباقة اليوم عند تأكيد الاستلام');
+        expect(container.textContent).toContain('باقة تدريب شخصي');
+    });
+
+    it('has the English of every new phrase', () => {
+        for (const text of ['تبدأ الباقة يوم تستلمها المستلمة، وتُحسب صلاحيتها منه.', ':n جلسات × :m دقيقة', 'صالحة :n يومًا من الاستلام', 'إهداء الباقة',
+            'تبدأ الباقة اليوم عند تأكيد الاستلام، وتُحسب صلاحيتها من اليوم.', 'نوع الهدية', 'الجلسات والصلاحية', 'اليوم',
+            'تؤكد المستلمة رقم واتسابها برسالة منها، ثم يتم الدفع، ونرسل لها الهدية على واتساب بعد تأكيد الدفع، وتبدأ الباقة يوم تستلمها.']) expect(hasEnglish(text), text).toBe(true);
+    });
+});

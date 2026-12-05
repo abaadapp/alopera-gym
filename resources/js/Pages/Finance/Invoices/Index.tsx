@@ -66,7 +66,8 @@ export function InvoiceState({ state }: { state: string }) {
 
 interface Props {
     invoices: Paginated<InvoiceRow>;
-    totals: { receivable: string; overdue: string; due_soon: string; refund_due: string };
+    /** The club's figures: null for whoever lacks reports.financial (the server leaves them out). */
+    totals: { receivable: string; overdue: string; due_soon: string; refund_due: string } | null;
     filters: Record<string, string | undefined>;
     period: Period;
     states: Record<string, string>;
@@ -195,12 +196,12 @@ export default function InvoicesIndex({ invoices, totals, filters, period, state
 
             <PeriodTabs period={period} params={filters} />
 
-            <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {(summary || totals) && <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
                 {summary && <StatCard label="المبيعات في الفترة" value={m(summary.sold)} hint={`${summary.count} فاتورة`} icon={<BadgeDollarSign />} tone="violet" />}
                 {summary && <StatCard label="المحصّل منها" value={m(summary.collected)} icon={<HandCoins />} tone="green" />}
-                <StatCard label="المتبقي على العملاء" value={m(totals.receivable)} hint={Number(totals.overdue) > 0 ? `منها متأخر ${m(totals.overdue)}` : undefined} icon={<Wallet />} tone="amber" href={route('club.invoices.index', { status: 'open' })} active={filters.status === 'open'} />
-                <StatCard label="مستحق ردّه للعملاء" value={m(totals.refund_due)} icon={<Coins />} tone="red" />
-            </div>
+                {totals && <StatCard label="المتبقي على العملاء" value={m(totals.receivable)} hint={Number(totals.overdue) > 0 ? `منها متأخر ${m(totals.overdue)}` : undefined} icon={<Wallet />} tone="amber" href={route('club.invoices.index', { status: 'open' })} active={filters.status === 'open'} />}
+                {totals && <StatCard label="مستحق ردّه للعملاء" value={m(totals.refund_due)} icon={<Coins />} tone="red" />}
+            </div>}
 
             <DataTable
                 rows={invoices.data}

@@ -67,13 +67,17 @@ class SalesController extends Controller
              coalesce(sum(case when source = 'website' and status = 'completed' then total end), 0) as website_sold"
         )->first();
 
+        // What was sold, in money, is for whoever follows sales (sales.view) or the club's figures (reports.financial); one
+        // who only hands over website orders (reception) gets the counts — the sums are left out of the answer.
+        $sums = $user->canAny(['sales.view', 'reports.financial']);
+
         return Inertia::render('Sales/Index', [
             'sales' => $sales->paginate(25)->withQueryString()->through(fn (Sale $s) => self::row($s)),
             'period' => $period->toArray(),
             'filters' => $request->only('q', 'source', 'status', 'branch', 'method', 'sort', 'dir'),
             'totals' => [
-                'count' => (int) $totals->n, 'sold' => Money::normalize($totals->sold), 'cancelled' => (int) $totals->cancelled,
-                'website_count' => (int) $totals->website_n, 'website_sold' => Money::normalize($totals->website_sold),
+                'count' => (int) $totals->n, 'sold' => $sums ? Money::normalize($totals->sold) : null, 'cancelled' => (int) $totals->cancelled,
+                'website_count' => (int) $totals->website_n, 'website_sold' => $sums ? Money::normalize($totals->website_sold) : null,
             ],
             'options' => [
                 'sources' => $this->websiteOnly($user) ? [] : self::SOURCE_LABELS,

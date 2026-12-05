@@ -15,7 +15,7 @@ final class TemplateCatalog
      * Each event's template: its name in WhatsApp Manager is alopera_<key> and its language Arabic unless `name` and
      * `language` say otherwise (one Meta name in two languages is two rows here, one per key).
      *
-     * @var array<string, array{label: string, category: string, variables: list<string>, body: string, name?: string, language?: string, refresh_draft?: bool, header?: string}>
+     * @var array<string, array{label: string, category: string, variables: list<string>, body: string, name?: string, language?: string, refresh_draft?: bool, previous_bodies?: list<string>, header?: string}>
      */
     public const EVENTS = [
         'member_welcome' => [
@@ -188,27 +188,53 @@ final class TemplateCatalog
             'variables' => ['alert_title', 'alert_detail'],
             'body' => 'تنبيه من نظام النادي — {{1}}: {{2}} التفاصيل في لوحة التحكم.',
         ],
-        // A gift membership sent to its recipient once its invoice is paid in full (#192). To a number that is not a
-        // member's: confirmed by the recipient's own message from it first, which is her consent to receive it. No
-        // price, invoice or payment detail, and no free text from the giver: the giver's name (or the anonymous wording
-        // when they hid it), the plan and the link to the gift's card. One Meta template, alopera_gift_received, in the
-        // two languages the giver picks from (GiftMembership::message_language): Arabic here, English below, the same
-        // three values in the same order. The earlier Arabic draft had four (with the giver's message): a draft still
-        // like that takes this text (refresh_draft); one approved with four is not sent with (GiftWhatsApp).
+        // A gift sent to its recipient once its invoice is paid in full (#192): a membership plan, a personal-training
+        // or a nutrition package. To a number that is not a member's: confirmed by the recipient's own message from it
+        // first, which is her consent to receive it. No price, invoice or payment detail, and no free text from the
+        // giver. One Meta template, alopera_gift_received, in the two languages the giver picks from
+        // (GiftMembership::message_language): Arabic here, English below, the same three values in the same order —
+        // the giver's name, the plan or package, the link to the gift's card. The text is the client's (2026-12-02);
+        // a draft still holding an earlier default (previous_bodies) or the four-value one takes it (refresh_draft);
+        // one approved with four is not sent with (GiftWhatsApp). Meta refuses a body that ends with a value, so the
+        // link sits before the closing line.
         'gift_received' => [
-            'label' => 'إرسال هدية اشتراك إلى المستلمة (العربية)',
+            'label' => 'إرسال هدية إلى المستلمة (العربية)',
             'category' => 'utility',
             'variables' => ['giver_name', 'plan_name', 'gift_link'],
-            'body' => "🎁 هدية خاصة لك من Alopera Gym!\n\nأهداك {{1}} اشتراكًا في باقة {{2}}.\n\nاضغط على الرابط التالي لاستلام هديتك واختيار موعد بدء الاشتراك:\n\n{{3}}\n\nنتمنى لك تجربة رياضية رائعة!",
+            'body' => "لأنك تستحقين الاهتمام بنفسك، أهداكِ {{1}} باقة {{2}} من نادي الأوبرا.\n\nلاستلام هديتك: {{3}}\n\nنتطلع لاستقبالكِ.",
             'refresh_draft' => true,
+            'previous_bodies' => ["🎁 هدية خاصة لك من Alopera Gym!\n\nأهداك {{1}} اشتراكًا في باقة {{2}}.\n\nاضغط على الرابط التالي لاستلام هديتك واختيار موعد بدء الاشتراك:\n\n{{3}}\n\nنتمنى لك تجربة رياضية رائعة!"],
         ],
         'gift_received_en' => [
-            'label' => 'إرسال هدية اشتراك إلى المستلمة (الإنجليزية)',
+            'label' => 'إرسال هدية إلى المستلمة (الإنجليزية)',
             'category' => 'utility',
             'name' => 'alopera_gift_received',
             'language' => 'en',
             'variables' => ['giver_name', 'plan_name', 'gift_link'],
-            'body' => "🎁 A special gift for you from Alopera Gym!\n\n{{1}} has gifted you a membership in the {{2}} plan.\n\nTap the link below to claim your gift and choose your membership start date:\n\n{{3}}\n\nWe wish you a wonderful fitness experience!",
+            'body' => "Because you deserve to take care of yourself, {{1}} has gifted you the {{2}} package from Alopera Club.\n\nClaim your gift: {{3}}\n\nWe look forward to welcoming you.",
+            'refresh_draft' => true,
+            'previous_bodies' => ["🎁 A special gift for you from Alopera Gym!\n\n{{1}} has gifted you a membership in the {{2}} plan.\n\nTap the link below to claim your gift and choose your membership start date:\n\n{{3}}\n\nWe wish you a wonderful fitness experience!"],
+        ],
+        // The same gift from a giver who hid their name (is_anonymous): the client's own wording, which names nobody, so
+        // the giver is not even a value of it — two values, the plan or package and the link. One Meta template,
+        // alopera_gift_received_anonymous, in Arabic and English. Until Meta approved the gift's language here, an
+        // anonymous gift goes with alopera_gift_received and the anonymous wording as the giver (as before).
+        'gift_received_anonymous' => [
+            'label' => 'إرسال هدية إلى المستلمة دون اسم المُهدي (العربية)',
+            'category' => 'utility',
+            'name' => 'alopera_gift_received_anonymous',
+            'language' => 'ar',
+            'variables' => ['plan_name', 'gift_link'],
+            'body' => "وصلتكِ هدية مميزة من شخص يتمنى لكِ الصحة والسعادة! تم إهداؤكِ باقة {{1}} من نادي الأوبرا.\n\nلاستلام هديتك: {{2}}\n\nنتطلع لاستقبالكِ.",
+            'refresh_draft' => true,
+        ],
+        'gift_received_anonymous_en' => [
+            'label' => 'إرسال هدية إلى المستلمة دون اسم المُهدي (الإنجليزية)',
+            'category' => 'utility',
+            'name' => 'alopera_gift_received_anonymous',
+            'language' => 'en',
+            'variables' => ['plan_name', 'gift_link'],
+            'body' => "A special gift has arrived for you from someone who wishes you health and happiness! You have been gifted the {{1}} package from Alopera Club.\n\nClaim your gift: {{2}}\n\nWe look forward to welcoming you.",
             'refresh_draft' => true,
         ],
     ];
@@ -235,8 +261,10 @@ final class TemplateCatalog
                 'status' => $approved ? MessageTemplate::APPROVED : 'draft',
                 'is_active' => true,
             ]);
-            // A draft from before the event's values changed takes the new text; nothing approved or pending is touched.
-            if (($event['refresh_draft'] ?? false) && $template->status === 'draft' && ! self::isCurrent($template)) {
+            // A draft from before the event's values changed, or still holding an earlier default text untouched, takes
+            // the new text; a draft the club rewrote, and anything approved or pending, is not touched.
+            $stale = ! self::isCurrent($template) || in_array($template->body, $event['previous_bodies'] ?? [], true);
+            if (($event['refresh_draft'] ?? false) && $template->status === 'draft' && $stale) {
                 $template->forceFill(['body' => $event['body'], 'variables' => $event['variables']])->save();
             }
         }

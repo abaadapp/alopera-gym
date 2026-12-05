@@ -1,13 +1,14 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Check, Clock, Crown, Dumbbell, Info, Snowflake, Sparkles, UserRound } from 'lucide-react';
+import { Check, Crown, Info, Sparkles } from 'lucide-react';
 import SiteLayout, { type SiteInfo } from '@/Layouts/SiteLayout';
-import { phrase } from '@/Components/Site/ui';
+import { Catalogue } from '@/Components/Site/Sections/System';
+import { SectionShell } from '@/Components/Site/ui';
 import { useCurrency } from '@/hooks/useShared';
 import { cn } from '@/lib/cn';
 import { currencyLabel, money, number } from '@/lib/format';
 import { useLocale, useT } from '@/lib/i18n';
 import { planAccess, say } from '@/lib/plan-access';
-import type { PageKey, PageText, SiteChrome } from '@/types/site';
+import type { CatalogueGroup, PageKey, PageText, SiteChrome } from '@/types/site';
 
 export interface PlanData {
     id: number;
@@ -32,16 +33,6 @@ export interface PlanData {
     programs?: string[];
     /** «إهداء هذه الباقة» (#192): the gift page, only on a plan the club offers as a gift. */
     gift_url?: string | null;
-}
-
-interface PtPackage {
-    id: number;
-    name: string;
-    description: string | null;
-    sessions_count: number;
-    session_minutes: number;
-    price: string;
-    validity_days: number;
 }
 
 /** Plan card used on the home page, plans page, sign-up and portal renewal. */
@@ -202,63 +193,34 @@ export function PageHero({ page, title: fixedTitle, subtitle: fixedSubtitle, ico
     );
 }
 
-export default function Plans({ site, seo, plans, ptPackages }: { site: SiteInfo; seo: { title: string }; plans: PlanData[]; ptPackages: PtPackage[] }) {
+export default function Plans({ site, seo, groups }: { site: SiteInfo; seo: { title: string }; groups: CatalogueGroup[] }) {
     const currency = useCurrency();
     const text = usePageText('plans');
     const t = useT();
-    const en = useLocale() === 'en';
-    const giftable = plans.some((p) => p.gift_url);
+    const featuredTag = usePage<{ chrome?: SiteChrome }>().props.chrome?.featured_label;
 
     return (
         <SiteLayout site={site} seoTitle={seo.title}>
             <PageHero page="plans" title={t('الباقات والأسعار')} icon={<Sparkles className="size-6" />} />
 
-            <section className="mx-auto max-w-6xl px-4 py-12">
-                {plans.length === 0 ? (
+            <SectionShell section={{ id: 'prices', tone: 'white' }}>
+                {groups.length === 0 ? (
                     <p className="py-16 text-center text-muted">{t('لا توجد باقات معروضة حاليًا.')}</p>
                 ) : (
-                    <div className="grid gap-6 pt-3 sm:grid-cols-2 lg:grid-cols-3">
-                        {plans.map((plan) => (
-                            <PlanCard
-                                key={plan.id}
-                                plan={plan}
-                                currency={currency}
-                                cta={site.signup_enabled ? { label: t('اشترك في هذه الباقة'), href: route('site.join', { plan: plan.id }) } : undefined}
-                                gift={plan.gift_url ? { label: t('إهداء هذه الباقة'), href: plan.gift_url } : giftable ? null : undefined}
-                            />
-                        ))}
-                    </div>
+                    <Catalogue
+                        id="prices"
+                        groups={groups}
+                        currency={currency}
+                        featuredLabel={featuredTag || t('باقة مميزة')}
+                        buttonLabel={t('اشترك في هذه الباقة')}
+                        contactUrl={route('site.contact')}
+                        join={site.signup_enabled}
+                        // The owner's heading for personal training on this page («الصفحات الداخلية»), when written.
+                        titles={{ training: text?.pt_title }}
+                        subtitles={{ training: text?.pt_subtitle }}
+                    />
                 )}
-            </section>
-
-            {ptPackages.length > 0 && (
-                <section className="mx-auto max-w-6xl px-4 py-12">
-                    <SectionTitle eyebrow={t('تدريب شخصي')} title={text?.pt_title || t('التدريب الشخصي')} subtitle={text?.pt_subtitle || undefined} />
-                    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                        {ptPackages.map((p) => (
-                            <div key={p.id} className="rounded-3xl border border-line bg-white p-6 shadow-sm">
-                                <div className="flex items-center gap-3">
-                                    <span className="grid size-11 place-items-center rounded-2xl bg-brand-50 text-brand"><UserRound className="size-5" /></span>
-                                    <h3 className="font-display text-lg font-semibold">{p.name}</h3>
-                                </div>
-                                <div className="mt-4 flex items-baseline gap-1.5">
-                                    <span className="font-display text-3xl font-semibold num">{number(p.price, 3)}</span>
-                                    <span className="text-sm text-muted">{currencyLabel(currency)}</span>
-                                </div>
-                                <div className="mt-4 grid grid-cols-3 gap-2 text-center text-xs">
-                                    <span className="rounded-2xl bg-brand-50/70 px-2 py-2"><Dumbbell className="mx-auto mb-1 size-4 text-brand" /><span className="num">{p.sessions_count}</span> {en && p.sessions_count === 1 ? 'session' : t('جلسات')}</span>
-                                    <span className="rounded-2xl bg-brand-50/70 px-2 py-2"><Clock className="mx-auto mb-1 size-4 text-brand" /><span className="num">{p.session_minutes}</span> {t('دقيقة')}</span>
-                                    <span className="rounded-2xl bg-brand-50/70 px-2 py-2"><Snowflake className="mx-auto mb-1 size-4 text-brand" />{phrase(en && p.validity_days === 1 ? 'Valid for :n day' : t('صالحة :n يومًا'), { n: <span className="num">{p.validity_days}</span> })}</span>
-                                </div>
-                                {p.description && <p className="mt-4 text-sm leading-7 text-muted">{p.description}</p>}
-                                <Link href={route('site.contact')} className="mt-5 block rounded-full border border-brand-200 py-2.5 text-center text-sm font-medium text-brand-700 hover:bg-brand-50">
-                                    {t('احجز استشارة')}
-                                </Link>
-                            </div>
-                        ))}
-                    </div>
-                </section>
-            )}
+            </SectionShell>
         </SiteLayout>
     );
 }

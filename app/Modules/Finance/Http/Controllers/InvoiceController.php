@@ -105,8 +105,11 @@ class InvoiceController extends Controller
             ->when($request->date('due_from'), fn ($q, $d) => $q->where('due_date', '>=', $d))
             ->when($request->date('due_to'), fn ($q, $d) => $q->where('due_date', '<=', $d))
             ->latest('id');
+        // The figures above the list are the club's takings: only for whoever sees the financial figures
+        // (reports.financial). Reception issues invoices and collects payments without them — left out of the answer.
+        $figures = $request->user()->can('reports.financial');
         // The period's sales as filtered (never a draft or a voided invoice): how many, worth, and collected.
-        $summary = $drafts ? null : (clone $invoices)->reorder()->where('status', '!=', Invoice::VOID)
+        $summary = $drafts || ! $figures ? null : (clone $invoices)->reorder()->where('status', '!=', Invoice::VOID)
             ->selectRaw('count(*) as n, coalesce(sum(total - credited_total), 0) as sold, coalesce(sum(least(paid_total, total - credited_total)), 0) as collected')->first();
         $invoices = $invoices->paginate($perPage)->withQueryString();
         $kinds = self::categoriesOf($invoices->pluck('id')->all());
@@ -118,7 +121,7 @@ class InvoiceController extends Controller
 
         // What is owed across the branch in view: still open, past due, due within a week, and owed back to customers.
         $open = 'greatest(total - credited_total - paid_total, 0)';
-        $totals = BranchContext::scope(Invoice::query())->where('status', '!=', Invoice::VOID)->selectRaw(
+        $totals = ! $figures ? null : BranchContext::scope(Invoice::query())->where('status', '!=', Invoice::VOID)->selectRaw(
             "coalesce(sum(case when status in ('issued','partially_paid') then {$open} end), 0) as receivable,
              coalesce(sum(case when status in ('issued','partially_paid') and due_date < ? then {$open} end), 0) as overdue,
              coalesce(sum(case when status in ('issued','partially_paid') and due_date between ? and ? then {$open} end), 0) as due_soon,
@@ -128,7 +131,7 @@ class InvoiceController extends Controller
 
         return Inertia::render('Finance/Invoices/Index', [
             'invoices' => $invoices,
-            'totals' => collect(['receivable', 'overdue', 'due_soon', 'refund_due'])->mapWithKeys(fn ($k) => [$k => Money::normalize($totals->{$k} ?? 0)]),
+            'totals' => $totals ? collect(['receivable', 'overdue', 'due_soon', 'refund_due'])->mapWithKeys(fn ($k) => [$k => Money::normalize($totals->{$k} ?? 0)]) : null,
             'filters' => $request->only('state', 'status', 'type', 'category', 'source', 'q', 'due', 'due_from', 'due_to', 'per_page'),
             'summary' => $summary ? ['count' => (int) $summary->n, 'sold' => Money::normalize($summary->sold), 'collected' => Money::normalize($summary->collected)] : null,
             'categories' => self::CATEGORY_LABELS,
@@ -252,7 +255,7 @@ class InvoiceController extends Controller
                     'note' => Money::isZero($p->signup_fee) ? null : 'رسوم تسجيل '.Money::normalize($p->signup_fee).' لأول اشتراك'])->values()->all() : [],
             'pt' => $user->can('pt.sell') ? PtPackage::where('is_active', true)->orderBy('name')->get()
                 ->map(fn (PtPackage $p) => ['id' => $p->id, 'name' => $p->name, 'price' => Money::normalize($p->price),
-                    'detail' => $p->sessions_count.' جلسات · '.$p->session_minutes.' دقيقة · صالحة '.$p->validity_days.' يومًا', 'note' => null])->values()->all() : [],
+                    'detail' => ((int) $p->sessions_count === 0 ? 'دون جلسات متابعة' : $p->sessions_count.' جلسات · '.$p->session_minutes.' دقيقة').' · '.$p->validityLabel(), 'note' => null])->values()->all() : [],
             'programs' => Program::where('is_active', true)->orderBy('sort')->orderBy('name')->get()
                 ->map(fn (Program $p) => ['id' => $p->id, 'name' => $p->name, 'price' => $p->price !== null ? Money::normalize($p->price) : null,
                     'detail' => ($kinds[$p->category] ?? 'برنامج').' · '.$p->duration_minutes.' دقيقة', 'note' => null])->values()->all(),

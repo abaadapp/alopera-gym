@@ -184,7 +184,7 @@ export default function GiftVerify({ site, seo, gift, token, recipient_phone, ve
 
                     <div className="rounded-[24px] bg-white p-5 ring-1 ring-[rgba(26,22,18,0.08)] sm:p-7">
                         <h2 className="m-0 mb-3 text-base font-bold">{t('شروط الهدية')}</h2>
-                        <GiftTermsList terms={terms} />
+                        <GiftTermsList terms={terms} packageGift={!!gift.package} />
                     </div>
 
                     <button type="button" disabled={!can_pay || pay.processing} onClick={() => pay.post(route('site.gift.pay', { token }))}

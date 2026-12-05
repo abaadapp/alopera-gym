@@ -149,14 +149,57 @@ export interface PlanFeed {
     join_url: string;
     /** «إهداء هذه الباقة» (#192): the gift page, only on a plan the club offers as a gift. */
     gift_url?: string | null;
+    /** An offer's last day (YYYY-MM-DD), when it has one. */
+    offer_ends_on?: string | null;
+    /** The programs it books (the plans page). */
+    programs?: string[];
 }
+
+/** A training or nutrition package on the website's price list (SiteCatalogue::package). */
+export interface PackageFeed {
+    id: number;
+    service: 'training' | 'nutrition';
+    name: string;
+    description: string | null;
+    /** What it includes, in the page's language. */
+    features: string[];
+    price: string;
+    /** 0: no follow-up sessions (a consultation, files only). */
+    sessions_count: number;
+    session_minutes: number;
+    validity_days: number | null;
+    validity_months: number | null;
+    /** Its length in the page's language; null when it does not expire. */
+    duration_label: string | null;
+    /** The WhatsApp group with the nutritionists for the subscription (the owner's switch). */
+    whatsapp_group: boolean;
+    /** A gift link, when package gifts are sold (GiftLinks::buyPackage); none yet. */
+    gift_url?: string | null;
+}
+
+/** One group of the price list, in the server's order; a group is sent only with items. */
+export type CatalogueGroup =
+    | { key: string; kind: 'plans'; title: string; items: PlanFeed[] }
+    | { key: string; kind: 'packages'; title: string; items: PackageFeed[] };
 
 export interface TrainerFeed {
     id: number;
+    /** trainer | nutritionist (Trainer::ROLES); absent on older feeds, read as trainer. */
+    role?: string;
     name: string;
+    /** The job title the owner wrote in the panel, shown under the name. */
+    title?: string | null;
     bio: string | null;
     specialties: string[] | null;
+    color?: string | null;
     photo_url: string | null;
+}
+
+/** One group of the team section: trainers or nutritionists, with the heading from the section. */
+export interface TeamGroupFeed {
+    role: string;
+    label: string;
+    trainers: TrainerFeed[];
 }
 
 export interface ProgramFeed {
@@ -213,8 +256,8 @@ export interface RenderedSection {
      * System data for the dynamic types:
      * programs → { programs: ProgramFeed[], all_url }
      * schedule → { days: { date, label, sessions: SessionFeed[] }[], booking_url, schedule_url }
-     * trainers → { trainers: TrainerFeed[], all_url }
-     * plans → { plans: PlanFeed[], all_url, currency }
+     * trainers → { groups: TeamGroupFeed[], trainers: TrainerFeed[] (every group, in order), all_url }
+     * plans → { groups: CatalogueGroup[], plans: PlanFeed[] (the groups' plans in one list), all_url, contact_url, currency }
      * products → { products: ProductFeed[], shop_url, currency }
      * posts → { posts: PostFeed[], all_url }
      * hero → { next_class: { name, date, time } | null }
@@ -237,6 +280,8 @@ export interface SiteChrome {
     pages: Record<PageKey, PageText>;
     /** The featured plan's tag from the plans section («باقة مميزة» by default). */
     featured_label?: string | null;
+    /** The team groups' headings from the team section, by role (trainer, nutritionist). */
+    team_labels?: Record<string, string>;
 }
 
 export interface SitePage {
