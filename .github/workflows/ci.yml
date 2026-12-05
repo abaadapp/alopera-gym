@@ -2,14 +2,58 @@ name: CI
 
 # The tests run on pull requests (and by hand), not again on main after the merge. The last job records the tree that
 # passed (pr-proof): Main Gate lets main be deployed only when main's tree is that tree (.github/workflows/main-gate.yml).
+#
+# Fast: the front end and the PHP tests run side by side, and the PHP tests are split between SHARDS machines
+# (scripts/ci-shard.php, each file in exactly one shard, balanced by tests/ci-timings.json). A newer push to the same
+# pull request cancels the run it makes useless.
 on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  test:
-    name: PHP · JavaScript · TypeScript · Pint · البناء
+  checks:
+    name: JavaScript · TypeScript · Pint · البناء · nginx
     runs-on: ubuntu-24.04  # production runs Ubuntu 24.04; ubuntu-latest moved to 26.04 (#207)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql, gd, zip, bcmath, intl
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: vendor
+          key: vendor-${{ runner.os }}-php8.4-${{ hashFiles('composer.lock') }}
+      - run: composer install --no-interaction --prefer-dist
+      - run: cp .env.example .env && php artisan key:generate
+      - run: npm ci
+      - run: npx tsc --noEmit -p tsconfig.json
+      - run: npm test
+        env:
+          LARAVEL_BYPASS_ENV_CHECK: 1   # vitest loads vite.config, whose Laravel plugin refuses a dev server in CI
+      - run: npm run build
+      - run: vendor/bin/pint --test
+      - name: nginx (deploy/nginx on a throwaway copy, scripts/test-nginx-config.sh)
+        run: |
+          command -v nginx >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq nginx; }
+          bash scripts/test-nginx-config.sh
+
+  test:
+    name: PHP · ${{ matrix.shard }}/6
+    runs-on: ubuntu-24.04  # production runs Ubuntu 24.04; ubuntu-latest moved to 26.04 (#207)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]   # SHARDS: change the 6 in the name and in the split below with it
     services:
       postgres:
         image: postgres:16
@@ -32,31 +76,24 @@ jobs:
           php-version: '8.4'
           extensions: pdo_pgsql, gd, zip, bcmath, intl, pcntl, posix   # pcntl, posix: ConcurrencyTest runs requests in parallel processes
           coverage: none
-      - uses: actions/setup-node@v4
+      - uses: actions/cache@v4
         with:
-          node-version: 22
-          cache: npm
+          path: vendor
+          key: vendor-${{ runner.os }}-php8.4-${{ hashFiles('composer.lock') }}
       - run: composer install --no-interaction --prefer-dist
       - run: cp .env.example .env && php artisan key:generate
-      - run: npm ci
-      - run: npx tsc --noEmit -p tsconfig.json
-      - run: npm test
-        env:
-          LARAVEL_BYPASS_ENV_CHECK: 1   # vitest loads vite.config, whose Laravel plugin refuses a dev server in CI
-      - run: npm run build
-      - run: vendor/bin/pint --test
-      - name: nginx (deploy/nginx on a throwaway copy, scripts/test-nginx-config.sh)
+      - name: the shard's tests
         run: |
-          command -v nginx >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq nginx; }
-          bash scripts/test-nginx-config.sh
-      - run: php artisan test
+          php scripts/ci-shard.php 6 --plan
+          php scripts/ci-shard.php 6 ${{ matrix.shard }} > phpunit.shard.xml
+          php artisan test --configuration=phpunit.shard.xml
 
   # What passed, written down: the pull request, its head, and the tree tested (refs/pull/N/merge, main with the pull
   # request merged in). Main Gate compares main's tree after the merge with this one.
   pr-proof:
     name: إثبات الشجرة المختبَرة
     if: github.event_name == 'pull_request'
-    needs: test
+    needs: [checks, test]
     runs-on: ubuntu-24.04  # production runs Ubuntu 24.04; ubuntu-latest moved to 26.04 (#207)
     steps:
       - uses: actions/checkout@v4
