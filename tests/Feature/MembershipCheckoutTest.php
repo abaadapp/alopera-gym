@@ -272,6 +272,20 @@ class MembershipCheckoutTest extends TestCase
             ->assertInertia(fn (AssertableInertia $p) => $p->where('coupon.applied', 'WELCOME10')->where('total', '22.500'));
     }
 
+    public function test_the_chats_old_link_after_a_coupon_opens_the_new_page(): void
+    {
+        $club = $this->onlineClub();
+        $plan = $this->plan($club, ['name' => 'الشهرية', 'price' => 25, 'is_public' => true]);
+        $this->asTenant($club, fn () => Coupon::create(['code' => 'WELCOME10', 'type' => 'percent', 'value' => 10, 'plan_ids' => [$plan->id]]));
+        $old = $this->whatsappCheckout($club, $plan);
+        $this->applyCoupon($club, $old, 'WELCOME10');
+        $new = $this->asTenant($club, fn () => MembershipCheckout::where('status', MembershipCheckout::OPEN)->sole());
+
+        // Later, from the «ادفعي الآن» button still in the chat.
+        $this->get(route('site.checkout.show', ['club' => $club->slug, 'token' => $old->token]))
+            ->assertRedirect(route('site.checkout.show', ['club' => $club->slug, 'token' => $new->token]));
+    }
+
     public function test_a_wrong_coupon_is_refused_under_its_field(): void
     {
         $club = $this->onlineClub();

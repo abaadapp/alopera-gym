@@ -305,13 +305,20 @@ final class WhatsAppAssistant
             return;
         }
         $renewal = Membership::where('member_id', $member->id)->whereNot('status', Membership::CANCELLED)->exists();
-        try {
-            $checkout = app(MembershipCheckouts::class)->open($member, $plan, $renewal ? Membership::KIND_RENEWAL : Membership::KIND_NEW, 'whatsapp');
-        } catch (BusinessRuleException $e) {
-            $this->text($conversation, self::t('cannot', $lang, ['why' => $e->getMessage()]));
-            self::pause($conversation);
+        // Her page for this plan may still take money (back from Paymob, or with a discount code applied there): that
+        // page again, not a refusal for opening another.
+        $open = MembershipCheckouts::openFor($member);
+        if ($open && $open->membership_plan_id === $plan->id && $open->token && MembershipCheckouts::mayTakeMoney($open)) {
+            $checkout = $open;
+        } else {
+            try {
+                $checkout = app(MembershipCheckouts::class)->open($member, $plan, $renewal ? Membership::KIND_RENEWAL : Membership::KIND_NEW, 'whatsapp');
+            } catch (BusinessRuleException $e) {
+                $this->text($conversation, self::t('cannot', $lang, ['why' => $e->getMessage()]));
+                self::pause($conversation);
 
-            return;
+                return;
+            }
         }
         if ($checkout->status !== MembershipCheckout::OPEN || ! $checkout->token || ! $checkout->invoice) {
             $this->menu($conversation, $lang);

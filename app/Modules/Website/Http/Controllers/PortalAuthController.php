@@ -120,7 +120,8 @@ class PortalAuthController extends Controller
             }
 
             // Every check of the sale (the plan, the coupon…) is made now: a refusal undoes the account too.
-            return [$member, $checkouts->open($member, $plan, Membership::KIND_NEW, 'website', $data['coupon_code'] ?? null)];
+            // From the WhatsApp link: a WhatsApp checkout, with its own page the assistant can send her again.
+            return [$member, $checkouts->open($member, $plan, Membership::KIND_NEW, $chat ? 'whatsapp' : 'website', $data['coupon_code'] ?? null)];
         });
 
         Auth::guard('member')->login($member);

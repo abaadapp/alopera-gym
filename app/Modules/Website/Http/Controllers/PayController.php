@@ -145,9 +145,18 @@ class PayController extends Controller
      * The page of a payment link reception sent: what she pays for and how much, and «ادفعي الآن». Nothing is sold
      * until the money is confirmed (MembershipCheckouts); a link paid, or withdrawn, says so.
      */
-    public function checkout(string $token): Response
+    public function checkout(string $token): Response|RedirectResponse
     {
         $checkout = MembershipCheckout::with(['plan', 'member:id,full_name', 'invoice.items'])->where('token', $token)->firstOrFail();
+        // The chat's page left for another by a discount code (applyCoupon): its button opens the page that replaced it.
+        if ($checkout->status === MembershipCheckout::ABANDONED && $checkout->channel === 'whatsapp') {
+            $next = MembershipCheckout::where('member_id', $checkout->member_id)->where('membership_plan_id', $checkout->membership_plan_id)
+                ->where('channel', 'whatsapp')->where('id', '>', $checkout->id)->whereNotNull('token')
+                ->whereIn('status', [MembershipCheckout::OPEN, MembershipCheckout::COMPLETED])->latest('id')->first();
+            if ($next) {
+                return redirect()->route('site.checkout.show', ['token' => $next->token]);
+            }
+        }
         $invoice = $checkout->invoice;
 
         return $this->page('Site/CheckoutPay', [

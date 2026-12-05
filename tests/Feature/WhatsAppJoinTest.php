@@ -10,6 +10,7 @@ use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\MembershipCheckout;
 use App\Modules\Gym\Models\MembershipPlan;
 use App\Modules\Messaging\Models\Conversation;
+use App\Modules\Messaging\Models\Message;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
@@ -139,6 +140,27 @@ class WhatsAppJoinTest extends TestCase
             $member = Member::sole();
             $this->assertSame(Phone::normalize('9123 4567'), $member->phone);
             $this->assertSame('website', $member->source);
+        });
+    }
+
+    public function test_back_in_the_chat_after_paymob_she_gets_her_open_payment_page(): void
+    {
+        $club = $this->assistantClub();
+        $plan = $this->plan($club, ['name' => 'الشهرية', 'price' => 25, 'is_public' => true]);
+        $this->asTenant($club, fn () => Coupon::create(['code' => 'WELCOME10', 'type' => 'percent', 'value' => 10, 'plan_ids' => [$plan->id]]));
+        $token = $this->linkToken($club, $plan);
+        // Signed up with a code and sent to Paymob; the card was declined and she is back in the chat.
+        $this->signUp($club, $plan, ['wa' => $token, 'coupon_code' => 'WELCOME10'])->assertSessionHasNoErrors();
+
+        $this->receive(['type' => 'interactive', 'interactive' => ['type' => 'button_reply', 'button_reply' => ['id' => 'a:buy:'.$plan->id, 'title' => 'اشتركي الآن']]]);
+
+        $this->asTenant($club, function () {
+            $checkout = MembershipCheckout::sole();
+            $sent = Message::where('direction', 'outbound')->latest('id')->firstOrFail();
+            $this->assertSame('cta_url', $sent->template_params['type']);
+            $this->assertStringContainsString('/pay/checkout/'.$checkout->token, $sent->template_params['action']['parameters']['url']);
+            $this->assertStringContainsString('22.500', $sent->body);
+            $this->assertNull(Conversation::sole()->assistant_paused_until);
         });
     }
 
