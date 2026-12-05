@@ -17,10 +17,14 @@ use App\Modules\Finance\Models\Expense;
 use App\Modules\Finance\Models\Invoice;
 use App\Modules\Finance\Models\Payment;
 use App\Modules\Gym\Models\GiftMembership;
+use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Inventory\Models\Sale;
 use App\Modules\Messaging\Models\Conversation;
+use App\Modules\Messaging\Models\Message;
+use App\Modules\Messaging\Models\MessageTemplate;
 use App\Modules\Messaging\Services\ConversationAccess;
+use App\Modules\Messaging\Services\TemplateCatalog;
 use App\Modules\Payments\Models\PaymentIntent;
 use App\Modules\Payments\Models\PaymentReview;
 use App\Modules\Website\Models\ContactMessage;
@@ -230,6 +234,41 @@ final class StaffAlerts
                 : 'لم تصل رسالة الهدية '.$gift->number.' إلى واتساب المستلمة'.($reason !== '' ? ': '.$reason : '.'),
             route('club.gifts.show', $gift),
             fn (User $u) => $this->branches->allows($u, $gift->branch_id ? (int) $gift->branch_id : null));
+    }
+
+    /**
+     * A WhatsApp message to a member did not reach her (the number is not on WhatsApp, WhatsApp refused it…): whoever
+     * may correct her number, in her branch, with WhatsApp's reason in plain words. Once per message; never for a
+     * campaign (its report counts them).
+     */
+    public function whatsappUndelivered(Message $message): void
+    {
+        if ($message->direction !== 'outbound' || $message->campaign_id) {
+            return;
+        }
+        $member = $message->member_id ? Member::find($message->member_id) : null;
+        // A customer without a member file is reached by an invoice's number (a payment link): told on the invoice.
+        $invoice = ! $member && $message->related_type === 'invoice' ? Invoice::find($message->related_id) : null;
+        if (! $member && ! $invoice) {
+            return;
+        }
+        $what = TemplateCatalog::label((string) $message->template_key) ?? 'رسالة واتساب';
+        $who = $member?->full_name ?? (string) $invoice->customer_name;
+        $branch = $member?->branch_id ?? $invoice?->branch_id;
+        $this->notifier->notify(['members.manage', 'whatsapp.view_all', 'invoices.view'], 'wa-failed:'.$message->id, 'inbox',
+            'لم تصل «'.$what.'» إلى '.$who.' ('.$message->to_phone.'): '.Message::failureReason($message->error_code, $message->error_message),
+            $member ? route('club.members.show', $member) : route('club.invoices.show', $invoice),
+            fn (User $u) => $this->branches->allows($u, $branch ? (int) $branch : null));
+    }
+
+    /** Meta refused, paused or disabled a message: it is not sent until it is fixed and approved again. */
+    public function whatsappTemplateStopped(MessageTemplate $template): void
+    {
+        $what = TemplateCatalog::label($template->key) ?? $template->name;
+        $state = ['rejected' => 'رفضت', 'paused' => 'أوقفت مؤقتًا', 'disabled' => 'عطّلت'][$template->status] ?? 'أوقفت';
+        $this->notifier->notify('whatsapp.manage_templates', 'wa-template:'.$template->id.':'.$template->status.':'.now()->format('YmdHi'), 'integration',
+            $state.' Meta رسالة «'.$what.'»، فلا تُرسل حتى تُعدَّل وتُعتمد'.($template->rejection_reason ? ': '.$template->rejection_reason : '.'),
+            route('club.settings.whatsapp-messages'));
     }
 
     /** The records the bell said were not in the books and that are now (the sync posted them, or a later save did). */
