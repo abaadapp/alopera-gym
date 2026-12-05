@@ -219,7 +219,8 @@ class ZkPushCommandsTest extends TestCase
         $this->actingAs($reception)->postJson(route('club.members.device-access', $member), ['action' => 'suspend'])
             ->assertOk()->assertJsonPath('suspended', true)->assertJsonPath('access.0.kind', 'suspend')->assertJsonPath('access.0.status', 'queued');
         $line = $this->poll();
-        $this->assertSame("DATA UPDATE USERINFO PIN={$pin}\tName=سارة\tPri=0\tPasswd=\tCard=\tGrp=1\tTZ=0000000100000000\tVerify=-1\tStartDatetime=2000-01-01 00:00:00\tEndDatetime=2000-01-01 00:00:01", explode(':', $line, 3)[2]);
+        // The same user, a secret password of 8 digits and the verification mode the server is set to (3 by default).
+        $this->assertMatchesRegularExpression("/^DATA UPDATE USERINFO PIN={$pin}\tName=سارة\tPri=0\tPasswd=\\d{8}\tCard=\tGrp=1\tTZ=0000000100000000\tVerify=3$/u", explode(':', $line, 3)[2]);
         $this->assertStringNotContainsStringIgnoringCase('DELETE', $line);
         $this->report($this->idOf($line), 0);
         $this->asTenant($club, fn () => $this->assertSame($reception->id, (int) Member::findOrFail($member->id)->device_suspended_by));
@@ -229,7 +230,7 @@ class ZkPushCommandsTest extends TestCase
         $this->actingAs($reception)->postJson(route('club.members.device-access', $member), ['action' => 'resume'])
             ->assertOk()->assertJsonPath('suspended', false);
         $line = $this->poll();
-        $this->assertStringEndsWith("Verify=-1\tStartDatetime=0\tEndDatetime=0", $line);
+        $this->assertSame("DATA UPDATE USERINFO PIN={$pin}\tName=سارة\tPri=0\tPasswd=\tCard=\tGrp=1\tTZ=0000000100000000\tVerify=-1", explode(':', $line, 3)[2]);
         $this->report($this->idOf($line), 0);
         $this->actingAs($reception)->getJson(route('club.members.device-enrollment', $member))
             ->assertJsonPath('suspended', false)->assertJsonPath('access.0.kind', 'resume')->assertJsonPath('access.0.status', 'done');
@@ -250,7 +251,7 @@ class ZkPushCommandsTest extends TestCase
         $this->actingAs($owner)->postJson(route('club.members.device-access', $member), ['action' => 'suspend'])->assertOk();
         $this->actingAs($owner)->postJson(route('club.members.device-access', $member), ['action' => 'resume'])->assertOk();
 
-        $this->assertStringEndsWith("StartDatetime=0\tEndDatetime=0", $this->poll(), 'The suspend still waiting is not sent.');
+        $this->assertStringEndsWith("Passwd=\tCard=\tGrp=1\tTZ=0000000100000000\tVerify=-1", $this->poll(), 'The suspend still waiting is not sent.');
         $this->assertSame(['cancelled', 'sent'], $this->asTenant($club, fn () => DeviceCommand::whereIn('kind', DeviceCommand::ACCESS)->orderBy('id')->pluck('status')->all()));
     }
 
@@ -264,5 +265,16 @@ class ZkPushCommandsTest extends TestCase
         $this->actingAs($this->staff($club, 'cashier'))->postJson(route('club.members.device-access', $member), ['action' => 'suspend'])->assertForbidden();
         $this->actingAs($this->owner($club))->postJson(route('club.members.device-access', $member), ['action' => 'delete'])->assertStatus(422);
         $this->assertFalse($this->asTenant($club, fn () => Member::findOrFail($member->id)->isDeviceSuspended()));
+    }
+
+    public function test_the_suspend_is_set_on_the_server_and_only_plain_numbers_reach_the_device(): void
+    {
+        config(['services.zk_push.suspend' => ['verify' => '1', 'group' => '2', 'tz' => '0001000000000000']]);
+        $line = ZkPushProtocol::command(5, 'suspend', '100001', 'سارة');
+        $this->assertMatchesRegularExpression("/^C:5:DATA UPDATE USERINFO PIN=100001\tName=سارة\tPri=0\tPasswd=\\d{8}\tCard=\tGrp=2\tTZ=0001000000000000\tVerify=1$/u", $line);
+        $this->assertNotSame($line, ZkPushProtocol::command(5, 'suspend', '100001', 'سارة'), 'a new password every time');
+
+        config(['services.zk_push.suspend' => ['verify' => "3\tPri=14", 'group' => 'x', 'tz' => '1']]);
+        $this->assertMatchesRegularExpression("/^C:5:DATA UPDATE USERINFO PIN=100001\tName=سارة\tPri=0\tPasswd=\\d{8}\tCard=\tGrp=1\tTZ=0000000100000000\tVerify=-1$/u", ZkPushProtocol::command(5, 'suspend', '100001', 'سارة'));
     }
 }
