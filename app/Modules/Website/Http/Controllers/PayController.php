@@ -12,6 +12,7 @@ use App\Modules\Gym\Models\GiftMembership;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Models\MembershipCheckout;
 use App\Modules\Gym\Models\PtSubscription;
+use App\Modules\Gym\Services\MembershipCheckouts;
 use App\Modules\Inventory\Models\Sale;
 use App\Modules\Messaging\Services\MemberNotifier;
 use App\Modules\Payments\Models\PaymentIntent;
@@ -21,6 +22,7 @@ use App\Modules\Payments\Models\PaymentReview;
 use App\Modules\Payments\Services\OnlinePaymentService;
 use App\Modules\Website\Http\RendersSite;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -158,7 +160,31 @@ class PayController extends Controller
             'currency' => $invoice?->currency,
             // Paid: the invoice and receipt it became.
             'invoice_url' => $checkout->status === MembershipCheckout::COMPLETED && $invoice?->public_token ? route('site.invoice', ['token' => $invoice->public_token]) : null,
+            // The WhatsApp assistant's page takes a discount code; reception's link keeps the price reception set.
+            'coupon' => $checkout->status === MembershipCheckout::OPEN && $checkout->channel === 'whatsapp'
+                ? ['url' => route('site.checkout.coupon', ['token' => $token]), 'applied' => $checkout->coupon_code] : null,
         ], __('الدفع'));
+    }
+
+    /**
+     * A discount code on the WhatsApp assistant's payment page: the same plan opened again with the code
+     * (MembershipCheckouts::open — every check of the sale, a new address; the old page is abandoned). Refused under
+     * the field when the code is not valid, or once Paymob's page was opened for the old amount.
+     */
+    public function applyCoupon(string $token, Request $request, MembershipCheckouts $checkouts): RedirectResponse
+    {
+        $data = $request->validate(['coupon_code' => ['required', 'string', 'max:40']]);
+        $checkout = MembershipCheckout::with(['member', 'plan'])->where('token', $token)->firstOrFail();
+        if ($checkout->status !== MembershipCheckout::OPEN || $checkout->channel !== 'whatsapp' || ! $checkout->member || ! $checkout->plan) {
+            return redirect()->route('site.checkout.show', ['token' => $token]);
+        }
+        try {
+            $opened = $checkouts->open($checkout->member, $checkout->plan, $checkout->kind, 'whatsapp', $data['coupon_code'], $checkout->options ?? []);
+        } catch (BusinessRuleException $e) {
+            return redirect()->route('site.checkout.show', ['token' => $token])->withErrors(['coupon_code' => $e->getMessage()]);
+        }
+
+        return redirect()->route('site.checkout.show', ['token' => $opened->token ?? $token]);
     }
 
     public function startCheckout(string $token, OnlinePaymentService $online): HttpResponse

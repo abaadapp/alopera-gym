@@ -6,10 +6,13 @@ use App\Models\Tenant;
 use App\Models\TenantIntegration;
 use App\Modules\Finance\Models\Invoice;
 use App\Modules\Finance\Models\Payment;
+use App\Modules\Gym\Models\Coupon;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\MemberNote;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Models\MembershipCheckout;
+use App\Modules\Gym\Models\MembershipPlan;
+use App\Modules\Gym\Services\MembershipCheckouts;
 use App\Modules\Messaging\Models\Message;
 use App\Modules\Messaging\Models\MessageTemplate;
 use App\Modules\Messaging\Services\TemplateCatalog;
@@ -17,6 +20,7 @@ use App\Modules\Payments\Models\PaymentIntent;
 use App\Modules\Payments\Paymob\PaymobSignature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Inertia\Testing\AssertableInertia;
 use Tests\Concerns\BuildsClubs;
 use Tests\TestCase;
 
@@ -233,5 +237,95 @@ class MembershipCheckoutTest extends TestCase
         $this->actingAs($member, 'member')->post(route('portal.renew.store', ['club' => $club->slug]), ['membership_plan_id' => $plan->id])
             ->assertSessionHasErrors('membership_plan_id');
         $this->assertSame(0, $this->asTenant($club, fn () => Membership::where('status', Membership::PENDING)->count()));
+    }
+
+    /** A member renewing from WhatsApp: her checkout's own payment page (MembershipCheckouts, channel whatsapp). */
+    private function whatsappCheckout(Tenant $club, MembershipPlan $plan, string $channel = 'whatsapp'): MembershipCheckout
+    {
+        $member = $this->member($club, ['phone' => '96891110000']);
+        $this->activeMembership($club, $member, $plan);
+
+        return $this->asTenant($club, fn () => app(MembershipCheckouts::class)->open($member, $plan, Membership::KIND_RENEWAL, $channel));
+    }
+
+    private function applyCoupon(Tenant $club, MembershipCheckout $checkout, string $code)
+    {
+        return $this->post(route('site.checkout.coupon', ['club' => $club->slug, 'token' => $checkout->token]), ['coupon_code' => $code]);
+    }
+
+    public function test_a_whatsapp_checkout_takes_a_coupon_and_moves_to_its_new_total(): void
+    {
+        $club = $this->onlineClub();
+        $plan = $this->plan($club, ['name' => 'الشهرية', 'price' => 25, 'is_public' => true]);
+        $this->asTenant($club, fn () => Coupon::create(['code' => 'WELCOME10', 'type' => 'percent', 'value' => 10, 'plan_ids' => [$plan->id]]));
+        $old = $this->whatsappCheckout($club, $plan);
+
+        $response = $this->applyCoupon($club, $old, 'WELCOME10')->assertSessionHasNoErrors();
+
+        $new = $this->asTenant($club, fn () => MembershipCheckout::where('status', MembershipCheckout::OPEN)->sole());
+        $this->assertNotSame($old->token, $new->token);
+        $response->assertRedirect(route('site.checkout.show', ['club' => $club->slug, 'token' => $new->token]));
+        $this->assertSame(MembershipCheckout::ABANDONED, $this->asTenant($club, fn () => $old->fresh()->status));
+        $this->assertSame('WELCOME10', $new->coupon_code);
+        $this->assertSame('22.500', (string) $this->asTenant($club, fn () => $new->invoice->total));
+        $this->get(route('site.checkout.show', ['club' => $club->slug, 'token' => $new->token]))
+            ->assertInertia(fn (AssertableInertia $p) => $p->where('coupon.applied', 'WELCOME10')->where('total', '22.500'));
+    }
+
+    public function test_a_wrong_coupon_is_refused_under_its_field(): void
+    {
+        $club = $this->onlineClub();
+        $plan = $this->plan($club, ['name' => 'الشهرية', 'price' => 25, 'is_public' => true]);
+        $checkout = $this->whatsappCheckout($club, $plan);
+
+        $this->applyCoupon($club, $checkout, 'NOPE')->assertSessionHasErrors('coupon_code');
+
+        $this->assertSame(MembershipCheckout::OPEN, $this->asTenant($club, fn () => $checkout->fresh()->status));
+        $this->assertSame(1, $this->asTenant($club, fn () => MembershipCheckout::count()));
+    }
+
+    public function test_after_opening_paymob_the_coupon_is_refused_and_nothing_moves(): void
+    {
+        $club = $this->onlineClub();
+        $plan = $this->plan($club, ['name' => 'الشهرية', 'price' => 25, 'is_public' => true]);
+        $this->asTenant($club, fn () => Coupon::create(['code' => 'WELCOME10', 'type' => 'percent', 'value' => 10, 'plan_ids' => [$plan->id]]));
+        $checkout = $this->whatsappCheckout($club, $plan);
+        $this->post(route('site.checkout.start', ['club' => $club->slug, 'token' => $checkout->token]));
+        $this->assertTrue($this->asTenant($club, fn () => MembershipCheckouts::mayTakeMoney($checkout->fresh())), 'Paymob page opened');
+
+        $this->applyCoupon($club, $checkout, 'WELCOME10')->assertSessionHasErrors('coupon_code');
+
+        $this->assertSame(MembershipCheckout::OPEN, $this->asTenant($club, fn () => $checkout->fresh()->status));
+        $this->assertSame(1, $this->asTenant($club, fn () => MembershipCheckout::count()));
+    }
+
+    public function test_a_full_discount_lands_on_the_paid_page(): void
+    {
+        $club = $this->onlineClub();
+        $plan = $this->plan($club, ['name' => 'الشهرية', 'price' => 25, 'is_public' => true]);
+        $this->asTenant($club, fn () => Coupon::create(['code' => 'FREE', 'type' => 'percent', 'value' => 100, 'plan_ids' => [$plan->id]]));
+        $checkout = $this->whatsappCheckout($club, $plan);
+
+        $this->applyCoupon($club, $checkout, 'FREE')->assertSessionHasNoErrors();
+
+        $done = $this->asTenant($club, fn () => MembershipCheckout::where('status', MembershipCheckout::COMPLETED)->sole());
+        $this->assertNotNull($done->token);
+        $this->get(route('site.checkout.show', ['club' => $club->slug, 'token' => $done->token]))
+            ->assertInertia(fn (AssertableInertia $p) => $p->where('state', 'completed'));
+    }
+
+    public function test_a_reception_link_has_no_coupon_field(): void
+    {
+        $club = $this->onlineClub();
+        $plan = $this->plan($club, ['name' => 'الشهرية', 'price' => 25, 'is_public' => true]);
+        $this->asTenant($club, fn () => Coupon::create(['code' => 'WELCOME10', 'type' => 'percent', 'value' => 10, 'plan_ids' => [$plan->id]]));
+        $checkout = $this->whatsappCheckout($club, $plan, 'link');
+        $page = route('site.checkout.show', ['club' => $club->slug, 'token' => $checkout->token]);
+
+        $this->get($page)->assertInertia(fn (AssertableInertia $p) => $p->where('coupon', null));
+        $this->applyCoupon($club, $checkout, 'WELCOME10')->assertRedirect($page);
+
+        $this->assertNull($this->asTenant($club, fn () => $checkout->fresh()->coupon_code));
+        $this->assertSame(1, $this->asTenant($club, fn () => MembershipCheckout::count()));
     }
 }
