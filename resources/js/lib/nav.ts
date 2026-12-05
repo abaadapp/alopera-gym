@@ -1,6 +1,6 @@
 import { usePage } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
-import { Apple, BarChart3, Blocks, Boxes, Briefcase, ClipboardList, DoorOpen, Dumbbell, FolderOpen, Globe, LayoutGrid, MessageCircle, Package, ScanLine, Settings, ShoppingBag, Ticket, Users, Wallet } from 'lucide-react';
+import { Apple, BarChart3, Blocks, Boxes, Briefcase, CalendarCheck, CalendarDays, ClipboardList, DoorOpen, Dumbbell, FolderOpen, Globe, LayoutGrid, MessageCircle, Package, ScanLine, Settings, ShoppingBag, Store, Ticket, UserRound, Users, Wallet } from 'lucide-react';
 import { useCan, useShared } from '@/hooks/useShared';
 
 /**
@@ -286,6 +286,57 @@ export function useNavigation() {
     })).filter((group) => group.sections.length > 0);
 
     return { groups, query, onTab, visible };
+}
+
+/** A button of the phone's bottom bar: one screen, shown to whoever holds its permission. */
+export type PhoneTab = { label: string; icon: LucideIcon; route: string; permission: string | string[]; match?: string | string[]; roleKey?: string; module?: 'sales' };
+
+const PHONE_TABS = {
+    dashboard: { label: 'الرئيسية', icon: LayoutGrid, route: 'club.dashboard', permission: 'dashboard.view' },
+    reception: { label: 'الاستقبال', icon: ScanLine, route: 'club.reception', permission: 'checkin.perform' },
+    members: { label: 'الأعضاء', icon: Users, route: 'club.members.index', permission: 'members.view', match: 'club.members.*' },
+    pos: { label: 'نقطة البيع', icon: Store, route: 'club.pos.index', permission: 'pos.sell', match: 'club.pos.*', module: 'sales' },
+    checkins: { label: 'سجل الدخول', icon: DoorOpen, route: 'club.checkins.index', permission: 'checkin.view', match: 'club.checkins.*' },
+    trainer: { label: 'حصصي', icon: CalendarCheck, route: 'club.trainer', permission: 'classes.view', match: 'club.trainer.*', roleKey: 'trainer' },
+    schedule: { label: 'جدول النادي', icon: CalendarDays, route: 'club.schedule.index', permission: 'classes.view', match: ['club.schedule.*', 'club.sessions.*'] },
+    pt: { label: 'تدريب شخصي', icon: UserRound, route: 'club.pt.index', permission: ['pt.view', 'pt.sessions', 'pt.manage'], match: 'club.pt.*' },
+    nutrition: { label: 'مشتركاتي', icon: Apple, route: 'club.nutrition.index', permission: ['nutrition.view', 'nutrition.view_all'], match: 'club.nutrition.*' },
+    memberships: { label: 'العضويات', icon: Ticket, route: 'club.memberships.index', permission: 'memberships.view', match: 'club.memberships.*' },
+    sales: { label: 'المبيعات', icon: ShoppingBag, route: 'club.invoices.index', permission: 'invoices.view', match: ['club.invoices.*', 'club.credit-notes.*'] },
+} satisfies Record<string, PhoneTab>;
+type PhoneTabKey = keyof typeof PHONE_TABS;
+
+/** Each role's own day first; a custom role, the owner and the manager get the first screens they hold. */
+const PHONE_TABS_BY_ROLE: Record<string, PhoneTabKey[]> = {
+    reception: ['reception', 'members', 'pos', 'checkins'],
+    trainer: ['trainer', 'schedule', 'pt', 'members'],
+    nutritionist: ['nutrition'],
+    cashier: ['pos', 'members', 'memberships'],
+};
+const PHONE_TABS_FALLBACK: PhoneTabKey[] = ['dashboard', 'reception', 'members', 'pos', 'trainer', 'nutrition', 'schedule', 'memberships', 'sales', 'checkins', 'pt'];
+
+/** At most four screens: «المزيد» (the full menu) takes the fifth place. */
+const PHONE_TAB_COUNT = 4;
+
+/**
+ * The phone's bottom bar (under lg): the screens this user works in all day, by role and then by what they hold, and
+ * which one is open. Hiding a screen here changes nothing on the server: each page keeps its own permission.
+ */
+export function usePhoneTabs(): { tabs: (PhoneTab & { href: string; active: boolean })[] } {
+    const { auth, modules } = useShared();
+    const can = useCan();
+    const roleKey = auth?.user.role_key ?? '';
+
+    const visible = (tab: PhoneTab) => list(tab.permission).some(can)
+        && (!tab.roleKey || tab.roleKey === roleKey || can('classes.manage'))
+        && (!tab.module || modules[tab.module]);
+
+    const keys = [...(PHONE_TABS_BY_ROLE[roleKey] ?? []), ...PHONE_TABS_FALLBACK];
+    const tabs = [...new Set(keys)].map((key) => PHONE_TABS[key] as PhoneTab).filter(visible).slice(0, PHONE_TAB_COUNT);
+
+    return {
+        tabs: tabs.map((tab) => ({ ...tab, href: route(tab.route), active: [tab.route, ...list(tab.match)].some((p) => route().current(p)) })),
+    };
 }
 
 /**
