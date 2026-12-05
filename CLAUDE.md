@@ -20,6 +20,7 @@ Read `docs/ARCHITECTURE.md` first.
 ## Tasks and merging
 - One task = one GitHub issue (`.github/ISSUE_TEMPLATE/task.yml`) = one branch = one pull request; the label `claude:ready` runs Claude Code on it (`.github/workflows/claude-code-agent.yml`). Rules: `docs/PARALLEL_WORKFLOW.md`, `AI_COMMAND_CENTER/EXECUTION_PROTOCOL.md`.
 - Never commit to main and never merge on your own: merging is the owner's explicit decision for that pull request, because it deploys.
+- When the owner says to merge a pull request, merge it only with `scripts/merge-pr.sh <N>`: one merge at a time on this computer (a lock other sessions wait on), the branch updated from main and CI waited for, then followed to the deploy. Never `gh pr merge` by hand.
 
 ## Commands
 - Tests: `php artisan test` (PostgreSQL database `alopera_gym_testing`). They start only on a local test database
