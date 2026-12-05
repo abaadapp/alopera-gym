@@ -81,6 +81,8 @@ final class MembershipCheckouts
                     'member_id' => $member->id, 'membership_plan_id' => $plan->id, 'kind' => $kind, 'channel' => $channel,
                     'coupon_code' => $coupon, 'invoice_id' => $membership->invoice_id, 'membership_id' => $membership->id,
                     'status' => MembershipCheckout::COMPLETED, 'completed_at' => now(),
+                    // A link's page says it is paid (a discount code that took the whole price on that page).
+                    'token' => in_array($channel, ['link', 'whatsapp'], true) ? Str::random(48) : null,
                 ]);
             }
 

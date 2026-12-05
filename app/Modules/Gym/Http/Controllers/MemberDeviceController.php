@@ -11,8 +11,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * «تسجيل على الجهاز» for a new member: reception presses it, the door device adds the member and opens its screen for
- * the face, then for a finger (ZkPushCommands). The panel asks for the progress every few seconds while it runs.
+ * The member on the door devices (ZkPushCommands): «ابدأ على الجهاز» for a new member — the device adds them and opens
+ * its screen for the face, then for a finger — and «إيقاف مؤقت» / «إعادة التفعيل», which refuse or let in a member kept
+ * on the device with their prints. The panel asks for the progress every few seconds while a command runs.
  */
 class MemberDeviceController extends Controller
 {
@@ -32,10 +33,22 @@ class MemberDeviceController extends Controller
         return response()->json($this->state($member->refresh()));
     }
 
+    /** «إيقاف مؤقت» or «إعادة التفعيل» on the door devices. */
+    public function access(Request $request, Member $member, ZkPushCommands $commands): JsonResponse
+    {
+        $data = $request->validate(['action' => ['required', 'in:suspend,resume']]);
+        $commands->setAccess($member, $data['action'] === 'suspend', $request->user());
+
+        return response()->json($this->state($member->refresh()));
+    }
+
     private function state(Member $member): array
     {
         return [
             'enrolled' => $member->isEnrolled(),
+            'on_device' => ZkPushCommands::devicePin($member) !== null,
+            'suspended' => $member->isDeviceSuspended(),
+            'access' => ZkPushCommands::accessProgress($member),
             'pin' => ZkPushCommands::pinFor($member),
             'devices' => ZkPushCommands::devicesFor($member)->map(fn (AccessDevice $d) => ['id' => $d->id, 'name' => $d->name, 'online' => $d->isOnline()])->values(),
             'steps' => ZkPushCommands::progress($member),

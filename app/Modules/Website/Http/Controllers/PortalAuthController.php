@@ -5,6 +5,7 @@ namespace App\Modules\Website\Http\Controllers;
 use App\Core\Auth\DemoAccounts;
 use App\Core\Support\BusinessRuleException;
 use App\Core\Support\Phone;
+use App\Core\Support\SiteLanguage;
 use App\Core\Tenancy\TenantContext;
 use App\Core\Tenancy\TenantRule;
 use App\Http\Controllers\Controller;
@@ -17,6 +18,7 @@ use App\Modules\Gym\Models\MembershipPlan;
 use App\Modules\Gym\Services\MemberService;
 use App\Modules\Gym\Services\MembershipCheckouts;
 use App\Modules\Gym\Services\MembershipService;
+use App\Modules\Messaging\Services\WhatsAppAssistant;
 use App\Modules\Payments\Services\OnlinePaymentService;
 use App\Modules\Website\Http\RendersSite;
 use Illuminate\Http\RedirectResponse;
@@ -41,12 +43,16 @@ class PortalAuthController extends Controller
     public function register(Request $request, TenantContext $tenants, OnlinePaymentService $online): Response
     {
         abort_unless($tenants->require()->setting('member_signup_enabled', true), 404);
+        // The WhatsApp assistant's link: her number comes from the chat, shown and locked (owner's decision, 2026-12-05).
+        $chat = WhatsAppAssistant::joinConversation($request->query('wa'));
 
         return $this->sitePage('join', 'Site/Join', [
             'plans' => MembershipPlan::public()->orderBy('sort')->get()->map(fn ($p) => GymPresenter::sitePlan($p)),
             'selected' => $request->integer('plan') ?: null,
             'onlinePayments' => $online->available(),
             'payAtReception' => (bool) $tenants->require()->setting('allow_pay_at_reception', true),
+            'whatsappPhone' => $chat?->phone,
+            'wa' => $chat ? $request->query('wa') : null,
         ]);
     }
 
@@ -55,6 +61,11 @@ class PortalAuthController extends Controller
         abort_unless($tenants->require()->setting('member_signup_enabled', true), 404);
 
         $this->lowerEmail($request);
+        // From the WhatsApp assistant's link: the chat's number, never one typed in the form.
+        $chat = WhatsAppAssistant::joinConversation(is_string($request->input('wa')) ? $request->input('wa') : null);
+        if ($chat) {
+            $request->merge(['phone' => $chat->phone]);
+        }
         $data = $request->validate([
             'membership_plan_id' => ['required', TenantRule::exists('gym_membership_plans')->where('is_public', true)->where('is_active', true)->whereNull('deleted_at')],
             'full_name' => ['required', 'string', 'max:160'],
@@ -66,6 +77,7 @@ class PortalAuthController extends Controller
             'marketing_opt_in' => ['boolean'],
             'accept_terms' => ['accepted'],
             'pay_now' => ['boolean'],
+            'wa' => ['nullable', 'string', 'max:40'],
             'website' => ['prohibited'], // honeypot
         ], ['accept_terms.accepted' => __('يجب الموافقة على الشروط والأحكام.')]);
 
@@ -79,16 +91,20 @@ class PortalAuthController extends Controller
         $plan = MembershipPlan::findOrFail($data['membership_plan_id']);
         $payOnline = ($data['pay_now'] ?? true) && $online->available();
 
-        [$member, $checkout] = DB::transaction(function () use ($data, $members, $memberships, $checkouts, $plan, $payOnline) {
+        [$member, $checkout] = DB::transaction(function () use ($data, $members, $memberships, $checkouts, $plan, $payOnline, $chat) {
             $member = $members->create([
                 'full_name' => $data['full_name'],
                 'phone' => $data['phone'],
                 'email' => $data['email'] ?? null,
                 'date_of_birth' => $data['date_of_birth'] ?? null,
-                'source' => 'website',
+                'source' => $chat ? 'whatsapp' : 'website',
                 'marketing_opt_in' => (bool) ($data['marketing_opt_in'] ?? false),
                 'whatsapp_opt_in' => true,
-            ], $data['password']);
+            ] + ($chat ? ['message_language' => SiteLanguage::current()] : []), $data['password']);
+            if ($chat) {
+                $chat->forceFill(['member_id' => $member->id])->save();
+                WhatsAppAssistant::forgetJoin($chat);
+            }
 
             if (! $payOnline) {
                 // Nothing sold, but the choice is checked as its sale will check it (the plan, the coupon), so a code
@@ -104,7 +120,8 @@ class PortalAuthController extends Controller
             }
 
             // Every check of the sale (the plan, the coupon…) is made now: a refusal undoes the account too.
-            return [$member, $checkouts->open($member, $plan, Membership::KIND_NEW, 'website', $data['coupon_code'] ?? null)];
+            // From the WhatsApp link: a WhatsApp checkout, with its own page the assistant can send her again.
+            return [$member, $checkouts->open($member, $plan, Membership::KIND_NEW, $chat ? 'whatsapp' : 'website', $data['coupon_code'] ?? null)];
         });
 
         Auth::guard('member')->login($member);
