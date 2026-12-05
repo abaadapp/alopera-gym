@@ -11,11 +11,13 @@ use App\Modules\Gym\Access\AccessControlService;
 use App\Modules\Gym\Access\AccessDecision;
 use App\Modules\Gym\Access\Drivers\DeviceDrivers;
 use App\Modules\Gym\Access\ZkPush\ZkPushAttendance;
+use App\Modules\Gym\Access\ZkPush\ZkPushCommands;
 use App\Modules\Gym\Access\ZkPush\ZkPushDevices;
 use App\Modules\Gym\Access\ZkPush\ZkPushProtocol;
 use App\Modules\Gym\Models\AccessCredential;
 use App\Modules\Gym\Models\AccessDevice;
 use App\Modules\Gym\Models\CheckIn;
+use App\Modules\Gym\Models\DeviceCommand;
 use App\Modules\Gym\Models\DeviceEvent;
 use App\Modules\Gym\Models\DevicePunch;
 use App\Modules\Gym\Models\Member;
@@ -102,6 +104,10 @@ class DeviceController extends Controller
             'described' => $options !== [] || $info !== [],
             'handshake_ago' => isset($push['handshake_at']) ? CarbonImmutable::parse($push['handshake_at'])->diffForHumans() : null,
             'settings' => $options,
+            // Shook hands before the system asked for entry records: it sends none until it takes the settings again.
+            'stale' => isset($push['handshake_at']) && ($push['trans_flag'] ?? null) !== ZkPushProtocol::TRANS_FLAG,
+            'handshake_at' => isset($push['handshake_at']) ? CarbonImmutable::parse($push['handshake_at'])->setTimezone($this->zone())->format('Y-m-d H:i') : null,
+            'commands' => ZkPushCommands::deviceCommands($device),
             'punches' => $this->punches($device),
             'unlinked' => $this->unlinked($device),
         ];
@@ -213,6 +219,28 @@ class DeviceController extends Controller
                 'ago' => $e->occurred_at->diffForHumans(),
                 'attendance_terminal' => ($e->context['device_type'] ?? null) === 'att',
             ])->values()->all();
+    }
+
+    /**
+     * The owner asks a ZKTeco device to take the system's settings again: «refresh» (CHECK) or «reboot» (REBOOT, as
+     * switching it off and on). Nothing on the device is deleted; the command is done when the device shakes hands.
+     */
+    public function command(Request $request, AccessDevice $device, ZkPushCommands $commands): RedirectResponse
+    {
+        $data = $request->validate(['kind' => ['required', 'in:'.implode(',', DeviceCommand::DEVICE)]]);
+        if (! DeviceDrivers::isPush($device->driver) || ! $device->is_active) {
+            return back()->with('error', 'هذا الأمر لأجهزة ZKTeco المفعّلة فقط.');
+        }
+        $commands->forDevice($device, $data['kind'], $request->user());
+
+        return back()->with('success', $data['kind'] === 'reboot'
+            ? 'أُرسل أمر إعادة التشغيل. يتوقف الجهاز دقيقة تقريبًا ثم يعود ويتصل.'
+            : 'أُرسل أمر تحديث الإعدادات. يصل للجهاز خلال ثوانٍ.');
+    }
+
+    private function zone(): string
+    {
+        return app(TenantContext::class)->get()?->timezone ?: (string) config('app.timezone');
     }
 
     /**

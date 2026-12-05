@@ -93,7 +93,10 @@ final class ZkPushController
             'language' => $this->short($request->query('language')),
             'agent' => $this->short($request->userAgent()),
             'handshake_at' => now()->toIso8601String(),
+            // What it was told to upload: a device that shook hands before a change keeps the old settings until the next.
+            'trans_flag' => ZkPushProtocol::TRANS_FLAG,
         ]);
+        $this->commands->handshook($device, $serial, (string) $request->ip());
 
         return $this->text(ZkPushProtocol::handshake(strtoupper($serial), $this->tenants->require()->timezone ?: (string) config('app.timezone')));
     }

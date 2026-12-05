@@ -174,6 +174,12 @@ final class ZkPushProtocol
     /** A user number on the device: digits only, as an attendance terminal keeps it. */
     public const PIN = '/^[1-9][0-9]{0,8}$/';
 
+    /**
+     * The device's own commands: CHECK asks it to take the server's settings again (as at its handshake); REBOOT
+     * restarts it, as switching it off and on would — users, prints, faces and records stay on it.
+     */
+    public const DEVICE_COMMANDS = ['refresh' => 'CHECK', 'reboot' => 'REBOOT'];
+
     /** The finger the device asks for first (ZKTeco numbering: 6 is the right index finger). */
     public const FINGER = 6;
 
@@ -190,6 +196,9 @@ final class ZkPushProtocol
      */
     public static function command(int $id, string $kind, string $pin, string $name = ''): string
     {
+        if (isset(self::DEVICE_COMMANDS[$kind])) {
+            return 'C:'.$id.':'.self::DEVICE_COMMANDS[$kind];
+        }
         if (! preg_match(self::PIN, $pin)) {
             throw new \InvalidArgumentException('Not a device user number.');
         }

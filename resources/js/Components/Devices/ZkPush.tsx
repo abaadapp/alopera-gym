@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
-import { BellRing, CheckCircle2, Copy, Info, Link2, Lock, Plus, ShieldCheck, Wifi, WifiOff } from 'lucide-react';
-import { Badge, Button, Card, CardHeader } from '@/Components/ui';
+import { AlertTriangle, BellRing, CheckCircle2, Copy, Info, Link2, Lock, Plus, Power, RefreshCw, ShieldCheck, Wifi, WifiOff } from 'lucide-react';
+import { Badge, Button, Card, CardHeader, ConfirmAction } from '@/Components/ui';
 
 /** What a ZKTeco PUSH device said about itself (DeviceController::pushDetails). */
 export type PushDetails = {
@@ -16,9 +16,15 @@ export type PushDetails = {
     described: boolean;
     handshake_ago: string | null;
     settings: Record<string, string>;
+    stale: boolean;
+    handshake_at: string | null;
+    commands: DeviceCmd[];
     punches: Punch[];
     unlinked: Unlinked[];
 };
+
+/** The device's own commands lately: refresh its settings, restart it. */
+export type DeviceCmd = { id: number; kind: 'refresh' | 'reboot'; label: string; status: string; status_label: string; ago: string };
 
 /** One entry record the device sent (DeviceController::punches). */
 export type Punch = {
@@ -114,6 +120,8 @@ export function PushDeviceCard({ device, address }: { device: PushDevice; addres
             />
             <p className="-mt-2 mb-4 text-sm text-muted">{status.text}</p>
 
+            {device.is_active && device.last_seen_ago && <DeviceControls device={device} />}
+
             {p.described ? (
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     <Fact label="الأشخاص المسجّلون فيه">{count(p.users)}</Fact>
@@ -171,6 +179,46 @@ export function PushDeviceCard({ device, address }: { device: PushDevice; addres
                 </details>
             )}
         </Card>
+    );
+}
+
+/**
+ * Have the device take the system's settings again, without going to it: refresh (lighter), or restart (sure). A
+ * warning when it shook hands before the system asked for entry records, so it sends none.
+ */
+function DeviceControls({ device }: { device: PushDevice }) {
+    const p = device.push;
+    const open = (kind: DeviceCmd['kind']) => p.commands.some((c) => c.kind === kind && (c.status === 'queued' || c.status === 'sent'));
+
+    return (
+        <div className={`mb-4 rounded-xl border p-3 text-sm ${p.stale ? 'border-red-200 bg-red-50' : 'border-line'}`}>
+            {p.stale ? (
+                <>
+                    <p className="flex items-center gap-2 font-semibold text-red-900"><AlertTriangle className="size-4" />الجهاز يعمل بإعدادات قديمة ولا يرسل سجلات الدخول</p>
+                    <p className="mt-1 text-xs leading-6 text-red-800">
+                        آخر مرة أخذ فيها الإعدادات من النظام: <span className="num">{p.handshake_at}</span>. السجلات محفوظة فيه، وتصل للنظام بعد أن يأخذ الإعدادات من جديد.
+                        جرّب «تحديث الإعدادات» أولًا، وإن بقيت هذه الرسالة بعد دقيقة فاستخدم «إعادة تشغيل الجهاز».
+                    </p>
+                </>
+            ) : (
+                <p className="text-xs text-muted">الجهاز يعمل بإعدادات النظام الحالية{p.handshake_at ? <> منذ <span className="num">{p.handshake_at}</span></> : null}.</p>
+            )}
+            <div className="mt-2 flex flex-wrap gap-2">
+                <ConfirmAction url={route('club.devices.command', device.id)} data={{ kind: 'refresh' }} tone="primary" icon={<RefreshCw className="size-3.5" />}
+                    title="تحديث إعدادات الجهاز" message="يطلب النظام من الجهاز أن يأخذ إعداداته من جديد. لا يُحذف شيء من الجهاز، ولا يتوقف عن العمل." confirmLabel="تحديث">
+                    {open('refresh') ? 'التحديث بالانتظار…' : 'تحديث الإعدادات'}
+                </ConfirmAction>
+                <ConfirmAction url={route('club.devices.command', device.id)} data={{ kind: 'reboot' }} icon={<Power className="size-3.5" />}
+                    title="إعادة تشغيل الجهاز" message="يُطفأ الجهاز ويعود خلال دقيقة تقريبًا، مثل فصل الكهرباء. لا يُحذف شيء منه: الأشخاص والبصمات والوجوه والسجلات تبقى. البوابة لا تعمل خلال هذه الدقيقة." confirmLabel="إعادة التشغيل">
+                    {open('reboot') ? 'إعادة التشغيل بالانتظار…' : 'إعادة تشغيل الجهاز'}
+                </ConfirmAction>
+            </div>
+            {p.commands.length > 0 && (
+                <ul className="mt-2 space-y-0.5 text-xs text-muted">
+                    {p.commands.map((c) => <li key={c.id}>{c.label}: <span className="font-medium text-ink">{c.status_label}</span> · {c.ago}</li>)}
+                </ul>
+            )}
+        </div>
     );
 }
 
