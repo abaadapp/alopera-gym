@@ -4,6 +4,7 @@ use App\Modules\Payroll\Http\Controllers\EmployeeController;
 use App\Modules\Payroll\Http\Controllers\JobTitleController;
 use App\Modules\Payroll\Http\Controllers\PayrollRunController;
 use App\Modules\Payroll\Http\Controllers\PayrollSettingsController;
+use App\Modules\Payroll\Http\Controllers\StaffDeviceController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -33,6 +34,10 @@ Route::middleware('can:employees.access')->group(function () {
     Route::post('/employees/{employee}/password', [EmployeeController::class, 'password'])->whereNumber('employee')->middleware('throttle:10,1')->name('employees.password');
 });
 Route::post('/employees/{employee}/attendance', [EmployeeController::class, 'attendance'])->whereNumber('employee')->middleware('can:staff_attendance.manage')->name('employees.attendance');
+// Her face and finger on the door device, so her punches become attendance (StaffDeviceController, 2026-12-05).
+Route::get('/employees/{employee}/device-enrollment', [StaffDeviceController::class, 'show'])->whereNumber('employee')->middleware('can:staff_attendance.manage')->name('employees.device-enrollment');
+Route::post('/employees/{employee}/device-enrollment', [StaffDeviceController::class, 'store'])->whereNumber('employee')->middleware(['can:staff_attendance.manage', 'throttle:20,1'])->name('employees.device-enrollment.store');
+Route::post('/employees/{employee}/device-access', [StaffDeviceController::class, 'access'])->whereNumber('employee')->middleware(['can:staff_attendance.manage', 'throttle:20,1'])->name('employees.device-access');
 
 Route::middleware('can:employees.manage')->group(function () {
     Route::post('/job-titles', [JobTitleController::class, 'store'])->name('job-titles.store');

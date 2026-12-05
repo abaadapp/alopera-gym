@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Modules\Gym\Models\AccessCredential;
 use App\Modules\Gym\Models\AccessDevice;
 use App\Modules\Gym\Models\DeviceCommand;
+use App\Modules\Gym\Models\DevicePunch;
 use App\Modules\Gym\Models\Member;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +24,9 @@ final class ZkPushCommands
 {
     /** A member's number on the device sits above this, clear of the users the device held before the system. */
     public const PIN_BASE = 100000;
+
+    /** A staff member's number on the device: this plus her account's id, clear of the members' numbers (2026-12-05). */
+    public const STAFF_PIN_BASE = 900000;
 
     public function __construct(private readonly ZkPushDevices $devices) {}
 
@@ -53,35 +57,74 @@ final class ZkPushCommands
     }
 
     /**
-     * Queue the member's enrollment on the device: add them, take the face, take a finger. Refused while one is
-     * still open for them, or when their device number belongs to someone else.
+     * Queue the member's enrollment on the device: add them, take the face, take a finger. Refused without a paid
+     * membership, while one is still open for them, or when their device number belongs to someone else.
      *
      * @return Collection<int, DeviceCommand>
      */
     public function enroll(AccessDevice $device, Member $member, ?User $by): Collection
     {
-        if ($device->driver !== ZkPushDevices::DRIVER || ! $device->is_active) {
-            throw new BusinessRuleException('device.no_commands', 'هذا الجهاز لا يستقبل أوامر من النظام.');
-        }
+        self::takesCommands($device);
         if (! $member->hasPaidMembership()) {
             throw new BusinessRuleException('device.no_membership', Member::NO_MEMBERSHIP_TO_ENROLL);
         }
 
-        return DB::transaction(function () use ($device, $member, $by) {
+        return $this->queueEnrollment($device, 'member', $member->id, fn () => self::pinFor($member), $by, 'تسجيل هذا المشترك على الجهاز جارٍ الآن.');
+    }
+
+    /**
+     * A staff member's enrollment (owner's decision, 2026-12-05): the same three commands for her sign-in account, so her
+     * punches become attendance (ZkPushAttendance). Her number is STAFF_PIN_BASE plus her account's id.
+     *
+     * @return Collection<int, DeviceCommand>
+     */
+    public function enrollStaff(AccessDevice $device, User $user, ?User $by): Collection
+    {
+        // A number the club linked by hand is a device user made on the device (perhaps with a card, a password or
+        // admin rights): only her face and finger are taken, the user itself is never rewritten.
+        $known = self::staffDevicePin($user);
+        $kinds = $known !== null && $known !== (string) (self::STAFF_PIN_BASE + $user->id) ? ['enroll_face', 'enroll_finger'] : DeviceCommand::ENROLLMENT;
+
+        return $this->queueEnrollment($device, 'user', $user->id, fn () => self::staffPinFor($user), $by, 'تسجيل هذا الموظف على الجهاز جارٍ الآن.', $kinds);
+    }
+
+    /** Refused for a device that is not a PUSH device or is switched off in the system. */
+    private static function takesCommands(AccessDevice $device): void
+    {
+        if ($device->driver !== ZkPushDevices::DRIVER || ! $device->is_active) {
+            throw new BusinessRuleException('device.no_commands', 'هذا الجهاز لا يستقبل أوامر من النظام.');
+        }
+    }
+
+    /**
+     * Add, face, finger for a holder (a member, or a staff member's account): refused while one is still open for them,
+     * or when their device number belongs to someone else.
+     *
+     * @param  'member'|'user'  $holderType
+     * @param  callable(): string  $pin
+     * @param  list<string>  $kinds  the commands of this round, in order
+     * @return Collection<int, DeviceCommand>
+     */
+    private function queueEnrollment(AccessDevice $device, string $holderType, int $holderId, callable $pin, ?User $by, string $running, array $kinds = DeviceCommand::ENROLLMENT): Collection
+    {
+        self::takesCommands($device);
+        $column = $holderType === 'member' ? 'member_id' : 'user_id';
+
+        return DB::transaction(function () use ($device, $holderType, $holderId, $pin, $by, $running, $column, $kinds) {
             AccessDevice::whereKey($device->id)->lockForUpdate()->first();
-            if (DeviceCommand::where('access_device_id', $device->id)->where('member_id', $member->id)->whereIn('kind', DeviceCommand::ENROLLMENT)->whereIn('status', DeviceCommand::OPEN)->exists()) {
-                throw new BusinessRuleException('device.enrollment_running', 'تسجيل هذا المشترك على الجهاز جارٍ الآن.');
+            if (DeviceCommand::where('access_device_id', $device->id)->where($column, $holderId)->whereIn('kind', DeviceCommand::ENROLLMENT)->whereIn('status', DeviceCommand::OPEN)->exists()) {
+                throw new BusinessRuleException('device.enrollment_running', $running);
             }
 
-            $pin = self::pinFor($member);
+            $pin = $pin();
             $holder = AccessCredential::where('type', 'fingerprint')->where('identifier', $pin)->first();
-            if ($holder && ! ($holder->holder_type === 'member' && (int) $holder->holder_id === $member->id)) {
+            if ($holder && ! ($holder->holder_type === $holderType && (int) $holder->holder_id === $holderId)) {
                 throw new BusinessRuleException('device.pin_taken', 'رقم الجهاز '.$pin.' مسجّل لشخص آخر في النظام.');
             }
-            $holder ??= AccessCredential::create(['holder_type' => 'member', 'holder_id' => $member->id, 'type' => 'fingerprint', 'identifier' => $pin, 'label' => 'جهاز البصمة']);
+            $holder ??= AccessCredential::create(['holder_type' => $holderType, 'holder_id' => $holderId, 'type' => 'fingerprint', 'identifier' => $pin, 'label' => 'جهاز البصمة']);
 
-            return collect(DeviceCommand::ENROLLMENT)->map(fn (string $kind) => DeviceCommand::create([
-                'access_device_id' => $device->id, 'member_id' => $member->id, 'created_by' => $by?->id,
+            return collect($kinds)->map(fn (string $kind) => DeviceCommand::create([
+                'access_device_id' => $device->id, $column => $holderId, 'created_by' => $by?->id,
                 'kind' => $kind, 'pin' => $pin, 'status' => DeviceCommand::QUEUED,
             ]));
         });
@@ -147,7 +190,7 @@ final class ZkPushCommands
             if (DeviceCommand::where('access_device_id', $device->id)->where('status', DeviceCommand::SENT)->exists()) {
                 return null;
             }
-            $command = DeviceCommand::with('member:id,full_name')->where('access_device_id', $device->id)->where('status', DeviceCommand::QUEUED)->orderBy('id')->first();
+            $command = DeviceCommand::with(['member:id,full_name', 'user:id,name'])->where('access_device_id', $device->id)->where('status', DeviceCommand::QUEUED)->orderBy('id')->first();
             $command?->forceFill(['status' => DeviceCommand::SENT, 'sent_at' => now()])->save();
 
             return $command;
@@ -157,7 +200,7 @@ final class ZkPushCommands
         }
         $this->devices->note('command_sent', $device, $serial, $ip, ['command' => $sent->id, 'kind' => $sent->kind, 'pin' => $sent->pin], quiet: false);
 
-        return ZkPushProtocol::command($sent->id, $sent->kind, $sent->pin, (string) $sent->member?->full_name);
+        return ZkPushProtocol::command($sent->id, $sent->kind, $sent->pin, (string) ($sent->member?->full_name ?? $sent->user?->name));
     }
 
     /**
@@ -256,10 +299,132 @@ final class ZkPushCommands
         return $known !== null && preg_match(ZkPushProtocol::PIN, $known) ? $known : null;
     }
 
+    /** The devices a staff member is put on: the club's active ZKTeco PUSH devices for staff, in her branch or every branch. */
+    public static function staffDevicesFor(?int $branchId): Collection
+    {
+        return AccessDevice::where('driver', ZkPushDevices::DRIVER)->where('is_active', true)
+            ->whereIn('purpose', ['staff', 'both'])
+            ->when($branchId, fn ($q) => $q->where(fn ($q) => $q->whereNull('branch_id')->orWhere('branch_id', $branchId)))
+            ->orderBy('id')->get();
+    }
+
+    /** A staff member's number on the device when she has one (a device number linked to her account), else null. */
+    public static function staffDevicePin(User $user): ?string
+    {
+        $known = AccessCredential::where('holder_type', 'user')->where('holder_id', $user->id)->where('type', 'fingerprint')
+            ->orderBy('id')->value('identifier');
+
+        return $known !== null && preg_match(ZkPushProtocol::PIN, $known) ? $known : null;
+    }
+
+    /** Her number on the device: the one already linked to her account, or STAFF_PIN_BASE plus her account's id. */
+    public static function staffPinFor(User $user): string
+    {
+        return self::staffDevicePin($user) ?? (string) (self::STAFF_PIN_BASE + $user->id);
+    }
+
+    /** The last enrollment round of a staff member, command by command. */
+    public static function staffProgress(User $user): array
+    {
+        // Every round takes the face; a round for a number linked by hand has no «add» before it.
+        $face = DeviceCommand::where('user_id', $user->id)->where('kind', 'enroll_face')->latest('id')->first();
+        if (! $face) {
+            return [];
+        }
+        $same = fn () => DeviceCommand::where('user_id', $user->id)->where('access_device_id', $face->access_device_id);
+        $earlierFace = (int) $same()->where('kind', 'enroll_face')->where('id', '<', $face->id)->max('id');
+        $start = $same()->where('kind', 'user')->where('id', '<', $face->id)->where('id', '>', $earlierFace)->max('id') ?? $face->id;
+        $finger = $same()->where('kind', 'enroll_finger')->where('id', '>', $face->id)->min('id') ?? $face->id;
+
+        return DeviceCommand::with('device:id,name')->where('user_id', $user->id)->where('access_device_id', $face->access_device_id)
+            ->whereIn('kind', DeviceCommand::ENROLLMENT)->whereBetween('id', [$start, $finger])->orderBy('id')->get()
+            ->map(fn (DeviceCommand $c) => self::row($c))->all();
+    }
+
+    /**
+     * Whether she is on a door device with her face and finger: both taken on one device by the system (prints stay
+     * there between rounds: nothing is ever deleted), or a number the club linked by hand with no enrollment from here.
+     */
+    public static function staffOnDevice(User $user): bool
+    {
+        if (self::staffDevicePin($user) === null) {
+            return false;
+        }
+        $taken = DeviceCommand::where('user_id', $user->id)->where('status', DeviceCommand::DONE)->whereIn('kind', ['enroll_face', 'enroll_finger'])
+            ->selectRaw('access_device_id, count(distinct kind) as kinds')->groupBy('access_device_id')->get();
+        if ($taken->contains(fn ($row) => (int) $row->kinds === 2)) {
+            return true;
+        }
+
+        return ! DeviceCommand::where('user_id', $user->id)->whereIn('kind', DeviceCommand::ENROLLMENT)->exists();
+    }
+
+    /**
+     * «إيقاف مؤقت» or «إعادة التفعيل» for a staff member on every staff door device of her branch: the end of her
+     * service, or its reversal. She stays on the device with her prints. Nothing for someone not on a device, or with no
+     * device for staff; the latest call wins over what was still waiting.
+     *
+     * @return Collection<int, DeviceCommand>
+     */
+    public function setStaffAccess(User $user, ?int $branchId, bool $suspend, ?User $by): Collection
+    {
+        // Her number: the one linked to her account, else the one the system put her on the device with.
+        $pin = self::staffDevicePin($user) ?? DeviceCommand::where('user_id', $user->id)->whereIn('kind', DeviceCommand::ENROLLMENT)
+            ->where('status', DeviceCommand::DONE)->latest('id')->value('pin');
+        $devices = $pin === null ? collect() : self::staffDevicesOf($user, $branchId);
+        if ($devices->isEmpty()) {
+            return collect();
+        }
+
+        return DB::transaction(function () use ($user, $suspend, $by, $pin, $devices) {
+            User::whereKey($user->id)->lockForUpdate()->first();
+            // Ended: an enrollment still waiting would put her back as let in (undoing the suspend) — it is not sent.
+            $waiting = $suspend ? [...DeviceCommand::ACCESS, ...DeviceCommand::ENROLLMENT] : DeviceCommand::ACCESS;
+            DeviceCommand::where('user_id', $user->id)->whereIn('kind', $waiting)->where('status', DeviceCommand::QUEUED)
+                ->update(['status' => DeviceCommand::CANCELLED, 'finished_at' => now(), 'updated_at' => now()]);
+
+            return $devices->map(fn (AccessDevice $device) => DeviceCommand::create([
+                'access_device_id' => $device->id, 'user_id' => $user->id, 'created_by' => $by?->id,
+                'kind' => $suspend ? 'suspend' : 'resume', 'pin' => $pin, 'status' => DeviceCommand::QUEUED,
+            ]))->values();
+        });
+    }
+
+    /**
+     * The door devices she is on: those the system took her face or finger on, or whose records were hers (a number
+     * linked by hand), whatever their purpose or branch now. None known: the staff devices of her branch.
+     */
+    private static function staffDevicesOf(User $user, ?int $branchId): Collection
+    {
+        $known = AccessDevice::where('driver', ZkPushDevices::DRIVER)->where('is_active', true)
+            ->where(fn ($q) => $q
+                ->whereIn('id', DeviceCommand::where('user_id', $user->id)->whereIn('kind', DeviceCommand::ENROLLMENT)->where('status', DeviceCommand::DONE)->select('access_device_id'))
+                ->orWhereIn('id', DevicePunch::where('holder_type', 'user')->where('holder_id', $user->id)->select('access_device_id')))
+            ->orderBy('id')->get();
+
+        return $known->isNotEmpty() ? $known : self::staffDevicesFor($branchId);
+    }
+
+    /** Her last «إيقاف مؤقت» / «إعادة التفعيل», device by device. */
+    public static function staffAccessProgress(User $user): array
+    {
+        return DeviceCommand::with('device:id,name')->where('user_id', $user->id)->whereIn('kind', DeviceCommand::ACCESS)
+            ->whereIn('id', DeviceCommand::selectRaw('max(id)')->where('user_id', $user->id)->whereIn('kind', DeviceCommand::ACCESS)
+                ->where('status', '!=', DeviceCommand::CANCELLED)->groupBy('access_device_id'))
+            ->orderBy('id')->get()->map(fn (DeviceCommand $c) => self::row($c))->all();
+    }
+
+    /** Whether her latest «إيقاف مؤقت» / «إعادة التفعيل» was a suspend. */
+    public static function staffSuspended(User $user): bool
+    {
+        return DeviceCommand::where('user_id', $user->id)->whereIn('kind', DeviceCommand::ACCESS)
+            ->where('status', '!=', DeviceCommand::CANCELLED)->latest('id')->value('kind') === 'suspend';
+    }
+
     private static function row(DeviceCommand $c): array
     {
         return [
-            'id' => $c->id, 'kind' => $c->kind, 'label' => DeviceCommand::KINDS[$c->kind] ?? $c->kind,
+            'id' => $c->id, 'kind' => $c->kind, 'label' => ($c->user_id ? DeviceCommand::STAFF_KINDS[$c->kind] ?? null : null) ?? DeviceCommand::KINDS[$c->kind] ?? $c->kind,
             'status' => $c->status, 'status_label' => DeviceCommand::STATUS_LABELS[$c->status] ?? $c->status,
             'return_code' => $c->return_code, 'pin' => $c->pin, 'device' => $c->device?->name,
         ];
@@ -281,7 +446,8 @@ final class ZkPushCommands
     /** The member is not on the device: taking a face or a finger for them is not sent. */
     private function cancelRest(DeviceCommand $command): void
     {
-        DeviceCommand::where('access_device_id', $command->access_device_id)->where('member_id', $command->member_id)
+        $column = $command->user_id ? 'user_id' : 'member_id';
+        DeviceCommand::where('access_device_id', $command->access_device_id)->where($column, $command->{$column})
             ->where('id', '>', $command->id)->where('status', DeviceCommand::QUEUED)
             ->update(['status' => DeviceCommand::CANCELLED, 'finished_at' => now(), 'updated_at' => now()]);
     }

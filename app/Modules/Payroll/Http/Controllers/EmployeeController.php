@@ -18,6 +18,8 @@ use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\Role;
 use App\Models\User;
+use App\Modules\Gym\Access\ZkPush\ZkPushCommands;
+use App\Modules\Gym\Models\AccessCredential;
 use App\Modules\Gym\Models\StaffAttendance;
 use App\Modules\Gym\Models\Trainer;
 use App\Modules\Payroll\Models\Employee;
@@ -71,9 +73,14 @@ class EmployeeController extends Controller
             ->when($request->integer('job_title_id'), fn ($c, $id) => $c->where('job_title_id', $id))
             ->values();
         $active = $all->where('status', 'active');
+        // On the door device with her face and finger (2026-12-05): only accounts with a device number are looked at.
+        $withPin = AccessCredential::where('holder_type', 'user')->where('type', 'fingerprint')
+            ->whereIn('holder_id', $employees->pluck('user_id')->filter())->pluck('holder_id')->unique();
+        $onDevice = $employees->filter(fn (Employee $e) => $e->user && $withPin->contains($e->user_id) && ZkPushCommands::staffOnDevice($e->user))
+            ->pluck('user_id')->all();
 
         return Inertia::render('Payroll/Employees', [
-            'employees' => $employees->map(fn (Employee $e) => $this->row($e, $confidential)),
+            'employees' => $employees->map(fn (Employee $e) => $this->row($e, $confidential) + ['on_device' => in_array($e->user_id, $onDevice, true)]),
             'stats' => [
                 'active' => $active->count(),
                 'on_leave' => $all->where('status', 'on_leave')->count(),
@@ -211,6 +218,7 @@ class EmployeeController extends Controller
         $closing = $this->closingAccount($request, $employee, $data);
 
         $before = $employee->getAttributes();
+        $wasEnded = $employee->status === 'terminated';
         DB::transaction(function () use ($employee, $data, $account, $request, $closing, $audit) {
             $employee->update(Arr::except($data, ['user_id']) + ($account && $account['mode'] === 'link' ? ['user_id' => $account['user_id']] : []));
             if ($account && $account['mode'] === 'new') {
@@ -225,6 +233,14 @@ class EmployeeController extends Controller
             }
         });
         $this->logChanges($audit, $employee, $before);
+
+        // The door follows the end of service (2026-12-05): ended, the device stops them (their prints stay on it);
+        // reversed, it lets them in again. Nothing for someone not on a door device.
+        $isEnded = $employee->status === 'terminated';
+        $doorAccount = $employee->user_id ? User::ofTenant($this->tenants->id())->find($employee->user_id) : null;
+        if ($wasEnded !== $isEnded && $doorAccount) {
+            app(ZkPushCommands::class)->setStaffAccess($doorAccount, $employee->branch_id, $isEnded, $request->user());
+        }
 
         return to_route('club.employees.show', $employee)->with('success', 'حُفظ ملف الموظف.');
     }
