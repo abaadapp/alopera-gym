@@ -4,6 +4,7 @@ namespace App\Modules\Payments\Paymob;
 
 use App\Core\Support\BusinessRuleException;
 use App\Core\Support\Money;
+use App\Models\Tenant;
 use App\Models\TenantIntegration;
 use App\Modules\Finance\Models\Invoice;
 use App\Modules\Payments\Models\PaymentIntent;
@@ -66,7 +67,16 @@ final class PaymobClient
      */
     public static function takesPayments(?TenantIntegration $integration): bool
     {
-        return self::ready($integration) && (self::live($integration) || ! app()->isProduction());
+        return self::ready($integration) && self::currencyFits($integration) && (self::live($integration) || ! app()->isProduction());
+    }
+
+    /** Currencies counted in thousandths, as amounts are sent (Money::toMinor): a two-decimal one would be charged ×10. */
+    public const THREE_DECIMAL_CURRENCIES = ['OMR', 'KWD', 'BHD'];
+
+    public static function currencyFits(?TenantIntegration $integration): bool
+    {
+        return $integration !== null
+            && in_array((string) (Tenant::whereKey($integration->tenant_id)->value('currency') ?? 'OMR'), self::THREE_DECIMAL_CURRENCIES, true);
     }
 
     /**
@@ -83,6 +93,9 @@ final class PaymobClient
         }
         if (! $integration->is_enabled) {
             return 'Paymob موقوف: فعّله من التطبيقات التكاملية ← Paymob.';
+        }
+        if (! self::currencyFits($integration)) {
+            return 'الدفع الإلكتروني يعمل بالريال العُماني (عملة بثلاث منازل عشرية)؛ عملة النادي غير مدعومة فيه.';
         }
         $missing = array_values(array_filter(self::REQUIRED, fn (string $key) => $integration->credential($key) === null));
         if ($missing !== []) {

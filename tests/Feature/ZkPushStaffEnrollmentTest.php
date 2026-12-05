@@ -125,6 +125,8 @@ class ZkPushStaffEnrollmentTest extends TestCase
         $device = $this->pushDevice($club);
         [$account] = $this->staffMember($club);
         $member = $this->member($club);
+        $this->activeMembership($club, $member); // only a member with a paid membership is enrolled
+        $member = $member->fresh();
 
         $this->asTenant($club, function () use ($device, $account, $member) {
             app(ZkPushCommands::class)->enroll($device, $member, null);

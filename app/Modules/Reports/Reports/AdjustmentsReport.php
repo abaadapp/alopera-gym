@@ -30,8 +30,8 @@ class AdjustmentsReport extends TabularReport
             ->each(fn ($i) => $add('إلغاء فاتورة', $i->voided_at?->format('Y-m-d H:i'), $i->number, (string) $i->void_reason, $i->total, $i->voider?->name));
         $this->in(CreditNote::query(), $f)->with('creator:id,name', 'invoice:id,number')->whereBetween('created_at', [$start, $end])->get()
             ->each(fn ($n) => $add('إشعار دائن', $n->created_at->format('Y-m-d H:i'), $n->number, 'على '.$n->invoice?->number.': '.$n->reason, $n->amount, $n->creator?->name));
-        $this->in(Payment::query(), $f)->with('receiver:id,name')->where('kind', Payment::KIND_REFUND)->where('status', Payment::COMPLETED)->whereBetween('paid_at', [$start, $end])->get()
-            ->each(fn ($p) => $add('رد مبلغ', $p->paid_at?->format('Y-m-d H:i'), $p->receipt_number, (Payment::METHOD_LABELS[$p->method] ?? $p->method).($p->reference ? ' · '.$p->reference : ''), $p->amount, $p->receiver?->name));
+        $this->in(Payment::query(), $f)->with('receiver:id,name')->where('kind', Payment::KIND_REFUND)->where('status', Payment::COMPLETED)->bookedBetween($start, $end)->get()
+            ->each(fn ($p) => $add('رد مبلغ', $p->bookedAt()?->format('Y-m-d H:i'), $p->receipt_number, (Payment::METHOD_LABELS[$p->method] ?? $p->method).($p->reference ? ' · '.$p->reference : ''), $p->amount, $p->receiver?->name));
         $this->in(Payment::query(), $f)->where('status', Payment::CANCELLED)->whereBetween('cancelled_at', [$start, $end])->get()
             ->each(fn ($p) => $add('إلغاء دفعة', $p->cancelled_at?->format('Y-m-d H:i'), $p->receipt_number, (string) $p->cancel_reason, $p->amount, User::find($p->cancelled_by)?->name));
         PaymentAllocation::with('payment:id,receipt_number', 'invoice:id,number', 'allocator:id,name')->whereHas('invoice', fn ($q) => $this->in($q, $f))->whereBetween('created_at', [$start, $end])->get()

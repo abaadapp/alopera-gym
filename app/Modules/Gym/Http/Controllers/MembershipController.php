@@ -9,6 +9,7 @@ use App\Core\Support\BusinessRuleException;
 use App\Core\Support\Money;
 use App\Core\Support\SubmittedOnce;
 use App\Core\Tenancy\BranchContext;
+use App\Core\Tenancy\TenantContext;
 use App\Core\Tenancy\TenantRule;
 use App\Http\Controllers\Controller;
 use App\Modules\Gym\Http\GymPresenter;
@@ -139,13 +140,21 @@ class MembershipController extends Controller
         }
 
         $start = CarbonImmutable::today();
+        $total = Money::sub(Money::add($plan->price, $fee), Money::add($discount, $credit));
+        // VAT goes on top when the invoice is issued (InvoiceService: round(taxable × rate / 100) in thousandths).
+        $rate = (float) app(TenantContext::class)->require()->setting('vat_rate', 0);
+        $tax = Money::fromMinor(max(0, (int) round(Money::toMinor($total) * $rate / 100)));
 
         return response()->json([
             'price' => Money::normalize($plan->price),
             'signup_fee' => $fee,
             'credit' => $credit,
             'discount' => $discount,
-            'total' => Money::sub(Money::add($plan->price, $fee), Money::add($discount, $credit)),
+            // Before VAT (the till adds it itself, per document).
+            'total' => $total,
+            'vat_rate' => $rate,
+            'tax' => $tax,
+            'due' => Money::add($total, $tax),
             'coupon_error' => $couponError,
             'ends_on' => $plan->endDateFrom($start)->toDateString(),
         ]);

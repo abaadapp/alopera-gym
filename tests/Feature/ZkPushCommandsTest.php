@@ -22,6 +22,15 @@ class ZkPushCommandsTest extends TestCase
 {
     use BuildsClubs, RefreshDatabase;
 
+    /** A member with a paid membership: only such a member may have their prints taken. */
+    private function paidMember(Tenant $club, array $attributes = []): Member
+    {
+        $member = $this->member($club, $attributes);
+        $this->activeMembership($club, $member);
+
+        return $member->fresh();
+    }
+
     private const SN = 'AJE1260501144';
 
     private function pushDevice(Tenant $club, string $serial = self::SN): AccessDevice
@@ -63,7 +72,7 @@ class ZkPushCommandsTest extends TestCase
     {
         $club = $this->club();
         $device = $this->pushDevice($club);
-        $member = $this->member($club, ['full_name' => "سارة\tالعلي"]);
+        $member = $this->paidMember($club, ['full_name' => "سارة\tالعلي"]);
         $reception = $this->staff($club, 'reception');
         $pin = (string) (100000 + (int) preg_replace('/\D/', '', $member->member_no));
 
@@ -99,7 +108,7 @@ class ZkPushCommandsTest extends TestCase
     {
         $club = $this->club();
         $device = $this->pushDevice($club);
-        $member = $this->member($club);
+        $member = $this->paidMember($club);
         $owner = $this->owner($club);
 
         $this->actingAs($owner)->postJson(route('club.members.device-enrollment.store', $member), ['device_id' => $device->id])->assertOk();
@@ -119,7 +128,7 @@ class ZkPushCommandsTest extends TestCase
     {
         $club = $this->club();
         $device = $this->pushDevice($club);
-        $member = $this->member($club);
+        $member = $this->paidMember($club);
 
         $this->actingAs($this->owner($club))->postJson(route('club.members.device-enrollment.store', $member), ['device_id' => $device->id])->assertOk();
         $this->report($this->idOf($this->poll()), 0);
@@ -140,8 +149,8 @@ class ZkPushCommandsTest extends TestCase
     {
         $club = $this->club();
         $device = $this->pushDevice($club);
-        $member = $this->member($club);
-        $other = $this->member($club);
+        $member = $this->paidMember($club);
+        $other = $this->paidMember($club);
         $owner = $this->owner($club);
 
         $this->actingAs($owner)->postJson(route('club.members.device-enrollment.store', $member), ['device_id' => $device->id])->assertOk();
@@ -156,7 +165,7 @@ class ZkPushCommandsTest extends TestCase
     {
         $club = $this->club();
         $device = $this->pushDevice($club);
-        $member = $this->member($club);
+        $member = $this->paidMember($club);
         $otherClub = $this->club('Other');
         $otherDevice = $this->pushDevice($otherClub, 'OTHER0000001');
 
@@ -173,7 +182,7 @@ class ZkPushCommandsTest extends TestCase
     {
         $club = $this->club();
         $device = $this->pushDevice($club);
-        $member = $this->member($club);
+        $member = $this->paidMember($club);
 
         $this->actingAs($this->staff($club, 'cashier'))->postJson(route('club.members.device-enrollment.store', $member), ['device_id' => $device->id])->assertForbidden();
         $this->assertSame(0, $this->asTenant($club, fn () => DeviceCommand::count()));
@@ -211,7 +220,7 @@ class ZkPushCommandsTest extends TestCase
     {
         $club = $this->club();
         $device = $this->pushDevice($club);
-        $member = $this->member($club, ['full_name' => 'سارة']);
+        $member = $this->paidMember($club, ['full_name' => 'سارة']);
         $this->enrolled($club, $device, $member);
         $reception = $this->staff($club, 'reception');
         $pin = (string) (100000 + (int) preg_replace('/\D/', '', $member->member_no));
@@ -241,7 +250,7 @@ class ZkPushCommandsTest extends TestCase
     {
         $club = $this->club();
         $device = $this->pushDevice($club);
-        $member = $this->member($club);
+        $member = $this->paidMember($club);
         $owner = $this->owner($club);
 
         $this->actingAs($owner)->postJson(route('club.members.device-access', $member), ['action' => 'suspend'])->assertStatus(422);
@@ -259,7 +268,7 @@ class ZkPushCommandsTest extends TestCase
     {
         $club = $this->club();
         $device = $this->pushDevice($club);
-        $member = $this->member($club);
+        $member = $this->paidMember($club);
         $this->enrolled($club, $device, $member);
 
         $this->actingAs($this->staff($club, 'cashier'))->postJson(route('club.members.device-access', $member), ['action' => 'suspend'])->assertForbidden();

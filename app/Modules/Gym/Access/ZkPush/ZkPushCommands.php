@@ -57,13 +57,18 @@ final class ZkPushCommands
     }
 
     /**
-     * Queue the member's enrollment on the device: add them, take the face, take a finger. Refused while one is
-     * still open for them, or when their device number belongs to someone else.
+     * Queue the member's enrollment on the device: add them, take the face, take a finger. Refused without a paid
+     * membership, while one is still open for them, or when their device number belongs to someone else.
      *
      * @return Collection<int, DeviceCommand>
      */
     public function enroll(AccessDevice $device, Member $member, ?User $by): Collection
     {
+        self::takesCommands($device);
+        if (! $member->hasPaidMembership()) {
+            throw new BusinessRuleException('device.no_membership', Member::NO_MEMBERSHIP_TO_ENROLL);
+        }
+
         return $this->queueEnrollment($device, 'member', $member->id, fn () => self::pinFor($member), $by, 'تسجيل هذا المشترك على الجهاز جارٍ الآن.');
     }
 
@@ -83,6 +88,14 @@ final class ZkPushCommands
         return $this->queueEnrollment($device, 'user', $user->id, fn () => self::staffPinFor($user), $by, 'تسجيل هذا الموظف على الجهاز جارٍ الآن.', $kinds);
     }
 
+    /** Refused for a device that is not a PUSH device or is switched off in the system. */
+    private static function takesCommands(AccessDevice $device): void
+    {
+        if ($device->driver !== ZkPushDevices::DRIVER || ! $device->is_active) {
+            throw new BusinessRuleException('device.no_commands', 'هذا الجهاز لا يستقبل أوامر من النظام.');
+        }
+    }
+
     /**
      * Add, face, finger for a holder (a member, or a staff member's account): refused while one is still open for them,
      * or when their device number belongs to someone else.
@@ -94,9 +107,7 @@ final class ZkPushCommands
      */
     private function queueEnrollment(AccessDevice $device, string $holderType, int $holderId, callable $pin, ?User $by, string $running, array $kinds = DeviceCommand::ENROLLMENT): Collection
     {
-        if ($device->driver !== ZkPushDevices::DRIVER || ! $device->is_active) {
-            throw new BusinessRuleException('device.no_commands', 'هذا الجهاز لا يستقبل أوامر من النظام.');
-        }
+        self::takesCommands($device);
         $column = $holderType === 'member' ? 'member_id' : 'user_id';
 
         return DB::transaction(function () use ($device, $holderType, $holderId, $pin, $by, $running, $column, $kinds) {

@@ -102,6 +102,9 @@ class MemberController extends Controller
             'face.accepted' => 'أكّد أن بصمة الوجه سُجّلت على الجهاز.',
             'fingerprint.accepted' => 'أكّد أن بصمة الإصبع سُجّلت على الجهاز.',
         ]);
+        if (! $member->hasPaidMembership()) {
+            return back()->with('error', Member::NO_MEMBERSHIP_TO_ENROLL);
+        }
 
         $done = DB::transaction(function () use ($request, $member) {
             $locked = Member::whereKey($member->id)->lockForUpdate()->firstOrFail();

@@ -171,16 +171,19 @@ final class PayrollService
     }
 
     /**
-     * Her share of each training or nutrition package sold to her (its coach) and paid in full in the run's month,
-     * at her rate for that service, on what the invoice charged for it. A package already in another line, of this
-     * run or an earlier one, is not counted again.
+     * Her share of each training or nutrition package sold to her (its coach) and paid in full by the end of the run's
+     * month (from the club's first payroll month), at her rate for that service, on what the invoice charged for it. A
+     * package already in another line, of this run or an earlier one, is not counted again.
      */
     private function attachCommissions(PayrollItem $item, Employee $employee, CarbonImmutable $period): void
     {
         $item->commissions()->delete();
         $total = '0';
         if ($employee->earnsCommission()) {
-            $from = $period->copy()->startOfMonth()->startOfDay();
+            // Paid in the run's month, or earlier and never counted: a package paid after its month's run was approved
+            // is counted in the next run, not lost. Not before the club's first payroll month (commission began then).
+            $first = PayrollRun::query()->min('period');
+            $from = CarbonImmutable::parse(min((string) $first, $period->toDateString()))->startOfMonth()->startOfDay();
             $to = $period->copy()->endOfMonth()->endOfDay();
             $subscriptions = PtSubscription::with(['package' => fn ($q) => $q->withTrashed(), 'member:id,full_name', 'invoice:id,number,status,paid_at'])
                 ->where('trainer_id', $employee->trainer_id)
