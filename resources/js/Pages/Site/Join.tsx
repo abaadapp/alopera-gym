@@ -19,6 +19,9 @@ interface Props {
     selected: number | null;
     onlinePayments: boolean;
     payAtReception: boolean;
+    /** From the WhatsApp assistant's link: the chat's number, shown and locked; `wa` is posted back with the form. */
+    whatsappPhone: string | null;
+    wa: string | null;
 }
 
 /** The four steps, and which fields each one holds (a server error sends the visitor back to its step). */
@@ -61,7 +64,7 @@ function FieldRow({ label, error, hint, required, children, className }: { label
  * A bar of steps stays under the header; on phones the total and the next button stay at the bottom of the
  * screen. Nothing is sent before the last step, and the server's checks stay the only ones that count.
  */
-export default function Join({ site, seo, plans, selected, onlinePayments, payAtReception }: Props) {
+export default function Join({ site, seo, plans, selected, onlinePayments, payAtReception, whatsappPhone, wa }: Props) {
     const featuredTag = usePage<{ chrome?: SiteChrome }>().props.chrome?.featured_label;
     const currency = useCurrency();
     const t = useT();
@@ -70,7 +73,7 @@ export default function Join({ site, seo, plans, selected, onlinePayments, payAt
     const form = useForm({
         membership_plan_id: (preselected ?? plans.find((p) => p.is_featured)?.id ?? plans[0]?.id ?? null) as number | null,
         full_name: '',
-        phone: '',
+        phone: whatsappPhone ?? '',
         email: '',
         date_of_birth: '',
         password: '',
@@ -79,11 +82,13 @@ export default function Join({ site, seo, plans, selected, onlinePayments, payAt
         marketing_opt_in: false,
         accept_terms: false,
         pay_now: onlinePayments,
+        wa: wa ?? '',
         website: '',
     });
 
     // What was typed survives the language switch (never the password); a plan no longer offered is not restored.
-    useCarryOver('join', form.data, (saved) => form.setData((d) => ({ ...d, ...saved, membership_plan_id: plans.some((p) => p.id === saved.membership_plan_id) ? (saved.membership_plan_id as number) : d.membership_plan_id })));
+    // The WhatsApp link's number and token come from the server, never from what was saved.
+    useCarryOver('join', form.data, (saved) => form.setData((d) => ({ ...d, ...saved, membership_plan_id: plans.some((p) => p.id === saved.membership_plan_id) ? (saved.membership_plan_id as number) : d.membership_plan_id, ...(whatsappPhone ? { phone: whatsappPhone, wa: wa ?? '' } : {}) })));
 
     // A plan chosen on the plans page opens on her details.
     const [step, setStep] = useState(preselected ? 1 : 0);
@@ -253,8 +258,8 @@ export default function Join({ site, seo, plans, selected, onlinePayments, payAt
                                 <FieldRow label={t('الاسم الكامل')} error={errors.full_name} required className="sm:col-span-2">
                                     <input className={input} value={form.data.full_name} onChange={(e) => set('full_name', e.target.value)} autoComplete="name" aria-invalid={!!errors.full_name} enterKeyHint="next" />
                                 </FieldRow>
-                                <FieldRow label={t('رقم الهاتف (واتساب)')} error={errors.phone} hint={t('سنرسل تأكيد الاشتراك والفواتير على واتساب')} required>
-                                    <input className={cn(input, 'text-start')} type="tel" inputMode="tel" dir="ltr" value={form.data.phone} onChange={(e) => set('phone', e.target.value)} autoComplete="tel" placeholder="9XXXXXXX" aria-invalid={!!errors.phone} enterKeyHint="next" />
+                                <FieldRow label={t('رقم الهاتف (واتساب)')} error={errors.phone} hint={whatsappPhone ? t('رقم الواتساب الذي تواصلتِ منه معنا') : t('سنرسل تأكيد الاشتراك والفواتير على واتساب')} required>
+                                    <input className={cn(input, 'text-start', whatsappPhone && 'cursor-not-allowed opacity-70')} type="tel" inputMode="tel" dir="ltr" value={form.data.phone} onChange={(e) => set('phone', e.target.value)} readOnly={!!whatsappPhone} aria-readonly={!!whatsappPhone} autoComplete="tel" placeholder="9XXXXXXX" aria-invalid={!!errors.phone} enterKeyHint="next" />
                                 </FieldRow>
                                 <FieldRow label={t('البريد الإلكتروني')} error={errors.email} hint={t('اختياري')}>
                                     <input className={cn(input, 'text-start')} type="email" inputMode="email" dir="ltr" value={form.data.email} onChange={(e) => set('email', e.target.value)} autoComplete="email" aria-invalid={!!errors.email} enterKeyHint="next" />

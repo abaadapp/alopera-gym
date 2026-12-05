@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { router } from '@inertiajs/react';
+import { useState, type FormEvent } from 'react';
+import { router, useForm } from '@inertiajs/react';
 import { CheckCircle2, CreditCard, Lock, XCircle } from 'lucide-react';
 import SiteLayout, { type SiteInfo } from '@/Layouts/SiteLayout';
 import { Button } from '@/Components/ui';
@@ -17,13 +17,39 @@ interface Props {
     currency: string | null;
     invoice_url: string | null;
     start_url: string;
+    /** The WhatsApp assistant's page only: where a discount code goes, and the one already applied. */
+    coupon: { url: string; applied: string | null } | null;
+}
+
+/** A discount code: the server opens the same plan again with it and moves the page to the new amount. */
+function CouponForm({ url, applied }: { url: string; applied: string | null }) {
+    const t = useT();
+    const form = useForm({ coupon_code: applied ?? '' });
+    const apply = (e: FormEvent) => {
+        e.preventDefault();
+        form.post(url, { preserveScroll: true });
+    };
+
+    return (
+        <form onSubmit={apply} className="space-y-1.5">
+            <label htmlFor="coupon_code" className="text-sm font-semibold">{t('كود الخصم')}</label>
+            <div className="flex gap-2">
+                <input id="coupon_code" className="min-w-0 flex-1 rounded-full border border-line px-4 py-2.5 text-start uppercase" dir="ltr" value={form.data.coupon_code}
+                    onChange={(e) => form.setData('coupon_code', e.target.value.toUpperCase())} autoCapitalize="characters" autoComplete="off" aria-invalid={!!form.errors.coupon_code} />
+                <Button type="submit" variant="outline" className="rounded-full" loading={form.processing} disabled={!form.data.coupon_code.trim()}>{t('تطبيق')}</Button>
+            </div>
+            {form.errors.coupon_code
+                ? <p className="m-0 text-sm text-[#A33A22]">{form.errors.coupon_code}</p>
+                : applied && <p className="m-0 text-sm text-emerald-700">{t('كود الخصم :code مطبّق', { code: applied })}</p>}
+        </form>
+    );
 }
 
 /**
  * A payment link reception sent for a membership: what it pays for and how much, and one button to Paymob's secure
  * page. Nothing is sold until the money is confirmed; then the paid invoice and the activation reach her on WhatsApp.
  */
-export default function CheckoutPay({ site, seo, state, name, plan, lines, total, currency, invoice_url, start_url }: Props) {
+export default function CheckoutPay({ site, seo, state, name, plan, lines, total, currency, invoice_url, start_url, coupon }: Props) {
     const t = useT();
     const [busy, setBusy] = useState(false);
     const cur = currency ?? 'OMR';
@@ -51,6 +77,7 @@ export default function CheckoutPay({ site, seo, state, name, plan, lines, total
                                         <li key={i} className="flex justify-between gap-3 py-2.5"><span>{l.description}</span><span className="num shrink-0">{money(l.line_total, cur)}</span></li>
                                     ))}
                                 </ul>
+                                {coupon && <CouponForm key={coupon.applied ?? ''} url={coupon.url} applied={coupon.applied} />}
                                 <Button className="w-full rounded-full" size="lg" icon={<CreditCard />} loading={busy} onClick={pay}>{t('ادفعي الآن')}</Button>
                                 <p className="flex items-center justify-center gap-1.5 text-center text-xs text-muted"><Lock className="size-3.5" />{t('يتفعّل اشتراكك فور تأكيد الدفع، وتصلك الفاتورة على واتساب.')}</p>
                             </>
