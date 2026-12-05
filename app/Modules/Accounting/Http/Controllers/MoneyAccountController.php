@@ -16,6 +16,7 @@ use App\Modules\Accounting\Services\ChartOfAccounts;
 use App\Modules\Accounting\Services\FinanceReports;
 use App\Modules\Accounting\Services\Ledger;
 use App\Modules\Accounting\Services\OpeningBalances;
+use App\Modules\Finance\Models\Payment;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -108,6 +109,10 @@ class MoneyAccountController extends Controller
             }
             if (! Money::isZero($this->reports->balance($account))) {
                 throw new BusinessRuleException('accounting.balance', 'انقل الرصيد إلى حساب آخر قبل إيقاف هذا الحساب.', 'is_active');
+            }
+            // Money still to be confirmed into or out of it would land on a stopped account, out of the summary.
+            if (Payment::where('account_id', $account->id)->where('status', Payment::PENDING)->exists()) {
+                throw new BusinessRuleException('accounting.pending', 'على هذا الحساب تحويلات أو ردود بانتظار التأكيد؛ أكّدها أو ارفضها قبل إيقافه.', 'is_active');
             }
         }
         // Blank number fields keep what is stored (they are never sent back to the browser in full).

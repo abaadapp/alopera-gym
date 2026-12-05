@@ -331,7 +331,7 @@ final class PaymentLinks
         $invoice = $link->invoice;
         $club = $this->tenants->require()->name;
         $hello = filled($invoice->customer_name) && $invoice->billable_id === null && $invoice->customer_name !== 'عميل نقدي' ? 'مرحبًا '.$invoice->customer_name.'، ' : 'مرحبًا، ';
-        $text = $hello.'هذا رابط دفع من '.$club.' لـ«'.$link->description.'» بمبلغ '.$invoice->total.' '.$invoice->currency.":\n".$this->url($link);
+        $text = $hello.'هذا رابط دفع من '.$club.' لـ«'.$link->description.'» بمبلغ '.$invoice->balance().' '.$invoice->currency.":\n".$this->url($link);
         $phone = $invoice->customer_phone ? Phone::normalize($invoice->customer_phone) : '';
 
         return 'https://wa.me/'.$phone.'?text='.rawurlencode($text);

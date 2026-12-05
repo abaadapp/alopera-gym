@@ -135,6 +135,10 @@ final class InvoiceService
         $taxable = $subtotal - $discount;
         $tax = (int) round($taxable * $taxRate / 100);
         $total = $taxable + $tax;
+        // What decimal(12,3) holds: a total past it is refused here, not left to fail in the database.
+        if ($subtotal > Money::MAX_MINOR || $total > Money::MAX_MINOR) {
+            throw new BusinessRuleException('invoice.too_large', 'قيمة الفاتورة أكبر مما يُسجَّل؛ قسّمها على أكثر من فاتورة.');
+        }
         $issueDate = CarbonImmutable::parse($options['issue_date'] ?? today());
         $dueDays = (int) $tenant->setting('invoice_due_days', 0);
 

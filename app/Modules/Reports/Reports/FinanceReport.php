@@ -52,8 +52,8 @@ final class FinanceReport extends Report
         }
         $sheets[] = new S('الدفعات', [['الإيصال', S::TEXT], ['التاريخ', S::TEXT], ['النوع', S::TEXT], ['الطريقة', S::TEXT], ['المبلغ', S::MONEY], ['الفاتورة', S::TEXT], ['العميل', S::TEXT], ['المرجع', S::TEXT]],
             (function () use ($f, $end) {
-                foreach ($this->in(Payment::with('invoice:id,number,customer_name')->completed()->whereBetween('paid_at', [$f->from, $end]), $f)->orderBy('paid_at')->orderBy('payments.id')->lazy(500) as $p) {
-                    yield [$p->receipt_number, $p->paid_at?->format('Y-m-d H:i'), Payment::KIND_LABELS[$p->kind] ?? $p->kind, Payment::METHOD_LABELS[$p->method] ?? $p->method,
+                foreach ($this->in(Payment::with('invoice:id,number,customer_name')->completed()->bookedBetween($f->from, $end), $f)->orderByRaw(Payment::BOOKED_AT)->orderBy('payments.id')->lazy(500) as $p) {
+                    yield [$p->receipt_number, $p->bookedAt()?->format('Y-m-d H:i'), Payment::KIND_LABELS[$p->kind] ?? $p->kind, Payment::METHOD_LABELS[$p->method] ?? $p->method,
                         $p->kind === Payment::KIND_REFUND ? -1 * (float) $p->amount : (float) $p->amount, $p->invoice?->number, $p->invoice?->customer_name, $p->reference];
                 }
             })());

@@ -1,0 +1,57 @@
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { cleanup, render } from '@testing-library/react';
+
+const { shared } = vi.hoisted(() => ({ shared: { current: { role: '', permissions: [] as string[], sales: true } } }));
+vi.mock('@/hooks/useShared', () => ({
+    useShared: () => ({ auth: { user: { role_key: shared.current.role } }, modules: { sales: shared.current.sales, inventory: true } }),
+    useCan: () => (permission: string) => shared.current.permissions.includes(permission),
+}));
+vi.mock('@inertiajs/react', () => ({ usePage: () => ({ url: '/app' }) }));
+
+import { usePhoneTabs } from '@/lib/nav';
+
+beforeAll(() => {
+    (globalThis as unknown as { route: (name?: string) => unknown }).route = (name?: string) => (name ? `/${name}` : { current: (p: string) => p === 'club.reception' });
+});
+afterEach(cleanup);
+
+function Tabs() {
+    const { tabs } = usePhoneTabs();
+    return <ul>{tabs.map((t) => <li key={t.route} data-active={t.active || undefined}>{t.label}</li>)}</ul>;
+}
+
+const labels = (role: string, permissions: string[], sales = true) => {
+    shared.current = { role, permissions, sales };
+    const { container } = render(<Tabs />);
+    return [...container.querySelectorAll('li')].map((li) => li.textContent);
+};
+
+const RECEPTION = ['checkin.perform', 'checkin.view', 'members.view', 'members.manage', 'memberships.view', 'pos.sell', 'classes.view', 'pt.view', 'invoices.view'];
+
+describe('the phone bottom bar', () => {
+    it('gives reception her day: reception, members, the till and the entries', () => {
+        expect(labels('reception', RECEPTION)).toEqual(['الاستقبال', 'الأعضاء', 'نقطة البيع', 'سجل الدخول']);
+    });
+
+    it('gives a trainer her sessions and the club schedule, nothing she cannot open', () => {
+        expect(labels('trainer', ['members.view', 'memberships.view', 'plans.view', 'classes.view', 'pt.view', 'attendance.mark'])).toEqual(['حصصي', 'جدول النادي', 'تدريب شخصي', 'الأعضاء']);
+    });
+
+    it('gives a nutritionist her subscribers alone', () => {
+        expect(labels('nutritionist', ['nutrition.view'])).toEqual(['مشتركاتي']);
+    });
+
+    it('never shows the till when the sales module is off', () => {
+        expect(labels('reception', RECEPTION, false)).not.toContain('نقطة البيع');
+    });
+
+    it('fills a custom role from the screens it holds, four at most', () => {
+        expect(labels('custom', ['dashboard.view', 'checkin.perform', 'members.view', 'pos.sell', 'classes.view'])).toEqual(['الرئيسية', 'الاستقبال', 'الأعضاء', 'نقطة البيع']);
+    });
+
+    it('lights the open screen', () => {
+        shared.current = { role: 'reception', permissions: RECEPTION, sales: true };
+        const { container } = render(<Tabs />);
+        expect(container.querySelector('[data-active]')?.textContent).toBe('الاستقبال');
+    });
+});

@@ -8,6 +8,7 @@ import { enterEndsTypingOnTouch } from './lib/enter-key';
 import { setLocale } from './lib/locale';
 import { watchOnScreenKeyboard } from './lib/keyboard';
 import { markTouchDevice } from './lib/touch';
+import { startStaffApp } from './lib/staff-app';
 
 const pages = import.meta.glob<{ default: ComponentType }>('./Pages/**/*.tsx');
 
@@ -44,6 +45,7 @@ createInertiaApp({
         markTouchDevice();
         enterEndsTypingOnTouch();
         watchOnScreenKeyboard();
+        startStaffApp();
         router.on('navigate', (event) => {
             applyBrand(event.detail.page.props as Record<string, unknown>);
             setLocale((event.detail.page.props as Record<string, unknown>).locale);
