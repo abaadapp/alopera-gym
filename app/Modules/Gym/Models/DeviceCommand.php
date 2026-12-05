@@ -8,7 +8,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * A command for a ZKTeco PUSH device: put a member on it, or open its screen to take the member's face or finger.
+ * A command for a ZKTeco PUSH device: put a member on it, open its screen to take the member's face or finger, let
+ * them in or not — or, for the device itself, have it take the server's settings again (refresh, reboot).
  * The device takes one with getrequest and answers it with devicecmd (ZkPushCommands). There is no delete among the
  * kinds, and none can be written: the wire text is built from the kind (ZkPushProtocol::command), never stored.
  */
@@ -23,6 +24,8 @@ class DeviceCommand extends Model
         'enroll_finger' => 'تسجيل بصمة الإصبع',
         'suspend' => 'إيقاف مؤقت على الجهاز',
         'resume' => 'إعادة التفعيل على الجهاز',
+        'refresh' => 'تحديث إعدادات الجهاز من النظام',
+        'reboot' => 'إعادة تشغيل الجهاز',
     ];
 
     /** The words that differ for a staff member's commands (user_id instead of member_id). */
@@ -33,6 +36,12 @@ class DeviceCommand extends Model
 
     /** The commands that let a member in or not, without touching their prints. */
     public const ACCESS = ['suspend', 'resume'];
+
+    /**
+     * The device's own commands, pressed by the owner: no member, no number on the device. Each ends when the device
+     * shakes hands again (it has then taken the server's settings), or by its report.
+     */
+    public const DEVICE = ['refresh', 'reboot'];
 
     public const QUEUED = 'queued';
 
@@ -52,7 +61,7 @@ class DeviceCommand extends Model
      * How long a sent command is waited for: putting a user on the device is at once; an enrollment waits for the
      * person in front of the screen (the device itself gives up after its retries).
      */
-    public const WAIT_SECONDS = ['user' => 60, 'enroll_face' => 180, 'enroll_finger' => 180, 'suspend' => 60, 'resume' => 60];
+    public const WAIT_SECONDS = ['user' => 60, 'enroll_face' => 180, 'enroll_finger' => 180, 'suspend' => 60, 'resume' => 60, 'refresh' => 90, 'reboot' => 240];
 
     public const STATUS_LABELS = [
         self::QUEUED => 'بالانتظار',

@@ -174,6 +174,12 @@ final class ZkPushProtocol
     /** A user number on the device: digits only, as an attendance terminal keeps it. */
     public const PIN = '/^[1-9][0-9]{0,8}$/';
 
+    /**
+     * The device's own commands: CHECK asks it to take the server's settings again (as at its handshake); REBOOT
+     * restarts it, as switching it off and on would — users, prints, faces and records stay on it.
+     */
+    public const DEVICE_COMMANDS = ['refresh' => 'CHECK', 'reboot' => 'REBOOT'];
+
     /** The finger the device asks for first (ZKTeco numbering: 6 is the right index finger). */
     public const FINGER = 6;
 
@@ -185,21 +191,25 @@ final class ZkPushProtocol
      * the device already holds (OVERWRITE=0) and gives the person three tries.
      *
      * The user line is the attendance protocol's documented form; ENROLL_BIO (face) and ENROLL_FP (finger) were
-     * confirmed on the club's SpeedFace-V5L on 2026-12-05. Suspend and resume send the same user with a validity window
-     * (StartDatetime/EndDatetime): past to refuse them, none (0) to let them in; their effect is what the device test shows.
+     * confirmed on the club's SpeedFace-V5L on 2026-12-05. Suspend sends the same user with a secret password and a
+     * verification mode that needs it (self::suspended); resume sends them as added. Which mode the firmware honours is
+     * what the device test shows: the setting changes on the server, without a deploy.
      */
     public static function command(int $id, string $kind, string $pin, string $name = ''): string
     {
+        if (isset(self::DEVICE_COMMANDS[$kind])) {
+            return 'C:'.$id.':'.self::DEVICE_COMMANDS[$kind];
+        }
         if (! preg_match(self::PIN, $pin)) {
             throw new \InvalidArgumentException('Not a device user number.');
         }
 
         $body = match ($kind) {
             'user' => 'DATA UPDATE USERINFO '.self::fields(self::user($pin, $name)),
-            // The same user, with a validity window long past: the device keeps them and their prints, and refuses them.
-            'suspend' => 'DATA UPDATE USERINFO '.self::fields(self::user($pin, $name) + ['StartDatetime' => self::SUSPENDED_FROM, 'EndDatetime' => self::SUSPENDED_TO]),
-            // No window: let in again.
-            'resume' => 'DATA UPDATE USERINFO '.self::fields(self::user($pin, $name) + ['StartDatetime' => '0', 'EndDatetime' => '0']),
+            // The same user, kept with their prints, who can no longer get in by face or finger (self::suspended).
+            'suspend' => 'DATA UPDATE USERINFO '.self::fields(array_merge(self::user($pin, $name), self::suspended())),
+            // The user as the add sends them: their own verification again, no password.
+            'resume' => 'DATA UPDATE USERINFO '.self::fields(self::user($pin, $name)),
             'enroll_face' => 'ENROLL_BIO '.self::fields(['TYPE' => (string) self::FACE_TYPE, 'NO' => '0', 'PIN' => $pin, 'RETRY' => '3', 'OVERWRITE' => '0']),
             'enroll_finger' => 'ENROLL_FP '.self::fields(['PIN' => $pin, 'FID' => (string) self::FINGER, 'RETRY' => '3', 'OVERWRITE' => '0']),
             default => throw new \InvalidArgumentException('Not a command the system sends.'),
@@ -240,10 +250,32 @@ final class ZkPushProtocol
         return $out;
     }
 
-    /** A validity window that ended long ago: a suspended member's. */
-    public const SUSPENDED_FROM = '2000-01-01 00:00:00';
+    /**
+     * What a suspended user is given (config services.zk_push.suspend): a password of 8 random digits that is never
+     * kept or shown, and a verification mode that asks for it, so a face or a finger alone opens nothing; a group or a
+     * time-zone string where set. A value that is not a plain number of the right shape is not sent.
+     *
+     * A validity window (StartDatetime/EndDatetime) was tried first on 2026-12-05: the club's device answered Return=0
+     * and let the member in, so it is not used.
+     *
+     * @return array<string, string>
+     */
+    private static function suspended(): array
+    {
+        $config = (array) config('services.zk_push.suspend', []);
+        $fields = ['Passwd' => (string) random_int(10000000, 99999999)];
+        if (preg_match('/^-?\d{1,2}$/', (string) ($config['verify'] ?? ''))) {
+            $fields['Verify'] = (string) $config['verify'];
+        }
+        if (preg_match('/^\d{1,2}$/', (string) ($config['group'] ?? ''))) {
+            $fields['Grp'] = (string) $config['group'];
+        }
+        if (preg_match('/^\d{16}$/', (string) ($config['tz'] ?? ''))) {
+            $fields['TZ'] = (string) $config['tz'];
+        }
 
-    public const SUSPENDED_TO = '2000-01-01 00:00:01';
+        return $fields;
+    }
 
     /** @return array<string, string> the user's fields as the attendance protocol puts them, the same on every command */
     private static function user(string $pin, string $name): array

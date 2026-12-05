@@ -14,6 +14,16 @@
 }
 
 /*
+ * The staff app's bottom bar (PhoneTabBar), under lg: its height, for what must sit above it (the notices). Gone while
+ * the on-screen keyboard is up, as the bar is.
+ */
+@media (max-width: 1023.98px) {
+    :root:has([data-phone-tabbar]):not([data-kb]) {
+        --tabbar: calc(4rem + env(safe-area-inset-bottom));
+    }
+}
+
+/*
  * The club's brand colour (tenants.primary_color) is written into --brand by
  * the root Blade view; every tint is derived from it so a club's branding
  * changes the whole panel, website and portal at once.
