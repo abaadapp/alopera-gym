@@ -57,6 +57,14 @@ return [
     'zk_push' => [
         'require_https' => (bool) env('ZK_PUSH_REQUIRE_HTTPS', true),
         'max_body_bytes' => 2 * 1024 * 1024,
+        // «إيقاف مؤقت» on the device (ZkPushProtocol::command): the user is given a password nobody knows and this
+        // verification mode (a number the firmware reads), so their face and finger stop opening the door. A group
+        // and a 16-digit time-zone string may be set too. Numbers only: no other text can reach the device.
+        'suspend' => [
+            'verify' => env('ZK_PUSH_SUSPEND_VERIFY', '3'),
+            'group' => env('ZK_PUSH_SUSPEND_GROUP'),
+            'tz' => env('ZK_PUSH_SUSPEND_TZ'),
+        ],
     ],
 
     'paymob' => [
