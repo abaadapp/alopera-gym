@@ -8,17 +8,14 @@ use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
 use App\Modules\Gym\Http\GymPresenter;
 use App\Modules\Gym\Models\ClassSession;
-use App\Modules\Gym\Models\MembershipPlan;
 use App\Modules\Gym\Models\Program;
-use App\Modules\Gym\Models\PtPackage;
-use App\Modules\Gym\Models\Trainer;
+use App\Modules\Website\Content\SiteCatalogue;
 use App\Modules\Website\Content\SiteContent;
 use App\Modules\Website\Content\SiteRenderer;
 use App\Modules\Website\Http\RendersSite;
 use App\Modules\Website\Models\ContactMessage;
 use App\Modules\Website\Models\SitePost;
 use App\Modules\Website\Models\SiteSetting;
-use App\Modules\Website\Support\GiftLinks;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -54,21 +51,19 @@ class SiteController extends Controller
 
     public function plans(): Response
     {
-        $plans = MembershipPlan::public()->with('programs:id,name,name_en')->orderBy('sort')->get();
-        $giftsOnline = app(GiftLinks::class)->siteSells();
+        // The price list in its four groups (SiteCatalogue), every item of each; `plans` is the membership plans of all.
+        $groups = app(SiteCatalogue::class)->groups(null, programs: true);
+        $currency = app(TenantContext::class)->require()->currency;
 
         return $this->sitePage('plans', 'Site/Plans', [
-            // A plan without classes lists no programs, even one linked before its classes were taken off.
-            'plans' => $plans->map(fn ($p) => GymPresenter::sitePlan($p, $giftsOnline) + ['programs' => $p->allowsClasses()
-                ? $p->programs->map(fn ($g) => SiteLanguage::pick($g->name, $g->name_en))->values() : []]),
-            'ptPackages' => PtPackage::where('is_active', true)->where('is_public', true)->orderBy('price')->get(['id', 'name', 'name_en', 'description', 'description_en', 'sessions_count', 'session_minutes', 'price', 'validity_days'])
-                ->map(fn (PtPackage $p) => ['name' => SiteLanguage::pick($p->name, $p->name_en), 'description' => SiteLanguage::pick($p->description, $p->description_en)] + $p->only('id', 'sessions_count', 'session_minutes', 'price', 'validity_days')),
+            'groups' => $groups,
+            'plans' => collect($groups)->where('kind', 'plans')->flatMap(fn ($g) => $g['items'])->values()->all(),
         ], [
             '@context' => 'https://schema.org',
             '@type' => 'ItemList',
-            'itemListElement' => $plans->values()->map(fn ($p, $i) => [
+            'itemListElement' => collect($groups)->flatMap(fn ($g) => $g['items'])->values()->map(fn ($item, $i) => [
                 '@type' => 'ListItem', 'position' => $i + 1,
-                'item' => ['@type' => 'Offer', 'name' => SiteLanguage::pick($p->name, $p->name_en), 'price' => (string) $p->price, 'priceCurrency' => app(TenantContext::class)->require()->currency],
+                'item' => ['@type' => 'Offer', 'name' => $item['name'], 'price' => $item['price'], 'priceCurrency' => $currency],
             ])->all(),
         ]);
     }
@@ -76,14 +71,15 @@ class SiteController extends Controller
     public function programs(): Response
     {
         return $this->sitePage('programs', 'Site/Programs', [
-            'programs' => Program::public()->orderBy('sort')->get()->map(fn ($p) => $this->program($p)),
+            'programs' => Program::listed()->orderBy('sort')->get()->map(fn ($p) => $this->program($p)),
         ]);
     }
 
     public function trainers(): Response
     {
         return $this->sitePage('trainers', 'Site/Trainers', [
-            'trainers' => Trainer::public()->orderBy('sort')->get()->map(fn ($t) => $this->trainer($t)),
+            // Trainers, then nutritionists; each group's heading comes from the team section (chrome.team_labels).
+            'groups' => SiteRenderer::teamGroups(null, []),
         ]);
     }
 
@@ -193,12 +189,5 @@ class SiteController extends Controller
     {
         return ['name' => SiteLanguage::pick($p->name, $p->name_en), 'description' => SiteLanguage::pick($p->description, $p->description_en)]
             + $p->only('id', 'slug', 'category', 'level', 'color', 'duration_minutes') + ['image_url' => $p->imageUrl()];
-    }
-
-    /** @return array<string, mixed> */
-    private function trainer(Trainer $t): array
-    {
-        return ['name' => SiteLanguage::pick($t->name, $t->name_en), 'bio' => SiteLanguage::pick($t->bio, $t->bio_en), 'specialties' => SiteLanguage::pickList($t->specialties, $t->specialties_en)]
-            + $t->only('id', 'color') + ['photo_url' => $t->photoUrl()];
     }
 }

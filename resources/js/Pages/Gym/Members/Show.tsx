@@ -15,6 +15,7 @@ import { useCan, useCurrency } from '@/hooks/useShared';
 import { date, money, whatsappUrl, dayCount, isoDate } from '@/lib/format';
 import { bookingStatus, checkinReason, invoiceStatus, invoiceType, label, memberStatus, membershipKind, membershipStatus, messageStatus, paymentMethod, paymentStatus } from '@/lib/labels';
 import type { Option } from '@/types';
+import { roleForService, teamFor, type TeamOption } from '@/lib/team';
 import { SOURCES } from './Form';
 import { PrintLink } from '@/Components/Printing/PrintButton';
 import useDialogRequest from '@/hooks/useDialogRequest';
@@ -128,10 +129,10 @@ interface Props {
     notes: { id: number; channel: string; direction: string; body: string; user: string | null; at: string; follow_up_on: string | null }[];
     messages: { id: number; direction: string; type: string; template_key: string | null; body: string | null; status: string; error_code: string | null; at: string }[];
     credentials: { id: number; type: string; identifier: string; label: string | null; is_active: boolean }[];
-    pt: { id: number; status: string; sessions_total: number; sessions_used: number; price: string; package: string | null; trainer: string | null; expires_on: string | null }[];
+    pt: { id: number; status: string; sessions_total: number; sessions_used: number; price: string | null; package: string | null; trainer: string | null; expires_on: string | null; starts_on?: string | null; service?: 'training' | 'nutrition'; whatsapp_group?: boolean }[];
     plans: PlanItem[];
-    ptPackages: { id: number; name: string; sessions_count: number; price: string }[];
-    trainers: Option[];
+    ptPackages: { id: number; name: string; sessions_count: number; price: string; service?: string; trainer_id?: number | null }[];
+    trainers: TeamOption[];
     templates: { key: string; name: string; body: string }[];
     onlinePayments: boolean;
     /** A membership sent to pay from afar and not paid yet: nothing is sold or owed until she pays. */
@@ -201,7 +202,7 @@ export default function MemberShow(props: Props) {
         if (can('invoices.view')) list.push({ key: 'finance', label: 'الفواتير والدفعات', count: props.invoices.length });
         list.push({ key: 'attendance', label: 'الحضور والحجوزات', count: props.bookings.length });
         if ('balance' in props.loyalty) list.push({ key: 'loyalty', label: 'نقاط الولاء', count: props.loyalty.balance });
-        if (can('pt.manage') || props.pt.length > 0) list.push({ key: 'pt', label: 'التدريب الشخصي', count: props.pt.length });
+        if (can('pt.sell') || props.pt.length > 0) list.push({ key: 'pt', label: 'التدريب الشخصي', count: props.pt.length });
         if (can('members.documents')) list.push({ key: 'documents', label: 'المستندات', count: props.documents.length });
         list.push({ key: 'crm', label: 'سجل التواصل', count: props.notes.length });
         if (can('whatsapp.view_all') || can('whatsapp.view_reports') || can('whatsapp.send')) list.push({ key: 'whatsapp', label: 'واتساب', count: props.messages.length });
@@ -1052,24 +1053,39 @@ function PtTab({ pt, ptPackages, trainers, member }: Props) {
         e.preventDefault();
         form.post(route('club.pt.store', member.id));
     };
+    // A nutrition package is sold with a nutritionist, a training one with a trainer.
+    const service = ptPackages.find((p) => String(p.id) === String(form.data.pt_package_id))?.service;
+    const team = teamFor(trainers, roleForService(service), form.data.trainer_id);
 
     return (
         <div className="grid gap-6 lg:grid-cols-3">
             <Card padded={false} className="lg:col-span-2">
-                <div className="p-5 pb-0"><CardHeader title="باقات التدريب الشخصي" actions={can('pt.manage') ? <Link href={route('club.pt.index')} className="text-sm text-brand">جدولة الجلسات</Link> : undefined} /></div>
+                <div className="p-5 pb-0"><CardHeader title="باقات التدريب الشخصي" actions={can('pt.sessions') || can('pt.manage') ? <Link href={route('club.pt.index')} className="text-sm text-brand">جدولة الجلسات</Link> : undefined} /></div>
                 {pt.length === 0 ? <EmptyState title="لا توجد باقات تدريب شخصي" /> : (
                     <div className="overflow-x-auto">
                         <table className="table-base">
-                            <thead><tr><th>الباقة</th><th>المدرب</th><th>الجلسات</th><th>تنتهي</th><th>الحالة</th></tr></thead>
+                            <thead><tr><th>الباقة</th><th>المدرب / الأخصائية</th><th>الجلسات</th><th>تنتهي</th><th>الحالة</th></tr></thead>
                             <tbody>
                                 {pt.map((s) => {
                                     const [l, tone] = PT_STATUS[s.status] ?? [s.status, 'gray'];
                                     return (
                                         <tr key={s.id}>
-                                            <td>{s.package}<span className="block text-xs text-muted num">{money(s.price, currency)}</span></td>
+                                            <td>
+                                                {s.package}
+                                                <span className="block text-xs text-muted">{s.price !== null && <><span className="num">{money(s.price, currency)}</span> · </>}{s.service === 'nutrition' ? 'متابعة غذائية' : 'تدريب شخصي'}</span>
+                                                {s.whatsapp_group && <span className="mt-1 block text-xs text-emerald-700">تُضاف المشتركة إلى مجموعة واتساب تفاعلية مع أخصائيات التغذية طوال فترة الاشتراك</span>}
+                                            </td>
                                             <td>{s.trainer ?? '—'}</td>
-                                            <td className="num">{s.sessions_used} / {s.sessions_total}</td>
-                                            <td>{date(s.expires_on)}</td>
+                                            <td>
+                                                {s.sessions_total === 0 ? <span className="text-xs text-muted">بلا جلسات متابعة</span> : (
+                                                    <>
+                                                        {s.service === 'nutrition' && <span className="block text-[11px] text-muted">جلسات المتابعة</span>}
+                                                        <span className="num">{s.sessions_used} / {s.sessions_total}</span>
+                                                        <span className="block text-[11px] text-muted">متبقي <span className="num">{Math.max(0, s.sessions_total - s.sessions_used)}</span></span>
+                                                    </>
+                                                )}
+                                            </td>
+                                            <td>{s.expires_on ? date(s.expires_on) : s.status === 'pending' ? '—' : 'بلا انتهاء'}</td>
                                             <td><Badge tone={tone}>{l}</Badge></td>
                                         </tr>
                                     );
@@ -1079,18 +1095,22 @@ function PtTab({ pt, ptPackages, trainers, member }: Props) {
                     </div>
                 )}
             </Card>
-            {can('pt.manage') && (
+            {can('pt.sell') && (
                 <Card>
-                    <CardHeader title="بيع باقة تدريب شخصي" subtitle="تُدفع كاملة الآن وتُفعَّل مباشرة" />
+                    <CardHeader title="بيع باقة تدريب شخصي أو تغذية" subtitle="تُدفع كاملة الآن وتُفعَّل مباشرة" />
                     <form onSubmit={submit} className="space-y-4">
                         <Field label="الباقة" error={form.errors.pt_package_id} required>
-                            <Select value={form.data.pt_package_id} onChange={(e) => form.setData('pt_package_id', e.target.value)} placeholder="اختر الباقة">
-                                {ptPackages.map((p) => <option key={p.id} value={p.id}>{p.name} — {p.sessions_count} جلسات — {money(p.price, currency)}</option>)}
+                            <Select value={form.data.pt_package_id} onChange={(e) => {
+                                const next = ptPackages.find((p) => String(p.id) === e.target.value)?.service;
+                                // The person picked for the other kind of package is not carried over.
+                                form.setData((d) => ({ ...d, pt_package_id: e.target.value, trainer_id: roleForService(next) === roleForService(service) ? d.trainer_id : '' }));
+                            }} placeholder="اختر الباقة">
+                                {ptPackages.map((p) => <option key={p.id} value={p.id}>{p.name} — {p.sessions_count > 0 ? `${p.sessions_count} جلسات` : 'بلا جلسات متابعة'} — {money(p.price, currency)}</option>)}
                             </Select>
                         </Field>
-                        <Field label="المدرب" error={form.errors.trainer_id}>
-                            <Select value={form.data.trainer_id} onChange={(e) => form.setData('trainer_id', e.target.value)} placeholder="مدرب الباقة الافتراضي">
-                                {trainers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                        <Field label={service === 'nutrition' ? 'الأخصائية' : 'المدرب'} error={form.errors.trainer_id}>
+                            <Select value={form.data.trainer_id} onChange={(e) => form.setData('trainer_id', e.target.value)} placeholder={service === 'nutrition' ? 'أخصائية الباقة الافتراضية' : 'مدرب الباقة الافتراضي'}>
+                                {team.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                             </Select>
                         </Field>
                         <PaymentPicker

@@ -350,11 +350,12 @@ class PrintingTest extends TestCase
         $this->withCookie(PosDevices::COOKIE, $cookie)->actingAs($cashier)->withCredentials()->postJson(route('club.prints.store'), ['document' => 'receipt', 'document_id' => $payment->id, 'trigger' => 'reprint', 'via' => 'native', 'ok' => true, 'printed' => true])->assertOk();
         $this->assertTrue($seen['can']['print']);
 
-        // Reception and the owner see the club's payments, so they see the amounts and the total.
-        foreach ([$this->staff($club, 'reception', ['branch_id' => $main->id]), $this->owner($club)] as $user) {
-            $seen = $props($user);
-            $this->assertSame(['0.500', '0.500', true], [$seen['receipts'][0]['amount'], $seen['total'], $seen['can']['amounts']]);
-        }
+        // Reception sees the club's payments, so each receipt's amount; the day's total is a takings figure, for whoever
+        // sees the financial figures (reports.financial) — the owner.
+        $seen = $props($this->staff($club, 'reception', ['branch_id' => $main->id]));
+        $this->assertSame(['0.500', null, true], [$seen['receipts'][0]['amount'], $seen['total'], $seen['can']['amounts']]);
+        $seen = $props($this->owner($club));
+        $this->assertSame(['0.500', '0.500', true], [$seen['receipts'][0]['amount'], $seen['total'], $seen['can']['amounts']]);
     }
 
     public function test_a_device_has_one_default_printer_whatever_saves_at_once(): void

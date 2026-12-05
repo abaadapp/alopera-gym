@@ -64,7 +64,7 @@ final class SiteDefaults
         array_push($sections,
             $section('programs', 'programs', ['eyebrow' => 'البرامج', 'title' => 'برامج النادي']),
             $section('schedule', 'schedule', ['eyebrow' => 'جدول الحصص', 'title' => 'الحصص القادمة']),
-            $section('trainers', 'trainers', ['eyebrow' => 'المدربات', 'title' => 'فريق التدريب']),
+            $section('trainers', 'trainers', ['eyebrow' => 'الفريق', 'title' => 'فريق التدريب والتغذية']),
             $section('pricing', 'plans', ['eyebrow' => 'الباقات والأسعار', 'title' => 'اختاري باقتكِ']),
             $section('facilities', 'services', ['eyebrow' => 'المرافق', 'title' => 'مرافق النادي']),
             $section('stats', 'stats', ['items' => collect($site->stats ?? [])->take(6)->map(fn ($s) => ['id' => Str::lower(Str::random(8)), 'value' => mb_substr((string) ($s['value'] ?? ''), 0, 20), 'label' => mb_substr((string) ($s['label'] ?? ''), 0, 60)])->values()->all()]),
@@ -86,7 +86,7 @@ final class SiteDefaults
             'announcement' => (string) $site->announcement,
             'header' => [
                 'links' => [
-                    $link('البرامج', '#programs'), $link('الجدول', '#schedule'), $link('المدربات', '#trainers'), $link('الباقات', '#pricing'),
+                    $link('البرامج', '#programs'), $link('الجدول', '#schedule'), $link('الفريق', '#trainers'), $link('الباقات', '#pricing'),
                     $link('المرافق', '#facilities'), $link('آراء العضوات', '#reviews'), $link('تواصل معنا', '#contact'),
                 ],
                 'cta' => ['label' => 'انضمي الآن', 'href' => '@join'],

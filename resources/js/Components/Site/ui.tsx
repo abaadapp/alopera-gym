@@ -127,6 +127,12 @@ export function phrase(text: string, nodes: Record<string, ReactNode>): ReactNod
 }
 
 /** A plan or product price without trailing zeros: "29.000" → "29", "12.500" → "12.5". */
+/** A price on the price list with its three decimals, as the club's money is kept (29.000, 2.500). */
+export function priceExact(value: string | number | null | undefined): string {
+    const n = Number(value ?? 0);
+    return new Intl.NumberFormat('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(Number.isFinite(n) ? n : 0);
+}
+
 export function priceText(value: string | number | null | undefined): string {
     const n = Number(value ?? 0);
     return new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 }).format(Number.isFinite(n) ? n : 0);

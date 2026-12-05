@@ -101,7 +101,7 @@ export const tenantStatus: Record<string, [string, Tone]> = {
     cancelled: ['ملغى', 'gray'],
 };
 
-export const durationUnit: Record<string, string> = { day: 'يوم', week: 'أسبوع', month: 'شهر', year: 'سنة' };
+export const durationUnit: Record<string, string> = { hour: 'ساعة', day: 'يوم', week: 'أسبوع', month: 'شهر', year: 'سنة' };
 
 export const checkinReason: Record<string, string> = {
     ok: 'مسموح',
@@ -114,6 +114,7 @@ export const checkinReason: Record<string, string> = {
     membership_frozen: 'العضوية مجمّدة',
     membership_not_started: 'لم تبدأ بعد',
     classes_without_booking: 'باقة حصص بلا حجز اليوم',
+    hour_pass_over: 'انتهت ساعات الباقة',
     pending_payment: 'بانتظار الدفع',
     dues_outstanding: 'مستحقات متأخرة',
     device_not_for_members: 'جهاز غير مخصص',

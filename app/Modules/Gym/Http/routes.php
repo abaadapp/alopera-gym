@@ -9,9 +9,11 @@ use App\Modules\Gym\Http\Controllers\GiftController;
 use App\Modules\Gym\Http\Controllers\LoyaltyController;
 use App\Modules\Gym\Http\Controllers\MemberController;
 use App\Modules\Gym\Http\Controllers\MemberCredentialController;
+use App\Modules\Gym\Http\Controllers\MemberDeviceController;
 use App\Modules\Gym\Http\Controllers\MemberDocumentController;
 use App\Modules\Gym\Http\Controllers\MemberNoteController;
 use App\Modules\Gym\Http\Controllers\MembershipController;
+use App\Modules\Gym\Http\Controllers\NutritionController;
 use App\Modules\Gym\Http\Controllers\PlanController;
 use App\Modules\Gym\Http\Controllers\ProgramController;
 use App\Modules\Gym\Http\Controllers\PtController;
@@ -46,6 +48,8 @@ Route::get('/members/{member}/edit', [MemberController::class, 'edit'])->middlew
 Route::put('/members/{member}', [MemberController::class, 'update'])->middleware('can:members.manage')->name('members.update');
 Route::delete('/members/{member}', [MemberController::class, 'destroy'])->middleware('can:members.delete')->name('members.destroy');
 Route::post('/members/{member}/portal-password', [MemberController::class, 'portalPassword'])->middleware('can:members.manage')->name('members.portal-password');
+Route::get('/members/{member}/device-enrollment', [MemberDeviceController::class, 'show'])->middleware('can:members.manage')->name('members.device-enrollment');
+Route::post('/members/{member}/device-enrollment', [MemberDeviceController::class, 'store'])->middleware(['can:members.manage', 'throttle:20,1'])->name('members.device-enrollment.store');
 Route::post('/members/{member}/enroll', [MemberController::class, 'enroll'])->middleware('can:members.manage')->name('members.enroll');
 Route::post('/members/{member}/rotate-qr', [MemberController::class, 'rotateQr'])->middleware('can:members.manage')->name('members.rotate-qr');
 
@@ -69,7 +73,9 @@ Route::post('/memberships/{membership}/cancel', [MembershipController::class, 'c
 Route::post('/memberships/{membership}/upgrade', [MembershipController::class, 'upgrade'])->middleware('can:memberships.upgrade')->name('memberships.upgrade');
 Route::post('/membership-links/{checkout}/cancel', [MembershipController::class, 'cancelLink'])->middleware('can:memberships.sell')->name('memberships.link.cancel');
 
-Route::resource('plans', PlanController::class)->except(['show', 'create', 'edit'])->middleware('can:plans.manage');
+// The plans' list is read with plans.view too (reception, trainers); changing them stays plans.manage.
+Route::get('/plans', [PlanController::class, 'index'])->middleware('can:plans.records')->name('plans.index');
+Route::resource('plans', PlanController::class)->only(['store', 'update', 'destroy'])->middleware('can:plans.manage');
 Route::resource('coupons', CouponController::class)->except(['show', 'create', 'edit'])->middleware('can:plans.manage');
 
 // Gift memberships (#192): issue, collect, list, redeem for a member, cancel.
@@ -110,14 +116,21 @@ Route::post('/sessions/{session}/bookings', [BookingController::class, 'store'])
 Route::post('/bookings/{booking}/cancel', [BookingController::class, 'cancel'])->middleware('can:bookings.manage')->name('bookings.cancel');
 Route::post('/bookings/{booking}/attendance', [BookingController::class, 'attendance'])->middleware('can:attendance.mark')->name('bookings.attendance');
 
-Route::resource('pt-packages', PtPackageController::class)->except(['show', 'create', 'edit'])->middleware('can:pt.manage');
-Route::middleware('can:pt.manage')->group(function () {
-    Route::get('/pt', [PtController::class, 'index'])->name('pt.index');
-    Route::post('/pt/{subscription}/sessions', [PtController::class, 'schedule'])->name('pt.schedule');
-});
-// Selling a package is a permission of its own (the point of sale sells them too); scheduling stays with pt.manage.
+// Packages: read with pt.view (or pt.sessions, pt.manage); their names, sessions and prices change with pt.manage only.
+Route::get('/pt-packages', [PtPackageController::class, 'index'])->middleware('can:pt.records')->name('pt-packages.index');
+Route::resource('pt-packages', PtPackageController::class)->only(['store', 'update', 'destroy'])->middleware('can:pt.manage');
+// Subscriptions and sessions: read with pt.view (a trainer sees their own), scheduled with pt.sessions or pt.manage.
+Route::get('/pt', [PtController::class, 'index'])->middleware('can:pt.records')->name('pt.index');
+Route::post('/pt/{subscription}/sessions', [PtController::class, 'schedule'])->middleware('can:pt.schedule')->name('pt.schedule');
+// Selling a package is a permission of its own (the point of sale sells them too, nutrition packages included).
 Route::post('/members/{member}/pt', [PtController::class, 'store'])->middleware('can:pt.sell')->name('pt.store');
 Route::post('/pt-sessions/{ptSession}/close', [PtController::class, 'close'])->middleware('can:attendance.mark')->name('pt.close');
+
+// ─── Nutrition ─────────────────────────────────────────────────────────
+// The nutritionist's page: the nutrition packages' subscribers assigned to her (nutrition.view) or all (view_all),
+// scoped in the query; one outside her scope is 404.
+Route::get('/nutrition', [NutritionController::class, 'index'])->middleware('can:nutrition.access')->name('nutrition.index');
+Route::get('/nutrition/{subscription}', [NutritionController::class, 'show'])->whereNumber('subscription')->middleware('can:nutrition.access')->name('nutrition.show');
 
 // ─── Access ────────────────────────────────────────────────────────────
 Route::get('/checkins', [CheckInController::class, 'index'])->middleware('can:checkin.view')->name('checkins.index');

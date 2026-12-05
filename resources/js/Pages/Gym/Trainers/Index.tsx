@@ -10,9 +10,14 @@ import { useShared } from '@/hooks/useShared';
 
 type Slot = { weekday: number; starts_at: string; ends_at: string };
 
+type Role = 'trainer' | 'nutritionist';
+
 type Trainer = {
     id: number;
     name: string;
+    role: Role;
+    title: string | null;
+    title_en?: string | null;
     phone: string | null;
     email: string | null;
     bio: string | null;
@@ -35,6 +40,9 @@ type Trainer = {
 
 type TrainerForm = {
     name: string;
+    role: Role;
+    title: string;
+    title_en: string;
     phone: string;
     email: string;
     bio: string;
@@ -55,6 +63,9 @@ type TrainerForm = {
 
 const blank: TrainerForm = {
     name: '',
+    role: 'trainer',
+    title: '',
+    title_en: '',
     phone: '',
     email: '',
     bio: '',
@@ -76,7 +87,7 @@ const blank: TrainerForm = {
 /** Saturday first, as the club week reads. */
 const WEEK_ORDER = [6, 0, 1, 2, 3, 4, 5];
 
-export default function TrainersIndex({ trainers, users, branches }: { trainers: Trainer[]; users: (Option & { email: string })[]; branches: Option[] }) {
+export default function TrainersIndex({ trainers, users, branches, roles }: { trainers: Trainer[]; users: (Option & { email: string })[]; branches: Option[]; roles: Record<Role, string> }) {
     const { media } = useShared();
     const [editing, setEditing] = useState<Trainer | null>(null);
     const [open, setOpen] = useState(false);
@@ -103,6 +114,9 @@ export default function TrainersIndex({ trainers, users, branches }: { trainers:
         form.clearErrors();
         form.setData({
             name: t.name,
+            role: t.role ?? 'trainer',
+            title: t.title ?? '',
+            title_en: t.title_en ?? '',
             phone: t.phone ?? '',
             email: t.email ?? '',
             bio: t.bio ?? '',
@@ -165,7 +179,7 @@ export default function TrainersIndex({ trainers, users, branches }: { trainers:
         <ClubLayout title="فريق التدريب">
             <PageHeader
                 title="فريق التدريب"
-                subtitle="الملفات التعريفية، أوقات التوفر، وربط حساب الدخول للوحة المدرب"
+                subtitle="المدربات وأخصائيات التغذية: الملفات التعريفية، أوقات التوفر، وربط حساب الدخول للوحة المدرب"
                 actions={<Button onClick={openCreate} icon={<Plus className="size-4" />}>مدرب جديد</Button>}
             />
 
@@ -185,7 +199,9 @@ export default function TrainersIndex({ trainers, users, branches }: { trainers:
                                 )}
                                 <div className="min-w-0 flex-1">
                                     <p className="truncate text-[15px] font-semibold text-[#111]">{t.name}</p>
+                                    {t.title && <p className="truncate text-xs text-muted">{t.title}</p>}
                                     <div className="mt-1 flex flex-wrap gap-1.5">
+                                        <Badge tone={t.role === 'nutritionist' ? 'amber' : 'blue'}>{roles[t.role] ?? roles.trainer}</Badge>
                                         {t.is_public ? <Badge tone="green">في الموقع</Badge> : <Badge tone="gray">مخفي</Badge>}
                                         {!t.is_active && <Badge tone="gray">موقوف</Badge>}
                                         {t.user ? <Badge tone="blue"><Link2 className="size-3.5" />{t.user.name}</Badge> : <Badge tone="amber">بدون حساب دخول</Badge>}
@@ -240,6 +256,14 @@ export default function TrainersIndex({ trainers, users, branches }: { trainers:
                     <Field label="الاسم" error={form.errors.name} required className="sm:col-span-2">
                         <Input value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} required autoFocus />
                     </Field>
+                    <Field label="الدور في الفريق" error={form.errors.role} hint="المدربات للحصص والتدريب الشخصي، والأخصائيات لباقات التغذية">
+                        <Select value={form.data.role} onChange={(e) => form.setData('role', e.target.value as Role)}>
+                            {(Object.keys(roles) as Role[]).map((r) => <option key={r} value={r}>{roles[r]}</option>)}
+                        </Select>
+                    </Field>
+                    <Field label="المسمى الوظيفي" error={form.errors.title} hint="يظهر تحت الاسم في الموقع">
+                        <Input maxLength={120} value={form.data.title} onChange={(e) => form.setData('title', e.target.value)} />
+                    </Field>
                     <Field label="الهاتف" error={form.errors.phone}>
                         <Input dir="ltr" value={form.data.phone} onChange={(e) => form.setData('phone', e.target.value)} />
                     </Field>
@@ -272,12 +296,15 @@ export default function TrainersIndex({ trainers, users, branches }: { trainers:
                             </div>
                         )}
                     </Field>
-                    <Field label="نبذة" error={form.errors.bio} className="sm:col-span-2" hint="تظهر في صفحة فريق التدريب على الموقع">
+                    <Field label="نبذة" error={form.errors.bio} className="sm:col-span-2" hint="تظهر في قسم الفريق وصفحته على الموقع">
                         <Textarea value={form.data.bio} onChange={(e) => form.setData('bio', e.target.value)} rows={3} />
                     </Field>
-                    <EnglishFields filled={Boolean(form.data.name_en || form.data.bio_en || form.data.specialties_en.length)} className="sm:col-span-2">
+                    <EnglishFields filled={Boolean(form.data.name_en || form.data.title_en || form.data.bio_en || form.data.specialties_en.length)} className="sm:col-span-2">
                         <Field label="الاسم بالإنجليزية" error={form.errors.name_en}>
                             <Input dir="ltr" lang="en" maxLength={120} value={form.data.name_en} onChange={(e) => form.setData('name_en', e.target.value)} />
+                        </Field>
+                        <Field label="المسمى الوظيفي بالإنجليزية" error={form.errors.title_en}>
+                            <Input dir="ltr" lang="en" maxLength={120} value={form.data.title_en} onChange={(e) => form.setData('title_en', e.target.value)} />
                         </Field>
                         <Field label="النبذة بالإنجليزية" error={form.errors.bio_en}>
                             <Textarea dir="ltr" lang="en" rows={3} maxLength={2000} value={form.data.bio_en} onChange={(e) => form.setData('bio_en', e.target.value)} />
@@ -315,7 +342,7 @@ export default function TrainersIndex({ trainers, users, branches }: { trainers:
                         {editing?.photo_download_url && !form.data.photo && <a href={editing.photo_download_url} className="mt-2 inline-block text-[13px] text-muted underline-offset-2 hover:text-ink hover:underline">{editing.photo_has_original ? 'تنزيل الصورة الأصلية' : 'تنزيل الصورة'}</a>}
                     </Field>
                     <div className="space-y-2 sm:col-span-2">
-                        <Toggle checked={form.data.is_public} onChange={(v) => form.setData('is_public', v)} label="يظهر في الموقع" />
+                        <Toggle checked={form.data.is_public} onChange={(v) => form.setData('is_public', v)} label="يظهر في الموقع" hint="من دون صورة يظهر الحرف الأول من الاسم، لا صورة بديلة" />
                         <Toggle checked={form.data.is_active} onChange={(v) => form.setData('is_active', v)} label="نشط" />
                     </div>
                 </form>

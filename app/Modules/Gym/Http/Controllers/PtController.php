@@ -6,6 +6,7 @@ use App\Core\Support\SubmittedOnce;
 use App\Core\Tenancy\BranchContext;
 use App\Core\Tenancy\TenantRule;
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\PtPackage;
 use App\Modules\Gym\Models\PtSession;
@@ -26,20 +27,41 @@ class PtController extends Controller
 
     public function index(Request $request): Response
     {
+        $own = self::ownTrainerId($request->user());
+        // The price a package was sold at: for whoever sells packages or sees the invoices, not for a view-only trainer.
+        $prices = $request->user()->canAny(['pt.manage', 'pt.sell', 'invoices.view']);
+
         return Inertia::render('Gym/Pt/Index', [
-            'subscriptions' => PtSubscription::with(['member:id,full_name,member_no', 'package:id,name,session_minutes', 'trainer:id,name'])
+            'subscriptions' => PtSubscription::with(['member:id,full_name,member_no', 'package:id,name,session_minutes,service', 'trainer:id,name'])
+                ->when($own !== null, fn ($q) => $q->where('trainer_id', $own))
                 ->when($request->string('status')->toString() ?: 'active', fn ($q, $s) => $s === 'all' ? $q : $q->where('status', $s))
                 ->latest()->paginate(25)->withQueryString()
-                ->through(fn (PtSubscription $s) => $s->only('id', 'status', 'sessions_total', 'sessions_used', 'price', 'trainer_id', 'invoice_id') + [
+                ->through(fn (PtSubscription $s) => $s->only('id', 'status', 'sessions_total', 'sessions_used', 'trainer_id', 'invoice_id') + [
+                    'price' => $prices ? $s->price : null,
                     'member' => $s->member?->only('id', 'full_name', 'member_no'), 'package' => $s->package?->name, 'trainer' => $s->trainer?->name,
-                    'expires_on' => $s->expires_on?->toDateString(), 'remaining' => $s->sessionsRemaining(),
+                    'expires_on' => $s->expires_on?->toDateString(), 'remaining' => $s->sessionsRemaining(), 'service' => $s->package?->service ?? 'training',
                 ]),
             'upcoming' => BranchContext::scope(PtSession::with(['member:id,full_name', 'trainer:id,name']))->where('status', PtSession::SCHEDULED)
+                ->when($own !== null, fn ($q) => $q->where('trainer_id', $own))
                 ->where('starts_at', '>=', now()->startOfDay())->orderBy('starts_at')->limit(50)->get()
                 ->map(fn (PtSession $s) => ['id' => $s->id, 'member' => $s->member?->full_name, 'trainer' => $s->trainer?->name, 'starts_at' => $s->starts_at->format('Y-m-d H:i'), 'ends_at' => $s->ends_at->format('H:i'), 'status' => $s->status, 'started' => $s->starts_at->lte(now())]),
-            'trainers' => Trainer::where('is_active', true)->get(['id', 'name']),
+            'trainers' => Trainer::where('is_active', true)->orderBy('sort')->orderBy('name')->get(['id', 'name', 'role']),
             'filters' => $request->only('status'),
         ]);
+    }
+
+    /**
+     * A view-only holder (pt.view without scheduling or managing) linked to a trainer's record sees that trainer's
+     * subscriptions and sessions only; a trainer-role account not linked to a record sees none (0 matches nothing).
+     * Any other view-only holder sees the club's. Null: no narrowing.
+     */
+    public static function ownTrainerId(User $user): ?int
+    {
+        if ($user->can('pt.schedule')) {
+            return null;
+        }
+
+        return $user->trainer?->id ?? ($user->isTrainer() ? 0 : null);
     }
 
     public function store(Request $request, Member $member): RedirectResponse
@@ -80,7 +102,8 @@ class PtController extends Controller
         ]);
 
         $user = $request->user();
-        if (! $user->can('pt.manage')) {
+        // Whoever schedules sessions (pt.sessions, pt.manage) closes any; a trainer only their own.
+        if (! $user->can('pt.schedule')) {
             abort_unless($user->trainer && $ptSession->trainer_id === $user->trainer->id, 403);
         }
 

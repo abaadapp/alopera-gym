@@ -131,11 +131,12 @@ export function PushDeviceCard({ device, address }: { device: PushDevice; addres
 
             <div className="mt-4 space-y-1.5 rounded-xl bg-emerald-50 p-3 text-xs leading-6 text-emerald-900">
                 <p className="flex gap-2 font-semibold"><ShieldCheck className="mt-1 size-3.5 shrink-0" />ما يفعله النظام الآن</p>
-                <p className="flex gap-2"><CheckCircle2 className="mt-1 size-3.5 shrink-0" />يتابع اتصال الجهاز ويستقبل سجلات الدخول منه.</p>
-                <p className="flex gap-2"><CheckCircle2 className="mt-1 size-3.5 shrink-0" />رقم الشخص في الجهاز إذا رُبط بعضوة يُسجَّل دخولًا لها حسب اشتراكها، وإذا رُبط بموظف يُسجَّل حضورًا أو انصرافًا.</p>
-                <p className="flex gap-2"><CheckCircle2 className="mt-1 size-3.5 shrink-0" />لا يضيف ولا يغيّر ولا يحذف أي شخص أو بصمة أو وجه في الجهاز.</p>
+                <p className="flex gap-2"><CheckCircle2 className="mt-1 size-3.5 shrink-0" />يتابع اتصال الجهاز ويقرأ معلوماته، ويستقبل سجلات الدخول منه.</p>
+                <p className="flex gap-2"><CheckCircle2 className="mt-1 size-3.5 shrink-0" />رقم الشخص في الجهاز إذا رُبط بمشترك يُسجَّل دخولًا له حسب اشتراكه، وإذا رُبط بموظف يُسجَّل حضورًا أو انصرافًا.</p>
+                <p className="flex gap-2"><CheckCircle2 className="mt-1 size-3.5 shrink-0" />يضيف المشترك الجديد إلى الجهاز ويفتح شاشة تسجيل وجهه وإصبعه فقط حين تضغط الاستقبال «ابدأ على الجهاز» في «تفعيل المشترك»، برقم من 100001 فما فوق، ويُربط به تلقائيًا.</p>
+                <p className="flex gap-2"><CheckCircle2 className="mt-1 size-3.5 shrink-0" />لا يحذف أي شخص أو بصمة أو وجه في الجهاز، ولا يكتب فوق بصمة مسجّلة.</p>
                 <p className="flex gap-2"><CheckCircle2 className="mt-1 size-3.5 shrink-0" />البصمات وصور الوجوه تبقى داخل الجهاز ولا تُحفظ في النظام.</p>
-                <p className="flex gap-2"><Info className="mt-1 size-3.5 shrink-0" />الجهاز نفسه يقرر فتح الباب الآن. إضافة العضوات للجهاز وإيقافهن حسب الاشتراك يأتي في الخطوة التالية.</p>
+                <p className="flex gap-2"><Info className="mt-1 size-3.5 shrink-0" />الجهاز نفسه يقرر فتح الباب الآن. إيقاف المشترك في الجهاز حسب اشتراكه يأتي في خطوة تالية.</p>
             </div>
 
             <UnlinkedNumbers numbers={p.unlinked} />
@@ -180,7 +181,7 @@ function UnlinkedNumbers({ numbers }: { numbers: Unlinked[] }) {
         <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">
             <p className="flex items-center gap-2 font-semibold text-amber-900"><Link2 className="size-4" />أرقام في الجهاز غير مربوطة بأحد</p>
             <p className="mt-1 text-xs leading-6 text-amber-800">
-                كل شخص في الجهاز له رقم (User ID). لربط الرقم بعضوة: صفحة العضوة ← «وسائل الدخول» ← النوع «بصمة» والرقم نفسه.
+                كل شخص في الجهاز له رقم (User ID). لربط الرقم بمشترك: صفحة المشترك ← «وسائل الدخول» ← النوع «بصمة» والرقم نفسه.
                 لربطه بموظف: «بصمات وبطاقات الموظفين» في هذه الصفحة، النوع «بصمة». بعد الربط تُسجَّل مرات دخوله التالية.
             </p>
             <ul className="mt-2 flex flex-wrap gap-2">

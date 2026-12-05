@@ -17,6 +17,7 @@ use App\Modules\Accounting\Services\Ledger;
 use App\Modules\Finance\Models\CashShift;
 use App\Modules\Finance\Models\Invoice;
 use App\Modules\Finance\Models\InvoiceItem;
+use App\Modules\Gym\Models\GiftMembership;
 use App\Modules\Gym\Models\PtSubscription;
 use App\Modules\Gym\Models\StaffAttendance;
 use App\Modules\Payroll\Models\Employee;
@@ -188,6 +189,15 @@ final class PayrollService
                 ->orderBy('id')->get();
             $charged = InvoiceItem::where('itemable_type', 'pt_subscription')->whereIn('itemable_id', $subscriptions->pluck('id'))
                 ->get()->groupBy('itemable_id')->map(fn ($lines) => Money::add('0', ...$lines->pluck('line_total')->all()));
+            // A package redeemed from a gift (#192) is on a zero invoice: what was paid for it is the gift's line on the
+            // gift's invoice (paid once, by the giver). Her share is on that, counted in the month the recipient took the
+            // package (its zero invoice paid), once — the package's own line counts nothing.
+            $gifts = GiftMembership::whereIn('pt_subscription_id', $subscriptions->pluck('id'))->get(['id', 'pt_subscription_id']);
+            $giftCharged = InvoiceItem::where('itemable_type', 'gift_membership')->whereIn('itemable_id', $gifts->pluck('id'))
+                ->get()->groupBy('itemable_id')->map(fn ($lines) => Money::add('0', ...$lines->pluck('line_total')->all()));
+            foreach ($gifts as $gift) {
+                $charged[$gift->pt_subscription_id] = $giftCharged[$gift->id] ?? '0';
+            }
 
             foreach ($subscriptions as $subscription) {
                 $service = $subscription->package?->service === 'nutrition' ? 'nutrition' : 'training';

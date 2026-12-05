@@ -264,7 +264,7 @@ class WebsiteBilingualTest extends TestCase
         auth()->logout();
         $this->get($this->base($club, '/en/plans'))->assertInertia(fn (AssertableInertia $p) => $p->where('plans.0.name', 'Monthly')->where('plans.0.features', ['Lockers']));
         $this->get($this->base($club, '/en/programs'))->assertInertia(fn (AssertableInertia $p) => $p->where('programs.0.name', 'Yoga')->where('programs.0.description', 'Stretch and breathe'));
-        $this->get($this->base($club, '/en/trainers'))->assertInertia(fn (AssertableInertia $p) => $p->where('trainers.0.name', 'Sara')->where('trainers.0.specialties', ['Pilates']));
+        $this->get($this->base($club, '/en/trainers'))->assertInertia(fn (AssertableInertia $p) => $p->where('groups.0.trainers.0.name', 'Sara')->where('groups.0.trainers.0.specialties', ['Pilates']));
         $this->get($this->base($club, '/programs'))->assertInertia(fn (AssertableInertia $p) => $p->where('programs.0.name', 'يوغا'));
 
         // The class timetable names the program and trainer in the page's language.

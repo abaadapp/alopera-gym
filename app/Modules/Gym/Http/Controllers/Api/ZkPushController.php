@@ -6,6 +6,7 @@ use App\Core\Tenancy\HomeGym;
 use App\Core\Tenancy\TenantContext;
 use App\Models\Tenant;
 use App\Modules\Gym\Access\ZkPush\ZkPushAttendance;
+use App\Modules\Gym\Access\ZkPush\ZkPushCommands;
 use App\Modules\Gym\Access\ZkPush\ZkPushDevices;
 use App\Modules\Gym\Access\ZkPush\ZkPushProtocol;
 use App\Modules\Gym\Models\AccessDevice;
@@ -17,9 +18,10 @@ use Illuminate\Http\Response;
  * hands, describes itself, keeps in touch and sends its entry records; the panel shows it online with its firmware,
  * model and counts, and its records as members' entries and staff attendance (ZkPushAttendance).
  *
- * Read-only towards the device: getrequest is always answered "OK" — no command is ever sent, so no user, fingerprint
- * or face on it is added, changed or deleted. Of what it uploads, its own description and its entry records are kept:
- * fingerprint and face data are dropped unread, and other logs are refused (they stay on the device).
+ * Commands: getrequest is answered with the next command reception queued — add a member, open the screen for their
+ * face or finger (ZkPushCommands, DeviceCommand::KINDS: never a delete) — and devicecmd brings the device's report on
+ * it. Of what it uploads, its own description and its entry records are kept: fingerprint and face data are dropped
+ * unread, and other logs are refused (they stay on the device).
  *
  * Every path: a serial listed for an active device of the gym, over HTTPS, with a body of bounded size.
  */
@@ -28,7 +30,7 @@ final class ZkPushController
     /** The device is written to at most this often while nothing about it changes. */
     private const TOUCH_SECONDS = 30;
 
-    public function __construct(private readonly ZkPushDevices $devices, private readonly ZkPushAttendance $attendance, private readonly TenantContext $tenants) {}
+    public function __construct(private readonly ZkPushDevices $devices, private readonly TenantContext $tenants, private readonly ZkPushCommands $commands, private readonly ZkPushAttendance $attendance) {}
 
     public function __invoke(Request $request, string $path): Response
     {
@@ -75,6 +77,7 @@ final class ZkPushController
                 $path === 'cdata' && $request->isMethod('GET') => $this->handshake($request, $device, $serial),
                 $path === 'cdata' => $this->upload($request, $device, $serial, $ip, $body),
                 $path === 'getrequest' => $this->poll($request, $device, $serial, $ip),
+                $path === 'devicecmd' && $request->isMethod('POST') => $this->reported($device, $serial, $ip, $body),
                 $path === 'ping' => $this->text('OK'),
                 default => $this->unexpected($request, $path, $device, $serial, $ip),
             };
@@ -148,13 +151,21 @@ final class ZkPushController
         return $this->text('OK: '.(count($parsed['records']) + $parsed['skipped']));
     }
 
-    /** `GET getrequest`: keeping in touch, sometimes with INFO (firmware and counts). Never a command. */
+    /** `GET getrequest`: keeping in touch, sometimes with INFO (firmware and counts); the next command, if one waits. */
     private function poll(Request $request, AccessDevice $device, string $serial, string $ip): Response
     {
         if ($info = ZkPushProtocol::info($this->short($request->query('INFO'), 400))) {
             $this->remember($device, ['info' => $info, 'info_at' => now()->toIso8601String()]);
         }
         $this->checkFirmware($device, $serial, $ip);
+
+        return $this->text($this->commands->next($device, $serial, $ip) ?? 'OK');
+    }
+
+    /** `POST devicecmd`: the device's report on the commands it ran. */
+    private function reported(AccessDevice $device, string $serial, string $ip, string $body): Response
+    {
+        $this->commands->report($device, ZkPushProtocol::results($body), $serial, $ip);
 
         return $this->text('OK');
     }
@@ -163,8 +174,7 @@ final class ZkPushController
     {
         $this->devices->note('unexpected', $device, $serial, $ip, ['path' => mb_substr($path, 0, 40), 'method' => $request->method()]);
 
-        // devicecmd reports on a command; none is ever sent, so there is nothing to take — but it is not refused.
-        return $path === 'devicecmd' ? $this->text('OK') : $this->text('Not found', 404);
+        return $this->text('Not found', 404);
     }
 
     /** Last contact and address, written at most every TOUCH_SECONDS; back online and a new address are noted. */

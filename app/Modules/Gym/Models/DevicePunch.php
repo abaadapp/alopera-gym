@@ -16,7 +16,7 @@ class DevicePunch extends Model
 
     /** What became of a record, in the owner's words. */
     public const OUTCOMES = [
-        'member' => 'دخول عضوة',
+        'member' => 'دخول مشترك',
         'staff' => 'حضور أو انصراف موظف',
         'unlinked' => 'رقم غير مربوط بأحد',
         'not_for_staff' => 'موظف على جهاز غير مخصص للموظفين',

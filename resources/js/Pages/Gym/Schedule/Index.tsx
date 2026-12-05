@@ -5,6 +5,7 @@ import ClubLayout from '@/Layouts/ClubLayout';
 import { Badge, Button, Card, ConfirmAction, EmptyState, Field, Input, Modal, PageHeader, Select, Toggle } from '@/Components/ui';
 import { useCan } from '@/hooks/useShared';
 import { WEEKDAYS, time } from '@/lib/format';
+import { teamFor, type TeamOption } from '@/lib/team';
 import type { Option } from '@/types';
 
 type Slot = {
@@ -50,7 +51,7 @@ function endTime(start: string, minutes: number): string {
     return `${String(Math.floor(total / 60) % 24).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
 
-export default function ScheduleIndex({ slots, programs, trainers, branches }: { slots: Slot[]; programs: ProgramOption[]; trainers: Option[]; branches: Option[] }) {
+export default function ScheduleIndex({ slots, programs, trainers, branches }: { slots: Slot[]; programs: ProgramOption[]; trainers: TeamOption[]; branches: Option[] }) {
     const can = useCan();
     const manage = can('classes.manage');
     const [editing, setEditing] = useState<Slot | null>(null);
@@ -249,7 +250,7 @@ export default function ScheduleIndex({ slots, programs, trainers, branches }: {
                     </Field>
                     <Field label="المدرب" error={form.errors.trainer_id}>
                         <Select value={form.data.trainer_id ?? ''} onChange={(e) => form.setData('trainer_id', e.target.value || null)} placeholder="— بدون —">
-                            {trainers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                            {teamFor(trainers, 'trainer', form.data.trainer_id).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                         </Select>
                     </Field>
                     <Field label="المدة (دقيقة)" error={form.errors.duration_minutes}>

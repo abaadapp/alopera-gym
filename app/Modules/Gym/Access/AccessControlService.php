@@ -55,7 +55,10 @@ final class AccessControlService
         // By the period's dates in the club's day, from 00:00: a paid period starting today lets her in before the
         // 00:10 job marks it active, and one that ended yesterday does not, though it still says active until then.
         // And by its plan (#70): «gym» and «combo» any day of the period, «classes» on a day she has a class booked here.
-        $covering = $memberships->filter(fn (Membership $m) => $m->grantsAccessOn($today));
+        // An hour pass opens the door from her first entry of its day for its hours, and not after them (#hour plans).
+        $now = CarbonImmutable::now();
+        $byDate = $memberships->filter(fn (Membership $m) => $m->grantsAccessOn($today));
+        $covering = $byDate->reject(fn (Membership $m) => $this->hourPassOver($m, $now));
         $booked = null;
         $opens = function (Membership $m) use ($member, $today, &$booked): bool {
             return $m->opensDoorAnyDay() || ($m->booksClasses() && ($booked ??= $this->hasClassOn($member, $today)));
@@ -71,6 +74,9 @@ final class AccessControlService
         }
         if ($covering->isNotEmpty()) {
             return AccessDecision::deny('classes_without_booking', $member, $covering->first());
+        }
+        if ($spent = $byDate->first(fn (Membership $m) => $m->isHourPass())) {
+            return AccessDecision::deny('hour_pass_over', $member, $spent);
         }
 
         if ($frozen = $memberships->firstWhere('status', Membership::FROZEN)) {
@@ -105,6 +111,22 @@ final class AccessControlService
             ->whereHas('session', fn ($q) => $q->where('status', '!=', ClassSession::CANCELLED)
                 ->where('starts_at', '>=', $from)->where('starts_at', '<', $to))
             ->exists();
+    }
+
+    /**
+     * Are the hours of this hour pass over at $now? Its window opens with her first allowed entry on it (whatever the
+     * time of day) and closes N hours later; before any entry it is not over. A later scan in the window (a
+     * duplicate, a step outside and back) does not move it. Any other period has no such window.
+     */
+    public function hourPassOver(Membership $membership, CarbonImmutable $now): bool
+    {
+        if (! $membership->isHourPass()) {
+            return false;
+        }
+        $first = CheckIn::where('membership_id', $membership->id)->where('result', 'allowed')->where('direction', 'in')
+            ->orderBy('checked_in_at')->value('checked_in_at');
+
+        return $first !== null && $now->gt(CarbonImmutable::parse($first)->addHours($membership->passHours()));
     }
 
     /** The club's timezone (Tenant::$timezone), or the app's when none is set. */

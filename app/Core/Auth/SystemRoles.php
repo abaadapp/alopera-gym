@@ -4,8 +4,9 @@ namespace App\Core\Auth;
 
 /**
  * The gym's starting roles: the business owner, the manager (of the gym or a branch), reception, finance and
- * accounting, the sales and point-of-sale clerk, and the trainer. The owner adds custom roles; only the owner role is
- * locked.
+ * accounting, the sales and point-of-sale clerk, the trainer and the nutritionist. The owner adds custom roles; only
+ * the owner role is locked. A club that already exists gets a changed definition through SystemRoleSync (a migration
+ * runs it once; `php artisan gym:sync-roles` again), never by itself.
  */
 final class SystemRoles
 {
@@ -20,6 +21,8 @@ final class SystemRoles
     public const TRAINER = 'trainer';
 
     public const CASHIER = 'cashier';
+
+    public const NUTRITIONIST = 'nutritionist';
 
     /** @return array<string, array{name: string, description: string, permissions: list<string>, home: string}> */
     public static function definitions(): array
@@ -59,11 +62,15 @@ final class SystemRoles
             ],
             self::RECEPTION => [
                 'name' => 'الاستقبال',
-                'description' => 'تسجيل الدخول والحجوزات وبيع العضويات والمنتجات وتحصيل الدفعات وتسليم طلبات الموقع.',
+                'description' => 'العمل اليومي: الأعضاء والعضويات والحجوزات والدخول، بيع التدريب الشخصي والتغذية والمنتجات والهدايا، الفواتير والتحصيل والطباعة. دون لوحة التحكم والأرقام المالية والرواتب والإعدادات.',
+                // Never: dashboard.view, reports.financial, accounting.*, expenses, payroll.*, users/roles, settings, and
+                // undoing money (void, credit, refund, cancel) — SystemRoleSync::NEVER keeps them off the stored role.
                 'permissions' => [
                     'members.view', 'members.manage', 'members.documents',
-                    'memberships.view', 'memberships.sell', 'memberships.freeze',
+                    'memberships.view', 'memberships.sell', 'memberships.freeze', 'plans.view',
+                    'gifts.view', 'gifts.create', 'gifts.redeem',
                     'classes.view', 'bookings.manage', 'attendance.mark',
+                    'pt.view', 'pt.sell', 'pt.sessions',
                     'checkin.perform', 'checkin.view',
                     'invoices.view', 'invoices.manage', 'payments.record',
                     'pos.sell', 'orders.manage', 'papers.print',
@@ -91,9 +98,15 @@ final class SystemRoles
             ],
             self::TRAINER => [
                 'name' => 'المدرب',
-                'description' => 'حصصه وجلساته الفردية وتسجيل حضور أعضائه.',
-                'permissions' => ['classes.view', 'attendance.mark'],
+                'description' => 'عرض فقط: الأعضاء والعضويات والباقات والحصص وجداولها، وجلساته واشتراكاته في التدريب الشخصي، وتسجيل حضور أعضائه.',
+                'permissions' => ['members.view', 'memberships.view', 'plans.view', 'classes.view', 'pt.view', 'attendance.mark'],
                 'home' => 'club.trainer',
+            ],
+            self::NUTRITIONIST => [
+                'name' => 'أخصائية التغذية',
+                'description' => 'المشتركات في باقات التغذية المسندة إليها فقط: الاسم والهاتف والباقة والتواريخ والحالة وجلسات المتابعة المتبقية، دون بيانات مالية.',
+                'permissions' => ['nutrition.view'],
+                'home' => 'club.nutrition.index',
             ],
             self::CASHIER => [
                 'name' => 'موظف المبيعات ونقطة البيع',

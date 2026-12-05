@@ -12,10 +12,25 @@ import { useLocale, useT } from '@/lib/i18n';
 import { planAccess, say } from '@/lib/plan-access';
 import type { PlanData } from './Plans';
 
+/** A training or nutrition package offered as a gift (package gifts), in the page's language. */
+export interface GiftPackageData {
+    id: number;
+    kind: 'training' | 'nutrition';
+    kind_label: string;
+    name: string;
+    description: string | null;
+    price: string;
+    sessions_count: number;
+    session_minutes: number;
+    validity_days: number | null;
+}
+
 interface Props {
     site: SiteInfo;
     seo: { title: string };
-    plan: PlanData;
+    /** What is given: a membership plan, or (package gifts) a training / nutrition package. One of the two. */
+    plan: PlanData | null;
+    package?: GiftPackageData | null;
     /** The total as the gift's invoice will be issued: the plan's price and its tax, nothing else. */
     summary: { price: string; tax: string; tax_rate: number; total: string };
     onlinePayments: boolean;
@@ -60,7 +75,7 @@ export function GiftAlert({ children }: { children: ReactNode }) {
  * recipient's confirmation of her number (GiftVerify), then the gateway. No account is needed. The gift is usable —
  * and sent — only once the gateway's signed confirmation paid it.
  */
-export default function GiftBuy({ site, seo, plan, summary, onlinePayments, whatsapp, terms, message_language }: Props) {
+export default function GiftBuy({ site, seo, plan, package: pkg = null, summary, onlinePayments, whatsapp, terms, message_language }: Props) {
     const currency = useCurrency();
     const t = useT();
     const english = useLocale() === 'en';
@@ -91,7 +106,8 @@ export default function GiftBuy({ site, seo, plan, summary, onlinePayments, what
     });
 
     const errors = form.errors as Record<string, string | undefined>;
-    const access = planAccess(plan);
+    const access = plan ? planAccess(plan) : { included: [], notes: [] };
+    const itemName = pkg ? pkg.name : plan?.name ?? '';
 
     const ready = onlinePayments && whatsapp.available;
     // The number as it will be used, shown back to check it; its shape only (never proof of a WhatsApp account).
@@ -101,7 +117,7 @@ export default function GiftBuy({ site, seo, plan, summary, onlinePayments, what
     const submit = (e: FormEvent) => {
         e.preventDefault();
         if (!ready) return;
-        form.post(route('site.gift.store', { plan: plan.id }), { preserveScroll: true });
+        form.post(pkg ? route('site.gift.package.store', { package: pkg.id }) : route('site.gift.store', { plan: plan?.id }), { preserveScroll: true });
     };
 
     return (
@@ -114,11 +130,30 @@ export default function GiftBuy({ site, seo, plan, summary, onlinePayments, what
 
                     <header className="flex flex-col gap-1.5">
                         <span className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--site-accent)]"><Gift className="size-4" /> {t('إهداء باقة')}</span>
-                        <h1 className="m-0 text-[clamp(26px,6vw,36px)] leading-tight font-bold">{t('إهداء :plan', { plan: plan.name })}</h1>
-                        <p className="m-0 text-[15px] text-[#5E5648]">{t('تؤكد المستلمة رقم واتسابها برسالة منها، ثم يتم الدفع، ونرسل لها الهدية على واتساب بعد تأكيد الدفع، وتختار يوم بدء اشتراكها.')}</p>
+                        <h1 className="m-0 text-[clamp(26px,6vw,36px)] leading-tight font-bold">{t('إهداء :plan', { plan: itemName })}</h1>
+                        <p className="m-0 text-[15px] text-[#5E5648]">{pkg
+                            ? t('تؤكد المستلمة رقم واتسابها برسالة منها، ثم يتم الدفع، ونرسل لها الهدية على واتساب بعد تأكيد الدفع، وتبدأ الباقة يوم تستلمها.')
+                            : t('تؤكد المستلمة رقم واتسابها برسالة منها، ثم يتم الدفع، ونرسل لها الهدية على واتساب بعد تأكيد الدفع، وتختار يوم بدء اشتراكها.')}</p>
                     </header>
 
+                    {/* The package, as it will be given: its sessions, their length and how long it runs once taken. */}
+                    {pkg && (
+                        <section className="flex flex-col gap-2 rounded-[24px] bg-[#1A1612] p-5 text-white sm:p-6">
+                            <span className="text-xs font-semibold tracking-wide text-[#C9A042]">{pkg.kind_label}</span>
+                            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                                <span className="text-xl font-bold break-words">{pkg.name}</span>
+                                <span className="text-lg font-bold num">{money(pkg.price, currency)}</span>
+                            </div>
+                            <span className="text-sm text-[#CFC7B8]">
+                                {phrase(t(':n جلسات × :m دقيقة'), { n: <span className="num">{pkg.sessions_count}</span>, m: <span className="num">{pkg.session_minutes}</span> })}
+                                {pkg.validity_days ? <> · {phrase(t('صالحة :n يومًا من الاستلام'), { n: <span className="num">{pkg.validity_days}</span> })}</> : null}
+                            </span>
+                            {pkg.description && <span className="text-[13px] text-[#9A9284]">{pkg.description}</span>}
+                        </section>
+                    )}
+
                     {/* The plan, as it will be given. */}
+                    {plan && (
                     <section className="flex flex-col gap-2 rounded-[24px] bg-[#1A1612] p-5 text-white sm:p-6">
                         <span className="text-xs font-semibold tracking-wide text-[#C9A042]">{plan.type_label}</span>
                         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -129,6 +164,7 @@ export default function GiftBuy({ site, seo, plan, summary, onlinePayments, what
                         {access.included.length > 0 && <span className="text-sm text-[#E9DFC8]">{access.included.map((x) => say(x, t, english)).join(' · ')}</span>}
                         {access.notes.map((x, i) => <span key={i} className="text-[13px] text-[#9A9284]">{say(x, t, english)}</span>)}
                     </section>
+                    )}
 
                     {onlinePayments && !whatsapp.available && (
                         <div role="status" className="flex items-start gap-3 rounded-2xl bg-white px-5 py-4 text-[15px] leading-7 ring-1 ring-[rgba(26,22,18,0.08)]">
@@ -207,7 +243,7 @@ export default function GiftBuy({ site, seo, plan, summary, onlinePayments, what
 
                     <section className="flex flex-col gap-4 rounded-[24px] bg-white p-5 ring-1 ring-[rgba(26,22,18,0.08)] sm:p-7">
                         <h2 className="m-0 text-base font-bold">{t('شروط الهدية')}</h2>
-                        <GiftTermsList terms={terms} />
+                        <GiftTermsList terms={terms} packageGift={!!pkg} />
                     </section>
 
                     {/* The expiry and no-refund policy, stated plainly before payment, and the agreement to it. */}

@@ -5,7 +5,7 @@ import { Ban, Banknote, CalendarDays, CheckCircle2, Clock, Copy, CreditCard, Gif
 import ClubLayout from '@/Layouts/ClubLayout';
 import { DocumentMeta } from '@/Components/Papers/PaperPanel';
 import { clientKey } from '@/Components/Inventory/parts';
-import { BackLink, Badge, Button, Card, ChoiceCard, ConfirmAction, Field, Input, MemberPicker, Modal, Notice, PageHeader, type MemberHit } from '@/Components/ui';
+import { BackLink, Badge, Button, Card, ChoiceCard, ConfirmAction, Field, Input, MemberPicker, Modal, Notice, PageHeader, Select, type MemberHit } from '@/Components/ui';
 import { useCan, useCurrency } from '@/hooks/useShared';
 import { date, isoDate, money, phone, time } from '@/lib/format';
 import { GIFT_DELIVERY_TONE, GIFT_EVENTS, GIFT_PAYMENT, giftCancelReason, giftForAnotherNumber, giftSource, redeemErrorStep, redeemGeneralErrors, type GiftRow, type GiftWhatsAppPanel, type RedeemStep } from '@/lib/gifts';
@@ -33,7 +33,8 @@ interface Props {
     pending_transfer: boolean;
     events: GiftEvent[];
     methods: string[];
-    redeem: { min: string; max: string; can_search: boolean };
+    /** A package gift starts the day it is taken: no date, an optional coach instead (the package's by default). */
+    redeem: { min: string; max: string; can_search: boolean; trainers: { id: number; name: string }[]; default_trainer_id: number | null };
     delivery_panel: GiftWhatsAppPanel;
 }
 
@@ -215,7 +216,10 @@ export default function GiftShow({ gift, link, whatsapp, pay_link, pending_trans
                             ) : '—',
                         },
                         pending && gift.invoice && Number(gift.invoice.balance) > 0 ? { label: 'المتبقي', value: <span className="num">{money(gift.invoice.balance, currency)}</span> } : null,
-                        gift.plan_snapshot?.sessions_limit ? { label: 'الحصص', value: <><span className="num">{gift.plan_snapshot.sessions_limit}</span> حصة</> } : null,
+                        { label: 'نوع الهدية', value: gift.kind_label },
+                        gift.package ? { label: 'الجلسات', value: <><span className="num">{gift.package.sessions_count}</span> × <span className="num">{gift.package.session_minutes}</span> دقيقة</> } : null,
+                        gift.package?.validity_days ? { label: 'صلاحية الباقة', value: <><span className="num">{gift.package.validity_days}</span> يومًا من الاستلام</> } : null,
+                        !gift.package && gift.plan_snapshot?.sessions_limit ? { label: 'الحصص', value: <><span className="num">{gift.plan_snapshot.sessions_limit}</span> حصة</> } : null,
                         { label: 'المصدر', value: giftSource(gift.source) },
                         gift.created_by ? { label: 'أصدرها', value: gift.created_by } : null,
                         { label: 'تاريخ الإصدار', value: <span className="num">{when(gift.created_at)}</span> },
@@ -368,7 +372,7 @@ function GiftCardPreview({ gift }: { gift: GiftDetail }) {
     return (
         <div className="overflow-hidden rounded-2xl bg-[#1A1612] p-5 text-white">
             <div className="flex items-center justify-between gap-3">
-                <span className="inline-flex items-center gap-2 text-[12px] font-semibold text-[#C9A042]"><Gift className="size-4" /> هدية اشتراك</span>
+                <span className="inline-flex items-center gap-2 text-[12px] font-semibold text-[#C9A042]"><Gift className="size-4" /> {gift.package ? `هدية ${gift.kind_label}` : 'هدية اشتراك'}</span>
                 <span dir="ltr" className="num text-[11px] text-white/45">{gift.number}</span>
             </div>
             <dl className="mt-4 grid grid-cols-2 gap-3">
@@ -479,19 +483,22 @@ function dayAfter(day: string): string {
 function RedeemGiftModal({ open, onClose, gift, redeem }: { open: boolean; onClose: () => void; gift: GiftDetail; redeem: Props['redeem'] }) {
     const [step, setStep] = useState<RedeemStep>('who');
     const [member, setMember] = useState<MemberHit | null>(null);
-    const form = useForm<{ mode: 'existing' | 'new'; member_id: string; full_name: string; phone: string; email: string; starts_on: string }>({
+    const packageGift = gift.package !== null;
+    const form = useForm<{ mode: 'existing' | 'new'; member_id: string; full_name: string; phone: string; email: string; starts_on: string; trainer_id: string }>({
         mode: redeem.can_search ? 'existing' : 'new',
         member_id: '',
         full_name: '',
         phone: '',
         email: '',
-        starts_on: redeem.min,
+        // A package starts the day it is taken (the server decides it); a plan on the day chosen here.
+        starts_on: packageGift ? '' : redeem.min,
+        trainer_id: redeem.default_trainer_id ? String(redeem.default_trainer_id) : '',
     });
     const err = form.errors as Record<string, string | undefined>;
     const general = redeemGeneralErrors(err);
     const d = form.data;
     const whoReady = d.mode === 'existing' ? d.member_id !== '' : d.full_name.trim() !== '' && d.phone.trim() !== '';
-    const dateReady = d.starts_on !== '' && d.starts_on >= redeem.min && d.starts_on <= redeem.max;
+    const dateReady = packageGift || (d.starts_on !== '' && d.starts_on >= redeem.min && d.starts_on <= redeem.max);
 
     // A member with a period running or waiting: the day after it, when it falls in the window.
     const after = member?.membership?.ends_on ? dayAfter(member.membership.ends_on) : null;
@@ -534,7 +541,7 @@ function RedeemGiftModal({ open, onClose, gift, redeem }: { open: boolean; onClo
 
     const steps: { key: RedeemStep; label: string }[] = [
         { key: 'who', label: 'العضو' },
-        { key: 'date', label: 'تاريخ البدء' },
+        { key: 'date', label: packageGift ? (gift.kind === 'nutrition' ? 'الأخصائية' : 'المدرب') : 'تاريخ البدء' },
         { key: 'summary', label: 'التأكيد' },
     ];
 
@@ -609,7 +616,17 @@ function RedeemGiftModal({ open, onClose, gift, redeem }: { open: boolean; onClo
                 </div>
             )}
 
-            {step === 'date' && (
+            {step === 'date' && packageGift && (
+                <div className="space-y-3">
+                    <Field label={gift.kind === 'nutrition' ? 'الأخصائية' : 'المدرب'} error={err.trainer_id} hint="تبدأ الباقة اليوم، عند التفعيل، وتُحسب صلاحيتها من اليوم.">
+                        <Select value={d.trainer_id} onChange={(e) => form.setData('trainer_id', e.target.value)} placeholder={gift.kind === 'nutrition' ? 'أخصائية الباقة' : 'مدرب الباقة'}>
+                            {redeem.trainers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                        </Select>
+                    </Field>
+                </div>
+            )}
+
+            {step === 'date' && !packageGift && (
                 <div className="space-y-3">
                     <Field label="تاريخ بدء الاشتراك" error={err.starts_on} required hint="من اليوم حتى 90 يومًا. لا تتداخل مع اشتراك قائم.">
                         <Input type="date" min={redeem.min} max={redeem.max} value={d.starts_on} onChange={(e) => form.setData('starts_on', e.target.value)} />
@@ -628,10 +645,14 @@ function RedeemGiftModal({ open, onClose, gift, redeem }: { open: boolean; onClo
             {step === 'summary' && (
                 <dl className="space-y-0 rounded-[12px] border border-line text-[13px]">
                     {[
+                        ['نوع الهدية', gift.kind_label],
                         ['الباقة', gift.plan.name],
-                        ['المدة', gift.plan.duration_label ?? '—'],
+                        [packageGift ? 'الجلسات والصلاحية' : 'المدة', gift.plan.duration_label ?? '—'],
                         ['العضو', d.mode === 'existing' ? (member ? `${member.full_name} · ${member.member_no}` : '—') : `${d.full_name} (عضو جديد)`],
-                        ['تاريخ البدء', date(d.starts_on)],
+                        packageGift
+                            ? [gift.kind === 'nutrition' ? 'الأخصائية' : 'المدرب', redeem.trainers.find((t) => String(t.id) === d.trainer_id)?.name ?? 'كما في الباقة']
+                            : ['تاريخ البدء', date(d.starts_on)],
+                        ...(packageGift ? [['تاريخ البدء', 'اليوم']] : []),
                         ['المبلغ', 'دون أي مبلغ إضافي'],
                     ].map(([k, v]) => (
                         <div key={k} className="flex items-center justify-between gap-3 border-t border-line px-3 py-2.5 first:border-t-0">

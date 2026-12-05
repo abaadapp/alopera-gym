@@ -22,15 +22,18 @@ interface Props {
     member_name: string;
     /** The gift is tied to another number than her account's: said up front, and nothing is offered to confirm. */
     not_recipient: boolean;
+    /** False for a training or nutrition package: it starts the day it is taken, no date to pick. */
+    choose_start?: boolean;
 }
 
 /**
  * The recipient, signed in: the gift, the day her membership starts, a review, and her confirmation. A gift meant for
  * another number shows why it cannot be taken here instead (the server refuses it anyway).
  */
-export default function GiftRedeem({ site, seo, gift, token, min, max, suggested, covered_until, not_recipient }: Props) {
+export default function GiftRedeem({ site, seo, gift, token, min, max, suggested, covered_until, not_recipient, choose_start = true }: Props) {
     const t = useT();
-    const form = useForm({ starts_on: suggested });
+    // A package starts the day it is taken (the server decides it): nothing to pick.
+    const form = useForm({ starts_on: choose_start ? suggested : '' });
     const errors = form.errors as Record<string, string | undefined>;
 
     const submit = (e: FormEvent) => {
@@ -57,6 +60,7 @@ export default function GiftRedeem({ site, seo, gift, token, min, max, suggested
                     </div>
                 ) : (
                     <>
+                        {choose_start ? (
                         <section className="flex flex-col gap-3 rounded-3xl border border-line bg-white p-5 sm:p-6">
                             <label htmlFor="gift-starts-on" className="flex items-center gap-2 text-base font-semibold">
                                 <CalendarDays className="size-5 text-brand" /> {t('اختاري تاريخ بدء الاشتراك')}
@@ -76,12 +80,19 @@ export default function GiftRedeem({ site, seo, gift, token, min, max, suggested
                             <p className="m-0 text-[13px] text-muted">{t('من :min حتى :max', { min: date(min), max: date(max) })}</p>
                             {errors.starts_on && <p className="m-0 text-sm text-red-600">{errors.starts_on}</p>}
                         </section>
+                        ) : (
+                            <p className="m-0 flex items-start gap-2 rounded-3xl border border-line bg-white p-5 text-[15px] leading-7 sm:p-6">
+                                <CalendarDays className="mt-1 size-5 shrink-0 text-brand" />
+                                {t('تبدأ الباقة اليوم عند تأكيد الاستلام، وتُحسب صلاحيتها من اليوم.')}
+                            </p>
+                        )}
 
                         <section className="flex flex-col gap-2.5 rounded-3xl border border-line bg-white p-5 sm:p-6">
                             <h3 className="m-0 mb-1 text-base font-semibold">{t('مراجعة')}</h3>
+                            {gift.kind_label && <Row k={t('نوع الهدية')} v={gift.kind_label} />}
                             <Row k={t('الباقة')} v={gift.plan_name} />
-                            {gift.duration_label && <Row k={t('المدة')} v={gift.duration_label} />}
-                            <Row k={t('تاريخ البدء')} v={form.data.starts_on ? date(form.data.starts_on) : '—'} />
+                            {gift.duration_label && <Row k={choose_start ? t('المدة') : t('الجلسات والصلاحية')} v={gift.duration_label} />}
+                            <Row k={t('تاريخ البدء')} v={choose_start ? (form.data.starts_on ? date(form.data.starts_on) : '—') : t('اليوم')} />
                             <p className="m-0 mt-1 rounded-2xl bg-brand-50 px-4 py-2.5 text-center text-sm font-medium text-brand-700">{t('دون أي مبلغ إضافي')}</p>
                         </section>
 
@@ -89,7 +100,7 @@ export default function GiftRedeem({ site, seo, gift, token, min, max, suggested
 
                         <button
                             type="submit"
-                            disabled={form.processing || !form.data.starts_on}
+                            disabled={form.processing || (choose_start && !form.data.starts_on)}
                             className="inline-flex h-[54px] items-center justify-center gap-2 rounded-full bg-[var(--site-gold)] px-6 text-base font-bold text-[var(--site-ink)] transition-colors hover:bg-[#DDB85C] disabled:cursor-not-allowed disabled:opacity-60"
                         >
                             <Gift className="size-5" /> {form.processing ? t('جارٍ التأكيد…') : t('تأكيد استلام الهدية')}

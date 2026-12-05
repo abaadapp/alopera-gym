@@ -185,7 +185,7 @@ class ImageFlowsTest extends TestCase
         $this->assertStringContainsString('Noor.png', (string) $response->headers->get('content-disposition'));
         $this->assertSame('nosniff', $response->headers->get('x-content-type-options'));
 
-        $this->actingAs($this->staff($club, 'trainer'))->get(route('club.members.photo', $member))->assertForbidden();
+        $this->actingAs($this->staff($club, 'nutritionist'))->get(route('club.members.photo', $member))->assertForbidden();
 
         $other = $this->club('Other');
         $this->actingAs($this->owner($other))->get(route('club.members.photo', $member))->assertNotFound();
