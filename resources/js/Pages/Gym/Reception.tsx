@@ -9,6 +9,7 @@ import { cn } from '@/lib/cn';
 import { clientKey } from '@/Components/Inventory/parts';
 import { Badge, Button, Card, CardHeader, ChoiceCard, choiceClass, EmptyState, Field, Input, ItemCard, MemberPicker, Modal, PageHeader, Select, StatCard, StatGrid, type MemberHit } from '@/Components/ui';
 import { useCan, useCurrency } from '@/hooks/useShared';
+import { useLiveReload } from '@/hooks/useLiveReload';
 import { date, money, number, time, whatsappUrl, dayCount } from '@/lib/format';
 import { checkinReason, label, membershipStatus } from '@/lib/labels';
 
@@ -73,6 +74,8 @@ async function checkIn(body: { member_id?: number; qr?: string }): Promise<Decis
 }
 
 export default function Reception({ todaySessions, recentCheckins, expiringToday, pendingPayments, plans, stats, onlinePayments }: Props) {
+    // Entries from the gate device and other desks appear by themselves, with today's counts.
+    useLiveReload(['recentCheckins', 'stats'], 5000);
     const can = useCan();
     const currency = useCurrency();
     const [selected, setSelected] = useState<MemberHit | null>(null);
