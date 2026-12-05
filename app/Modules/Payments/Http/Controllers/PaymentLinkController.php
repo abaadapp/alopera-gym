@@ -240,23 +240,30 @@ class PaymentLinkController extends Controller
         $why = match (true) {
             ! $whatsapp->enabled() => 'واتساب غير مفعّل. فعّله من الإعدادات ← الربط.',
             $status !== PaymentLink::PENDING => 'هذا الرابط لم يعد بانتظار الدفع.',
-            ! $member => 'لا يوجد ملف عضوة بهذا الرقم؛ أرسليه بزر «واتساب» من جوالك.',
+            ! $member && $phone === '' => 'لا رقم هاتف على الفاتورة؛ أضيفيه أو أرسلي الرابط بزر «واتساب» من جوالك.',
             ! MessageTemplate::where('key', 'payment_link')->first()?->isUsable() => 'رسالة «إرسال رابط دفع» لم توافق عليها Meta بعد. راجعيها في الإعدادات ← رسائل الواتساب، أو أرسليه من جوالك.',
             default => null,
         };
         if ($why) {
             return back()->with('error', $why);
         }
-        $message = $whatsapp->queueTemplate($member, 'payment_link', [
-            'member_name' => explode(' ', trim($member->full_name))[0] ?: $member->full_name,
+        $name = $member ? $member->full_name : (string) $invoice->customer_name;
+        $values = [
+            'member_name' => explode(' ', trim($name))[0] ?: ($name !== '' ? $name : 'عميلنا'),
             'item' => $paymentLink->description,
             'amount' => number_format((float) $invoice->balance(), 3).' '.$invoice->currency,
             'payment_link' => $links->url($paymentLink),
-        ], $invoice, 'paylink:'.$paymentLink->id.':'.now()->format('YmdHis'));
+        ];
+        $dedupe = 'paylink:'.$paymentLink->id.':'.now()->format('YmdHis');
+        // A member by her file (her consent counts); a customer without one — a walk-in, a new subscriber — by the
+        // invoice's number: the link was asked for, a service message.
+        $message = $member
+            ? $whatsapp->queueTemplate($member, 'payment_link', $values, $invoice, $dedupe)
+            : $whatsapp->queuePhoneTemplate($phone, 'payment_link', $values, $invoice, $dedupe);
 
         return $message && $message->status !== Message::SKIPPED
-            ? back()->with('success', 'أُرسل رابط الدفع إلى واتساب '.$member->full_name.' من رقم النادي.')
-            : back()->with('error', 'لم يُرسل: العضوة لم توافق على رسائل واتساب، أو لا رقم لها.');
+            ? back()->with('success', 'أُرسل رابط الدفع إلى واتساب '.($name !== '' ? $name : $phone).' من رقم النادي. إن لم يصل يظهر لك تنبيه بالسبب.')
+            : back()->with('error', 'لم يُرسل: '.($message ? Message::failureReason($message->error_code) : 'أُرسل هذا الرابط قبل لحظات').'.');
     }
 
     public function cancel(Request $request, PaymentLink $paymentLink, PaymentLinks $links): RedirectResponse

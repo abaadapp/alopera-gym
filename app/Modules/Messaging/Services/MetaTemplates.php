@@ -3,6 +3,7 @@
 namespace App\Modules\Messaging\Services;
 
 use App\Core\Audit\AuditLogger;
+use App\Core\Notifications\StaffAlerts;
 use App\Core\Support\BusinessRuleException;
 use App\Models\TenantIntegration;
 use App\Modules\Messaging\Models\MessageTemplate;
@@ -190,6 +191,10 @@ final class MetaTemplates
         $changed = $before !== $template->only('status', 'body');
         if ($changed) {
             $this->audit->as('gateway', null, 'meta', fn () => $this->audit->log('whatsapp.template_reviewed', $template, ['before' => $before, 'status' => $template->status]));
+            // Refused, paused or disabled: nothing goes with it until it is fixed — the club is told now.
+            if (in_array($template->status, ['rejected', 'paused', 'disabled'], true) && $before['status'] !== $template->status) {
+                rescue(fn () => app(StaffAlerts::class)->whatsappTemplateStopped($template), null, false);
+            }
         }
 
         return $changed;

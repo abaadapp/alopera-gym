@@ -70,6 +70,7 @@ class SendWhatsAppMessage implements ShouldQueue
             if (! $result->ok && $result->retryable) {
                 if ($this->attempts() >= $this->tries) {
                     $message->forceFill(['status' => Message::FAILED])->save();
+                    WhatsAppService::alertUndelivered($message);
 
                     return;
                 }
