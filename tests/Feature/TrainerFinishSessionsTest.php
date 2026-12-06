@@ -92,6 +92,18 @@ class TrainerFinishSessionsTest extends TestCase
         });
     }
 
+    public function test_today_on_her_screens_is_the_clubs_day_not_the_phones(): void
+    {
+        $club = $this->club();
+        [$trainer] = $this->trainerUser($club, 'trainer');
+        [$nutritionist] = $this->trainerUser($club, 'nutritionist');
+
+        // 21:30 UTC on the 5th is 01:30 on the 6th in Muscat: a phone on UTC would still say the 5th.
+        $this->travelTo(CarbonImmutable::parse('2026-12-05 21:30:00', 'UTC'));
+        $this->actingAs($trainer)->get(route('club.trainer'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('today', '2026-12-06'));
+        $this->actingAs($nutritionist)->get(route('club.nutrition.index'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('today', '2026-12-06'));
+    }
+
     public function test_her_screen_is_her_week_with_what_she_still_has_to_finish(): void
     {
         $club = $this->club();

@@ -1,9 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { CalendarDays, ChevronLeft, Clock, Link2Off, Phone, UserRound, Users } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
 import PtCloseActions from '@/Components/PtCloseActions';
 import { Badge, Button, Card, CardHeader, EmptyState, ItemCard, PageHeader } from '@/Components/ui';
-import { dayName, phone as fmtPhone, time } from '@/lib/format';
+import { dayName, phone as fmtPhone, time, week } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
 type SessionItem = {
@@ -30,14 +30,9 @@ const PT_STATUS: Record<string, [string, 'blue' | 'green' | 'red' | 'gray']> = {
     cancelled: ['ملغاة', 'gray'],
 };
 
-const isoDay = (d: Date) => d.toLocaleDateString('en-CA');
-const weekday = new Intl.DateTimeFormat('ar', { weekday: 'long' });
+const weekday = new Intl.DateTimeFormat('ar', { weekday: 'long', timeZone: 'UTC' });
 
-/** Today and the six days after it, as the server sends her schedule. */
-function week(): string[] {
-    const start = new Date();
-    return Array.from({ length: 7 }, (_, i) => isoDay(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)));
-}
+
 
 function SessionCard({ s, today }: { s: SessionItem; today: string }) {
     return (
@@ -85,16 +80,27 @@ function PtCard({ p, showDay = false }: { p: PtItem; showDay?: boolean }) {
  * started and are not closed); then her week from the system, a strip of seven days, each day's classes and private
  * sessions together in time order. The club's whole schedule is one tap away.
  */
-export default function TrainerPanel({ trainer, sessions, pt, pending, recent }: {
+export default function TrainerPanel({ trainer, today, sessions, pt, pending, recent }: {
     trainer: { id: number; name: string } | null;
+    today: string;
     sessions: SessionItem[];
     pt: PtItem[];
     pending: { classes: SessionItem[]; pt: PtItem[] };
     recent: SessionItem[];
 }) {
-    const days = week();
-    const today = days[0];
+    const days = week(today);
     const [day, setDay] = useState(today);
+    const chips = useRef<(HTMLButtonElement | null)[]>([]);
+
+    // Tabs pattern: arrows move between days (in RTL, ← is the next day), Home/End to the first and last.
+    const onChipKey = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
+        const next = { ArrowLeft: i + 1, ArrowRight: i - 1, Home: 0, End: days.length - 1 }[e.key];
+        if (next === undefined) return;
+        e.preventDefault();
+        const j = (next + days.length) % days.length;
+        setDay(days[j]);
+        chips.current[j]?.focus();
+    };
 
     if (!trainer) {
         return (
@@ -139,22 +145,25 @@ export default function TrainerPanel({ trainer, sessions, pt, pending, recent }:
                     <section>
                         <h2 className="mb-3 text-sm font-semibold text-muted">جدولي</h2>
                         <div className="-mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 pb-1" role="tablist" aria-label="أيام الأسبوع">
-                            {days.map((d) => {
+                            {days.map((d, i) => {
                                 const n = count(d);
                                 const on = d === day;
                                 return (
                                     <button
                                         key={d}
                                         type="button"
+                                        ref={(el) => { chips.current[i] = el; }}
                                         role="tab"
                                         aria-selected={on}
+                                        tabIndex={on ? 0 : -1}
                                         onClick={() => setDay(d)}
+                                        onKeyDown={(e) => onChipKey(e, i)}
                                         className={cn(
                                             'flex min-w-[3.75rem] flex-1 shrink-0 flex-col items-center gap-0.5 rounded-xl border px-2 py-2 transition-colors',
                                             on ? 'border-brand bg-brand text-white' : 'border-line bg-white text-ink hover:bg-canvas',
                                         )}
                                     >
-                                        <span className={cn('whitespace-nowrap text-[11px]', on ? 'text-white/85' : 'text-muted')}>{d === today ? 'اليوم' : weekday.format(new Date(`${d}T00:00:00`))}</span>
+                                        <span className={cn('whitespace-nowrap text-[11px]', on ? 'text-white/85' : 'text-muted')}>{d === today ? 'اليوم' : weekday.format(new Date(`${d}T00:00:00Z`))}</span>
                                         <span className="num text-lg font-semibold leading-none">{Number(d.slice(8, 10))}</span>
                                         <span className={cn('num text-[11px]', n === 0 ? 'text-transparent' : on ? 'text-white/85' : 'text-brand')} aria-label={`${n} مواعيد`}>{n > 0 ? n : '·'}</span>
                                     </button>

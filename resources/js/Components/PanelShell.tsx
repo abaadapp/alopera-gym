@@ -94,7 +94,7 @@ export default function PanelShell({ identity, groups, topbar, tabbar, children,
                     className={cn(
                         'w-full outline-none animate-[ui-in_0.28s_cubic-bezier(0.22,1,0.36,1)]',
                         fullBleed ? 'flex h-[calc(100dvh-4rem)] min-h-0 flex-col overflow-hidden' : 'mx-auto max-w-[1600px] p-4 lg:p-6',
-                        tabbar && (fullBleed ? 'max-lg:h-[calc(100dvh-8rem-env(safe-area-inset-bottom))]' : 'max-lg:pb-[calc(6rem+env(safe-area-inset-bottom))]'),
+                        tabbar && (fullBleed ? 'max-lg:h-[calc(100dvh-8rem-env(safe-area-inset-bottom))]' : 'max-lg:pb-[calc(6rem+env(safe-area-inset-bottom)+var(--install-card,0px))]'),
                     )}
                 >
                     {children}
