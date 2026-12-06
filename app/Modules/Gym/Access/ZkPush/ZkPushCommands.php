@@ -347,16 +347,44 @@ final class ZkPushCommands
      */
     public static function staffOnDevice(User $user): bool
     {
-        if (self::staffDevicePin($user) === null) {
-            return false;
+        return isset(self::staffDeviceStates([$user->id])[$user->id]);
+    }
+
+    /**
+     * For a list of accounts at once (the employees list): who is on a door device, as staffOnDevice decides, and whether
+     * their latest «إيقاف مؤقت» / «إعادة التفعيل» was a suspend. The same few queries for any number of accounts.
+     *
+     * @param  list<int>  $userIds
+     * @return array<int, array{on_device: bool, suspended: bool}> keyed by account id, only the accounts on a device
+     */
+    public static function staffDeviceStates(array $userIds): array
+    {
+        if ($userIds === []) {
+            return [];
         }
-        $taken = DeviceCommand::where('user_id', $user->id)->where('status', DeviceCommand::DONE)->whereIn('kind', ['enroll_face', 'enroll_finger'])
-            ->selectRaw('access_device_id, count(distinct kind) as kinds')->groupBy('access_device_id')->get();
-        if ($taken->contains(fn ($row) => (int) $row->kinds === 2)) {
-            return true;
+        $withPin = AccessCredential::where('holder_type', 'user')->where('type', 'fingerprint')->whereIn('holder_id', $userIds)
+            ->get(['holder_id', 'identifier'])->filter(fn ($c) => preg_match(ZkPushProtocol::PIN, (string) $c->identifier))
+            ->pluck('holder_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
+        if ($withPin === []) {
+            return [];
+        }
+        $taken = DeviceCommand::whereIn('user_id', $withPin)->where('status', DeviceCommand::DONE)->whereIn('kind', ['enroll_face', 'enroll_finger'])
+            ->selectRaw('user_id, access_device_id, count(distinct kind) as kinds')->groupBy('user_id', 'access_device_id')->get()
+            ->filter(fn ($row) => (int) $row->kinds === 2)->pluck('user_id')->map(fn ($id) => (int) $id)->all();
+        $enrolledFromHere = DeviceCommand::whereIn('user_id', $withPin)->whereIn('kind', DeviceCommand::ENROLLMENT)
+            ->distinct()->pluck('user_id')->map(fn ($id) => (int) $id)->all();
+        $lastAccess = DeviceCommand::whereIn('id', DeviceCommand::selectRaw('max(id)')->whereIn('user_id', $withPin)
+            ->whereIn('kind', DeviceCommand::ACCESS)->where('status', '!=', DeviceCommand::CANCELLED)->groupBy('user_id'))
+            ->pluck('kind', 'user_id');
+
+        $states = [];
+        foreach ($withPin as $id) {
+            if (in_array($id, $taken, true) || ! in_array($id, $enrolledFromHere, true)) {
+                $states[$id] = ['on_device' => true, 'suspended' => ($lastAccess[$id] ?? null) === 'suspend'];
+            }
         }
 
-        return ! DeviceCommand::where('user_id', $user->id)->whereIn('kind', DeviceCommand::ENROLLMENT)->exists();
+        return $states;
     }
 
     /**
@@ -446,6 +474,10 @@ final class ZkPushCommands
     /** The member is not on the device: taking a face or a finger for them is not sent. */
     private function cancelRest(DeviceCommand $command): void
     {
+        // An «add» whose person was deleted since (their id set null) has no round behind it: nothing of anyone else's.
+        if (! $command->user_id && ! $command->member_id) {
+            return;
+        }
         $column = $command->user_id ? 'user_id' : 'member_id';
         DeviceCommand::where('access_device_id', $command->access_device_id)->where($column, $command->{$column})
             ->where('id', '>', $command->id)->where('status', DeviceCommand::QUEUED)

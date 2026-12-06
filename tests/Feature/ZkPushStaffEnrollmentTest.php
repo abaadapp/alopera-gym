@@ -11,6 +11,7 @@ use App\Modules\Gym\Models\AccessDevice;
 use App\Modules\Gym\Models\DeviceCommand;
 use App\Modules\Payroll\Models\Employee;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 use Tests\Concerns\BuildsClubs;
@@ -346,5 +347,98 @@ class ZkPushStaffEnrollmentTest extends TestCase
 
                 return $byId[$onFile->id]['on_device'] === true && $byId[$offFile->id]['on_device'] === false;
             }));
+    }
+
+    public function test_the_employees_list_marks_a_stopped_employee_as_stopped_on_the_device(): void
+    {
+        $club = $this->club();
+        $this->pushDevice($club);
+        [$account, $file] = $this->staffMember($club);
+        $this->onDeviceByHand($club, $account);
+        $owner = $this->staff($club, 'owner');
+        $this->actingAs($owner)->put(route('club.employees.update', $file), ['name' => 'منى', 'status' => 'terminated', 'basic_salary' => '300.000', 'payment_method' => 'cash'])
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($owner)->get(route('club.employees.index'))
+            ->assertInertia(fn (AssertableInertia $p) => $p->where('employees', function ($rows) use ($file) {
+                $row = collect($rows)->firstWhere('id', $file->id);
+
+                return $row['on_device'] === true && $row['device_suspended'] === true;
+            }));
+    }
+
+    public function test_the_employees_list_asks_the_device_tables_the_same_number_of_times_for_any_number_of_staff(): void
+    {
+        $club = $this->club();
+        $this->pushDevice($club);
+        $owner = $this->staff($club, 'owner');
+        $deviceQueries = function () use ($owner): int {
+            $count = 0;
+            DB::listen(function ($query) use (&$count) {
+                if (preg_match('/gym_device_commands|gym_access_credentials/', $query->sql)) {
+                    $count++;
+                }
+            });
+            $this->actingAs($owner)->get(route('club.employees.index'))->assertOk();
+            DB::getEventDispatcher()->forget('Illuminate\Database\Events\QueryExecuted');
+
+            return $count;
+        };
+
+        [$first] = $this->staffMember($club, 'منى');
+        $this->onDeviceByHand($club, $first, '501');
+        $one = $deviceQueries();
+        foreach (['ريم', 'هند', 'سلمى'] as $i => $name) {
+            [$more] = $this->staffMember($club, $name);
+            $this->onDeviceByHand($club, $more, (string) (502 + $i));
+        }
+
+        $this->assertSame($one, $deviceQueries());
+    }
+
+    public function test_a_failed_add_with_no_one_behind_it_cancels_no_one_elses_commands(): void
+    {
+        $club = $this->club();
+        $device = $this->pushDevice($club);
+        [$account] = $this->staffMember($club);
+        [$orphan, $waiting] = $this->asTenant($club, fn () => [
+            // An «add» whose account was deleted since (user_id set null on delete).
+            DeviceCommand::create(['access_device_id' => $device->id, 'kind' => 'user', 'pin' => '900999', 'status' => DeviceCommand::SENT, 'sent_at' => now()]),
+            DeviceCommand::create(['access_device_id' => $device->id, 'user_id' => $account->id, 'kind' => 'resume', 'pin' => '555', 'status' => DeviceCommand::QUEUED]),
+        ]);
+
+        $this->report($orphan->id, -1);
+
+        $this->assertSame(DeviceCommand::FAILED, $this->asTenant($club, fn () => $orphan->fresh()->status));
+        $this->assertSame(DeviceCommand::QUEUED, $this->asTenant($club, fn () => $waiting->fresh()->status));
+    }
+
+    public function test_a_staff_number_held_by_another_account_is_refused(): void
+    {
+        $club = $this->club();
+        $device = $this->pushDevice($club);
+        [$account] = $this->staffMember($club, 'منى');
+        [$other] = $this->staffMember($club, 'ريم');
+        $this->onDeviceByHand($club, $other, (string) (900000 + $account->id));
+
+        try {
+            $this->asTenant($club, fn () => app(ZkPushCommands::class)->enrollStaff($device, $account, null));
+            $this->fail('A number held by another account was used.');
+        } catch (BusinessRuleException $e) {
+            $this->assertSame('device.pin_taken', $e->rule);
+        }
+        $this->assertSame(0, $this->asTenant($club, fn () => DeviceCommand::count()));
+    }
+
+    public function test_ending_the_service_of_an_employee_without_an_account_sends_nothing(): void
+    {
+        $club = $this->club();
+        $this->pushDevice($club);
+        $file = $this->asTenant($club, fn () => Employee::create(['name' => 'سعاد', 'basic_salary' => '300.000', 'status' => 'active', 'payment_method' => 'cash']));
+
+        $this->actingAs($this->staff($club, 'owner'))->put(route('club.employees.update', $file), ['name' => 'سعاد', 'status' => 'terminated', 'basic_salary' => '300.000', 'payment_method' => 'cash'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('terminated', $this->asTenant($club, fn () => $file->fresh()->status));
+        $this->assertSame(0, $this->asTenant($club, fn () => DeviceCommand::count()));
     }
 }
