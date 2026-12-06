@@ -27,3 +27,6 @@ Homestead.yaml
 Thumbs.db
 /.claude/settings.local.json
 /phpunit.shard.xml
+
+# Playwright MCP output (browser-check screenshots and page snapshots)
+/.playwright-mcp/
