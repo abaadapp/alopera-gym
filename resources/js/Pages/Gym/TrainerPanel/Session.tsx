@@ -100,7 +100,7 @@ export default function TrainerSession({ session, bookings }: { session: Session
             )}
 
             {canFinish && (
-                <div className="sticky bottom-[calc(1rem+var(--tabbar,0px))] mt-5 [&>button]:h-12 [&>button]:w-full [&>button]:text-base [&>button]:shadow-lg">
+                <div className="sticky bottom-[calc(1rem+var(--tabbar,0px)+var(--install-card,0px))] mt-5 [&>button]:h-12 [&>button]:w-full [&>button]:text-base [&>button]:shadow-lg">
                     <ConfirmAction
                         url={route('club.trainer.complete', session.id)}
                         title="إنهاء الحصة"

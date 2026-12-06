@@ -21,6 +21,11 @@
     :root:has([data-phone-tabbar]):not([data-kb]) {
         --tabbar: calc(4rem + env(safe-area-inset-bottom));
     }
+    /* The one-time install card (PhoneTabBar) sits 12px above the bar and is ~66px high: while it shows, the page,
+       the toasts and sticky buttons make room for it too. */
+    :root:has([data-install-card]):not([data-kb]) {
+        --install-card: 4.75rem;
+    }
 }
 
 /*

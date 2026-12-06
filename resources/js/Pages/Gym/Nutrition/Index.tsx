@@ -47,8 +47,9 @@ function useNavigating(): boolean {
  */
 export type Appointment = { id: number; subscription_id: number; member: string | null; phone: string | null; starts_at: string; ends_at: string; status: string; started: boolean };
 
-export default function NutritionIndex({ subscriptions, counts, filters, all, linked, appointments }: {
+export default function NutritionIndex({ subscriptions, counts, filters, all, linked, appointments, today }: {
     appointments: Appointment[];
+    today: string;
     subscriptions: Paginated<NutritionRow>;
     counts: Record<string, number>;
     filters: { status: string; q: string };
@@ -73,7 +74,7 @@ export default function NutritionIndex({ subscriptions, counts, filters, all, li
                 </Card>
             ) : (
                 <>
-                    {appointments.length > 0 && <Appointments rows={appointments} />}
+                    {appointments.length > 0 && <Appointments rows={appointments} today={today} />}
                     <Card padded={false}>
                         <div className="overflow-x-auto px-4 pt-3">
                             <Tabs<Tab>
@@ -130,13 +131,11 @@ export default function NutritionIndex({ subscriptions, counts, filters, all, li
     );
 }
 
-const todayStr = () => new Date().toLocaleDateString('en-CA');
-
 /**
  * «مواعيدي»: her follow-ups not yet closed — the ones whose time has come first, with «تمت / غاب», then the coming
  * week. Each opens the subscriber's page.
  */
-function Appointments({ rows }: { rows: Appointment[] }) {
+function Appointments({ rows, today }: { rows: Appointment[]; today: string }) {
     const due = rows.filter((a) => a.started);
     return (
         <Card className="mb-4">
@@ -151,7 +150,7 @@ function Appointments({ rows }: { rows: Appointment[] }) {
                                     <p className="truncate text-sm font-medium text-ink">{a.member ?? '—'}</p>
                                     <p className="text-xs text-muted">
                                         <CalendarClock className="me-1 inline size-3.5" />
-                                        {day === todayStr() ? 'اليوم' : dayName(day)} · {time(a.starts_at)}
+                                        {day === today ? 'اليوم' : dayName(day)} · {time(a.starts_at)}
                                     </p>
                                 </Link>
                                 {a.phone && <a href={`tel:+${a.phone}`} className="shrink-0 text-xs text-muted num" dir="ltr"><Phone className="me-0.5 inline size-3.5" />{fmtPhone(a.phone)}</a>}

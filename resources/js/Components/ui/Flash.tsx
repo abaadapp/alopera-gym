@@ -48,7 +48,7 @@ export default function Flash() {
     // The panel's toasts rise from the bottom centre, above an on-screen keyboard and the phone's bottom bar (--tabbar,
     // app.css); the public pages keep theirs on top.
     return admin ? (
-        <Toaster position="bottom-center" dir="rtl" richColors offset={{ bottom: 'calc(24px + var(--kb, 0px) + var(--tabbar, 0px))' }} mobileOffset={{ bottom: 'calc(16px + var(--kb, 0px) + var(--tabbar, 0px))' }} toastOptions={{ style: { fontFamily: 'inherit' } }} />
+        <Toaster position="bottom-center" dir="rtl" richColors offset={{ bottom: 'calc(24px + var(--kb, 0px) + var(--tabbar, 0px) + var(--install-card, 0px))' }} mobileOffset={{ bottom: 'calc(16px + var(--kb, 0px) + var(--tabbar, 0px) + var(--install-card, 0px))' }} toastOptions={{ style: { fontFamily: 'inherit' } }} />
     ) : (
         <Toaster position="top-center" dir="rtl" richColors closeButton toastOptions={{ style: { fontFamily: 'inherit' } }} />
     );

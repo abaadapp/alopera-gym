@@ -26,6 +26,8 @@ class TrainerPanelController extends Controller
 
         return Inertia::render('Gym/TrainerPanel/Index', [
             'trainer' => $trainer?->only('id', 'name'),
+            // The club's day (Asia/Muscat), not the phone's: the week strip starts here.
+            'today' => $from->toDateString(),
             // Her own schedule, from the system: today and the six days after it, classes and private sessions.
             'sessions' => $trainer ? $classes()->between($from, $from->addDays(7))->where('status', '!=', ClassSession::CANCELLED)
                 ->orderBy('starts_at')->get()->map(fn ($s) => GymPresenter::session($s)) : [],

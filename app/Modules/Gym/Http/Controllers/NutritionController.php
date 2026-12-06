@@ -45,6 +45,8 @@ class NutritionController extends Controller
             'all' => $request->user()->can('nutrition.view_all'),
             'linked' => $request->user()->can('nutrition.view_all') || $request->user()->trainer !== null,
             // «مواعيدي»: her follow-ups not yet closed — those that have started first (to finish), then the next 7 days.
+            // The club's day (Asia/Muscat), not the phone's: «اليوم» on «مواعيدي».
+            'today' => CarbonImmutable::today()->toDateString(),
             'appointments' => PtSession::with('member:id,full_name,phone')
                 ->whereIn('pt_subscription_id', self::visibleTo($request->user())->select('id'))
                 ->where('status', PtSession::SCHEDULED)
