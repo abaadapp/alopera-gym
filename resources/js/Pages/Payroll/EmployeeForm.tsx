@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { router, useForm } from '@inertiajs/react';
-import { Check, Eye, EyeOff, KeyRound, Plus, Search, ShieldCheck, Sparkles, Trash2, UserRound, Wallet } from 'lucide-react';
+import { Check, Crown, Eye, EyeOff, KeyRound, Plus, Search, ShieldCheck, Sparkles, Trash2, UserRound, Users, Wallet } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
 import { Button, Field, Input, Modal, PageHeader, Select, Textarea, BackLink } from '@/Components/ui';
 import { FormSection, Initials } from '@/Components/Payroll/parts';
@@ -77,6 +77,16 @@ export default function EmployeeForm({ employee, jobTitles, branches, trainers, 
         setShowPassword(true);
     };
     const [addingTitle, setAddingTitle] = useState(false);
+    // «مالك» or «مستخدم»: both get a sign-in account (their attendance and the gate device go by it). The owner's role
+    // is offered to an owner only (the server checks it too); a user's role is chosen below.
+    const ownerRole = access?.roles.find((r) => r.key === 'owner' && r.assignable) ?? null;
+    const kind: 'owner' | 'user' | null = form.data.account_mode !== 'new' ? null : ownerRole && form.data.account_role_id === String(ownerRole.id) ? 'owner' : 'user';
+    const choose = (k: 'owner' | 'user') => form.setData((d) => ({
+        ...d,
+        account_mode: 'new',
+        account_role_id: k === 'owner' ? String(ownerRole?.id ?? '') : d.account_role_id === String(ownerRole?.id) ? '' : d.account_role_id,
+        account_custom: k === 'owner' ? false : d.account_custom,
+    }));
     const setAllowance = (i: number, patch: Partial<Allowance>) => form.setData('allowances', form.data.allowances.map((a, j) => (j === i ? { ...a, ...patch } : a)));
 
     const submit = (e: FormEvent) => {
@@ -106,6 +116,23 @@ export default function EmployeeForm({ employee, jobTitles, branches, trainers, 
                             <p className="truncate text-[12px] text-[#9ca3af]">{employee.job_title ?? 'بلا مسمى'} · {employee.branch ?? 'الفرع الرئيسي'}</p>
                         </div>
                     </div>
+                )}
+
+                {!editing && access && (
+                    <FormSection icon={Users} title="النوع" hint="المالك والمستخدم يدخلان اللوحة بحساب، ويُسجَّل وجههما وإصبعهما على جهاز البوابة من ملفهما بعد الحفظ («على الجهاز»)">
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            {ownerRole && (
+                                <button type="button" onClick={() => choose('owner')} className={cn('rounded-[10px] border p-3 text-start transition-colors', kind === 'owner' ? 'border-[#111] bg-[#f9fafb]' : 'border-[#e5e7eb] hover:bg-[#f9fafb]')}>
+                                    <span className="flex items-center gap-2 text-sm font-medium text-ink"><Crown className="size-4" />مالك</span>
+                                    <span className="mt-1 block text-[12px] text-[#6b7280]">من ملاك النادي: يرى كل شيء في اللوحة، بما فيها المالية والرواتب. الراتب اختياري.</span>
+                                </button>
+                            )}
+                            <button type="button" onClick={() => choose('user')} className={cn('rounded-[10px] border p-3 text-start transition-colors', kind === 'user' ? 'border-[#111] bg-[#f9fafb]' : 'border-[#e5e7eb] hover:bg-[#f9fafb]')}>
+                                <span className="flex items-center gap-2 text-sm font-medium text-ink"><UserRound className="size-4" />مستخدم</span>
+                                <span className="mt-1 block text-[12px] text-[#6b7280]">موظف يدخل اللوحة بدور تختاره في «الدخول والأمان». الراتب اختياري.</span>
+                            </button>
+                        </div>
+                    </FormSection>
                 )}
 
                 <FormSection icon={UserRound} title="البيانات الأساسية" hint="ما يظهر في القوائم والتقارير والكشوف" locked={!can.basic && 'تعديل البيانات الأساسية صلاحية لا تملكها؛ يحفظ هذا النموذج ما تملكه فقط.'}>
@@ -159,11 +186,15 @@ export default function EmployeeForm({ employee, jobTitles, branches, trainers, 
                         {form.data.account_mode === 'new' && (
                             <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
                                 <Field label="بريد الدخول" hint={ownLoginEmail ? 'بريد للدخول غير البريد أعلاه' : 'هو البريد أعلاه — يتغير معه ما لم تغيّره هنا'} error={form.errors.account_email} required><Input dir="ltr" type="email" autoComplete="off" value={form.data.account_email} onChange={(e) => { setOwnLoginEmail(true); form.setData('account_email', e.target.value); }} /></Field>
-                                <Field label="الدور" error={form.errors.account_role_id} required>
-                                    <Select value={form.data.account_role_id} onChange={(e) => form.setData('account_role_id', e.target.value)} placeholder="اختر الدور">
-                                        {access.roles.map((r) => <option key={r.id} value={r.id} disabled={!r.assignable}>{r.name}{!r.assignable ? ' — يفتح ما لا تملكه' : ''}</option>)}
-                                    </Select>
-                                </Field>
+                                {kind === 'owner' ? (
+                                    <Field label="الدور"><p className="flex h-11 items-center gap-2 text-sm font-medium"><Crown className="size-4" />مالك — كل الصلاحيات</p></Field>
+                                ) : (
+                                    <Field label="الدور" error={form.errors.account_role_id} required>
+                                        <Select value={form.data.account_role_id} onChange={(e) => form.setData('account_role_id', e.target.value)} placeholder="اختر الدور">
+                                            {access.roles.filter((r) => r.key !== 'owner').map((r) => <option key={r.id} value={r.id} disabled={!r.assignable}>{r.name}{!r.assignable ? ' — يفتح ما لا تملكه' : ''}</option>)}
+                                        </Select>
+                                    </Field>
+                                )}
                                 <Field label="الفروع المصرح بها" error={form.errors.account_branch_id}>
                                     <Select value={form.data.account_branch_id} onChange={(e) => form.setData('account_branch_id', e.target.value)}>
                                         <option value="">كل الفروع</option>
@@ -190,7 +221,7 @@ export default function EmployeeForm({ employee, jobTitles, branches, trainers, 
                 <FormSection icon={Wallet} title="الراتب" hint="منه يُملأ مسيّر رواتب الشهر — سري، يُقرأ ويُكتب بصلاحية مستقلة، ولا يعدّل أحد راتبه بنفسه"
                     locked={!can.compensation && (confidential ? 'تعديل الرواتب والبيانات البنكية صلاحية لا تملكها؛ تبقى القيم المسجلة كما هي.' : 'قراءة الرواتب صلاحية لا تملكها — يكتبها من يملكها، ولا يتغير ما هو مسجّل بحفظك.')}>
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                        <Field label="الراتب الأساسي" error={form.errors.basic_salary} required><Input dir="ltr" inputMode="decimal" value={form.data.basic_salary} onChange={(e) => form.setData('basic_salary', e.target.value)} /></Field>
+                        <Field label="الراتب الأساسي" hint="اختياري — اتركه فارغًا أو 0 للمالك أو لمن لا يتقاضى راتبًا، ولا يظهر في مسيّر الرواتب" error={form.errors.basic_salary}><Input dir="ltr" inputMode="decimal" placeholder="0" value={form.data.basic_salary} onChange={(e) => form.setData('basic_salary', e.target.value)} /></Field>
                         <Field label="طريقة الصرف" error={form.errors.payment_method}>
                             <Select value={form.data.payment_method} onChange={(e) => form.setData('payment_method', e.target.value)}>
                                 <option value="bank">تحويل بنكي</option>

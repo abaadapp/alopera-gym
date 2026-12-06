@@ -92,3 +92,12 @@ export function fold(text: string): string {
         .toLowerCase()
         .trim();
 }
+
+/**
+ * `today` (a Y-m-d the server sends: the club's day, Asia/Muscat) and the days after it. Day arithmetic in UTC, so
+ * the phone's own clock and time zone change nothing.
+ */
+export function week(today: string, length = 7): string[] {
+    const [y, m, d] = today.split('-').map(Number);
+    return Array.from({ length }, (_, i) => new Date(Date.UTC(y, m - 1, d + i)).toISOString().slice(0, 10));
+}

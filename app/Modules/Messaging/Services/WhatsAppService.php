@@ -2,6 +2,7 @@
 
 namespace App\Modules\Messaging\Services;
 
+use App\Core\Notifications\StaffAlerts;
 use App\Core\Papers\Papers;
 use App\Core\Support\Phone;
 use App\Core\Tenancy\TenantContext;
@@ -405,6 +406,12 @@ final class WhatsAppService
         }
     }
 
+    /** Staff are told a message did not reach a member, so the number can be put right (never stops the caller). */
+    public static function alertUndelivered(Message $message): void
+    {
+        rescue(fn () => app(StaffAlerts::class)->whatsappUndelivered($message), null, false);
+    }
+
     /**
      * A delivery status from WhatsApp. Statuses arrive out of order: a message never moves back (read → delivered);
      * a failure is kept with its reason.
@@ -412,11 +419,15 @@ final class WhatsAppService
     public function applyStatus(Message $message, string $state, ?string $code = null, ?string $error = null): void
     {
         if ($state === 'failed') {
+            $was = $message->status;
             $message->forceFill([
                 'status' => Message::FAILED,
                 'error_code' => $code ?? 'failed',
                 'error_message' => $error !== null ? mb_substr($error, 0, 250) : null,
             ])->save();
+            if ($was !== Message::FAILED) {
+                self::alertUndelivered($message);
+            }
         } elseif (isset(Message::PROGRESS[$state]) && Message::PROGRESS[$state] > (Message::PROGRESS[$message->status] ?? -1) && $message->status !== Message::FAILED) {
             $message->forceFill([
                 'status' => $state,
@@ -538,6 +549,9 @@ final class WhatsAppService
                 CampaignService::refreshCounts($message->campaign_id);
             }
         }), 100);
+        if ($outcome['status'] === Message::FAILED) {
+            self::alertUndelivered($message);
+        }
 
         // A status that came before WhatsApp's answer to the send waited for this id.
         if ($result->ok && $message->provider_message_id) {

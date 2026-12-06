@@ -88,7 +88,7 @@ function InstallBanner() {
 
     return (
         <>
-            <div className="no-print fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 mx-auto flex max-w-xl items-center gap-3 rounded-2xl border border-[#e8e8e8] bg-white p-3 shadow-lg lg:hidden [[data-kb]_&]:hidden">
+            <div data-install-card className="no-print fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 mx-auto flex max-w-xl items-center gap-3 rounded-2xl border border-[#e8e8e8] bg-white p-3 shadow-lg lg:hidden [[data-kb]_&]:hidden">
                 <img src="/brand/alopera-gym-icon-192.png" alt="" className="size-10 shrink-0 rounded-xl border border-[#f0f0f0]" width={40} height={40} />
                 <button type="button" onClick={() => setOpen(true)} className="min-w-0 flex-1 text-start">
                     <span className="block text-sm font-bold text-[#111]">ثبّتي التطبيق على جوالك</span>

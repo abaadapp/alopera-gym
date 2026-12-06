@@ -22,7 +22,11 @@ final class TemplateCatalog
             'label' => 'الترحيب بعضو جديد',
             'category' => 'utility',
             'variables' => ['member_name', 'club_name', 'member_no'],
-            'body' => 'أهلًا {{1}}، يسعدنا انضمامك إلى {{2}}. رقم عضويتك: {{3}}.',
+            // A notice of the account made, not a greeting: Meta refused the warmer text as marketing (2026-12-05).
+            'body' => 'تم تسجيل عضويتك يا {{1}} في {{2}} بنجاح. رقم عضويتك هو {{3}}، يُطلب منك عند الاستقبال وعند حجز الحصص.',
+            'refresh_draft' => true,
+            // Meta refuses a text ending with a value (MetaTemplates::check): the earlier default did.
+            'previous_bodies' => ['أهلًا {{1}}، يسعدنا انضمامك إلى {{2}}. رقم عضويتك: {{3}}.'],
         ],
         'invoice_issued' => [
             'label' => 'إرسال الفاتورة ورابطها',
@@ -83,7 +87,10 @@ final class TemplateCatalog
             'label' => 'تعذّر الدفع الإلكتروني',
             'category' => 'utility',
             'variables' => ['member_name', 'amount', 'payment_link'],
-            'body' => 'مرحبًا {{1}}، لم تكتمل عملية الدفع بمبلغ {{2}}. يمكنك المحاولة مجددًا من هنا: {{3}}',
+            'body' => "مرحبًا {{1}}، لم تكتمل عملية الدفع بمبلغ {{2}}. يمكنك المحاولة مجددًا من الرابط: {{3}}\nشكرًا لك.",
+            'refresh_draft' => true,
+            // Meta refuses a text ending with a value (MetaTemplates::check): the earlier default did.
+            'previous_bodies' => ['مرحبًا {{1}}، لم تكتمل عملية الدفع بمبلغ {{2}}. يمكنك المحاولة مجددًا من هنا: {{3}}'],
         ],
         'membership_activated' => [
             'label' => 'تأكيد الاشتراك',
@@ -113,19 +120,28 @@ final class TemplateCatalog
             'label' => 'تنبيه يوم انتهاء العضوية',
             'category' => 'utility',
             'variables' => ['member_name', 'plan_name', 'ends_on', 'renew_link'],
-            'body' => 'تذكير يا {{1}}: اليوم آخر يوم في اشتراكك في {{2}} ({{3}}). جدد اشتراكك من هنا: {{4}}',
+            'body' => "تذكير يا {{1}}: اليوم آخر يوم في اشتراكك في {{2}} ({{3}}). لتجديد اشتراكك: {{4}}\nشكرًا لك.",
+            'refresh_draft' => true,
+            // Meta refuses a text ending with a value (MetaTemplates::check): the earlier default did.
+            'previous_bodies' => ['تذكير يا {{1}}: اليوم آخر يوم في اشتراكك في {{2}} ({{3}}). جدد اشتراكك من هنا: {{4}}'],
         ],
         'membership_expired' => [
             'label' => 'انتهاء العضوية',
             'category' => 'utility',
             'variables' => ['member_name', 'renew_link'],
-            'body' => 'انتهى اشتراكك يا {{1}}. اشتقنا لك! جدد اشتراكك من هنا: {{2}}',
+            'body' => "انتهى اشتراكك يا {{1}}، واشتقنا لك! يمكنك تجديد اشتراكك من الرابط: {{2}}\nنسعد بعودتك.",
+            'refresh_draft' => true,
+            // Meta refuses a text ending with a value (MetaTemplates::check): the earlier default did.
+            'previous_bodies' => ['انتهى اشتراكك يا {{1}}. اشتقنا لك! جدد اشتراكك من هنا: {{2}}'],
         ],
         'membership_followup' => [
             'label' => 'متابعة بعد انتهاء العضوية',
             'category' => 'marketing',
             'variables' => ['member_name', 'club_name', 'renew_link'],
-            'body' => 'اشتقنا لك يا {{1}} في {{2}}. عُد إلى تمارينك وجدد اشتراكك من هنا: {{3}}',
+            'body' => "اشتقنا لك يا {{1}} في {{2}}. عُد إلى تمارينك وجدد اشتراكك من هنا: {{3}}\nبانتظارك!",
+            'refresh_draft' => true,
+            // Meta refuses a text ending with a value (MetaTemplates::check): the earlier default did.
+            'previous_bodies' => ['اشتقنا لك يا {{1}} في {{2}}. عُد إلى تمارينك وجدد اشتراكك من هنا: {{3}}'],
         ],
         'membership_frozen' => [
             'label' => 'تأكيد التجميد',
@@ -137,7 +153,10 @@ final class TemplateCatalog
             'label' => 'تأكيد الاستئناف',
             'category' => 'utility',
             'variables' => ['member_name', 'ends_on'],
-            'body' => 'تم استئناف اشتراكك يا {{1}}. تاريخ الانتهاء الجديد: {{2}}.',
+            'body' => 'تم استئناف اشتراكك يا {{1}}، وتاريخ انتهائه الجديد {{2}}. نتمنى لك تمرينًا ممتعًا.',
+            'refresh_draft' => true,
+            // Meta refuses a text ending with a value (MetaTemplates::check): the earlier default did.
+            'previous_bodies' => ['تم استئناف اشتراكك يا {{1}}. تاريخ الانتهاء الجديد: {{2}}.'],
         ],
         'booking_confirmed' => [
             'label' => 'تأكيد الحجز',
@@ -167,7 +186,10 @@ final class TemplateCatalog
             'label' => 'تذكير بفاتورة يقترب موعد استحقاقها',
             'category' => 'utility',
             'variables' => ['member_name', 'invoice_number', 'amount', 'due_date', 'days', 'payment_link'],
-            'body' => 'مرحبًا {{1}}، تذكير بأن الفاتورة رقم {{2}} بمبلغ {{3}} تستحق بتاريخ {{4}} (بعد {{5}} يوم). للدفع أو الاطلاع: {{6}}',
+            'body' => "مرحبًا {{1}}، نذكّرك بأن الفاتورة رقم {{2}} بمبلغ {{3}} تستحق بتاريخ {{4}} (بعد {{5}} يوم). للاطلاع والدفع: {{6}}\nشكرًا لك.",
+            'refresh_draft' => true,
+            // Meta refuses a text ending with a value (MetaTemplates::check): the earlier default did.
+            'previous_bodies' => ['مرحبًا {{1}}، تذكير بأن الفاتورة رقم {{2}} بمبلغ {{3}} تستحق بتاريخ {{4}} (بعد {{5}} يوم). للدفع أو الاطلاع: {{6}}'],
         ],
         'invoice_overdue' => [
             'label' => 'تذكير بفاتورة متأخرة',
@@ -186,7 +208,10 @@ final class TemplateCatalog
             'label' => 'تنبيه لصاحبة العمل',
             'category' => 'utility',
             'variables' => ['alert_title', 'alert_detail'],
-            'body' => 'تنبيه من نظام النادي — {{1}}: {{2}} التفاصيل في لوحة التحكم.',
+            'body' => 'تنبيه من نظام النادي بخصوص {{1}}. التفاصيل: {{2}}. راجع لوحة التحكم للمزيد.',
+            'refresh_draft' => true,
+            // Meta refuses a text ending with a value (MetaTemplates::check): the earlier default did.
+            'previous_bodies' => ['تنبيه من نظام النادي — {{1}}: {{2}} التفاصيل في لوحة التحكم.'],
         ],
         // A gift sent to its recipient once its invoice is paid in full (#192): a membership plan, a personal-training
         // or a nutrition package. To a number that is not a member's: confirmed by the recipient's own message from it
@@ -238,6 +263,12 @@ final class TemplateCatalog
             'refresh_draft' => true,
         ],
     ];
+
+    /** What the message is for, as staff read it («الترحيب بعضو جديد»), or null for one not in the catalogue. */
+    public static function label(?string $key): ?string
+    {
+        return $key !== null ? (self::EVENTS[$key]['label'] ?? null) : null;
+    }
 
     /** The kind of header the event's template carries (document: the invoice's PDF), or null. */
     public static function header(?string $key): ?string
