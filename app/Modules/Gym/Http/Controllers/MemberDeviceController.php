@@ -6,6 +6,7 @@ use App\Core\Tenancy\TenantRule;
 use App\Http\Controllers\Controller;
 use App\Modules\Gym\Access\ZkPush\ZkPushCommands;
 use App\Modules\Gym\Models\AccessDevice;
+use App\Modules\Gym\Models\DeviceCommand;
 use App\Modules\Gym\Models\Member;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -29,6 +30,21 @@ class MemberDeviceController extends Controller
         abort_unless($device instanceof AccessDevice, 422, 'هذا الجهاز لا يسجّل المشتركين.');
 
         $commands->enroll($device, $member, $request->user());
+
+        return response()->json($this->state($member->refresh()));
+    }
+
+    /** «إعادة تعيين البصمة»: the face, the finger or both taken again over the old ones, on a device the member is on. */
+    public function reenroll(Request $request, Member $member, ZkPushCommands $commands): JsonResponse
+    {
+        $data = $request->validate([
+            'device_id' => ['required', 'integer', TenantRule::exists('gym_access_devices')],
+            'part' => ['required', 'in:'.implode(',', array_keys(DeviceCommand::RESET_PARTS))],
+        ]);
+        $device = ZkPushCommands::devicesFor($member)->firstWhere('id', (int) $data['device_id']);
+        abort_unless($device instanceof AccessDevice, 422, 'هذا الجهاز لا يسجّل المشتركين.');
+
+        $commands->reenroll($device, $member, $data['part'], $request->user());
 
         return response()->json($this->state($member->refresh()));
     }

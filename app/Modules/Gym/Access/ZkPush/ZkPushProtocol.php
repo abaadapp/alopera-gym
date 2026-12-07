@@ -188,14 +188,15 @@ final class ZkPushProtocol
 
     /**
      * The wire line of a command, `C:<id>:<command>`, fields separated by tabs. An enrollment never overwrites a print
-     * the device already holds (OVERWRITE=0) and gives the person three tries.
+     * the device already holds (OVERWRITE=0) and gives the person three tries; «إعادة تعيين البصمة» ($overwrite) writes
+     * the new face or finger over the old one (OVERWRITE=1, not yet tried on the club's device: docs/DEVICES.md).
      *
      * The user line is the attendance protocol's documented form; ENROLL_BIO (face) and ENROLL_FP (finger) were
      * confirmed on the club's SpeedFace-V5L on 2026-12-05. Suspend sends the same user with a secret password and a
      * verification mode that needs it (self::suspended); resume sends them as added. Which mode the firmware honours is
      * what the device test shows: the setting changes on the server, without a deploy.
      */
-    public static function command(int $id, string $kind, string $pin, string $name = ''): string
+    public static function command(int $id, string $kind, string $pin, string $name = '', bool $overwrite = false): string
     {
         if (isset(self::DEVICE_COMMANDS[$kind])) {
             return 'C:'.$id.':'.self::DEVICE_COMMANDS[$kind];
@@ -210,8 +211,8 @@ final class ZkPushProtocol
             'suspend' => 'DATA UPDATE USERINFO '.self::fields(array_merge(self::user($pin, $name), self::suspended())),
             // The user as the add sends them: their own verification again, no password.
             'resume' => 'DATA UPDATE USERINFO '.self::fields(self::user($pin, $name)),
-            'enroll_face' => 'ENROLL_BIO '.self::fields(['TYPE' => (string) self::FACE_TYPE, 'NO' => '0', 'PIN' => $pin, 'RETRY' => '3', 'OVERWRITE' => '0']),
-            'enroll_finger' => 'ENROLL_FP '.self::fields(['PIN' => $pin, 'FID' => (string) self::FINGER, 'RETRY' => '3', 'OVERWRITE' => '0']),
+            'enroll_face' => 'ENROLL_BIO '.self::fields(['TYPE' => (string) self::FACE_TYPE, 'NO' => '0', 'PIN' => $pin, 'RETRY' => '3', 'OVERWRITE' => $overwrite ? '1' : '0']),
+            'enroll_finger' => 'ENROLL_FP '.self::fields(['PIN' => $pin, 'FID' => (string) self::FINGER, 'RETRY' => '3', 'OVERWRITE' => $overwrite ? '1' : '0']),
             default => throw new \InvalidArgumentException('Not a command the system sends.'),
         };
 
