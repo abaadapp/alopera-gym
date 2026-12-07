@@ -100,7 +100,7 @@ class PortalAuthController extends Controller
                 'source' => $chat ? 'whatsapp' : 'website',
                 'marketing_opt_in' => (bool) ($data['marketing_opt_in'] ?? false),
                 'whatsapp_opt_in' => true,
-            ] + ($chat ? ['message_language' => SiteLanguage::current()] : []), $data['password']);
+            ] + ($chat ? ['message_language' => SiteLanguage::messageLanguage()] : []), $data['password']);
             if ($chat) {
                 $chat->forceFill(['member_id' => $member->id])->save();
                 WhatsAppAssistant::forgetJoin($chat);

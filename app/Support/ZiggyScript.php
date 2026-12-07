@@ -16,8 +16,8 @@ class ZiggyScript extends Script
     public function __toString(): string
     {
         $domains = app(SiteDomains::class);
-        $english = SiteLanguage::isEnglish();
-        if (! $domains->enabled() && ! $english) {
+        $prefixed = SiteLanguage::isPrefixed();
+        if (! $domains->enabled() && ! $prefixed) {
             return parent::__toString();
         }
 
@@ -26,7 +26,7 @@ class ZiggyScript extends Script
             $data['routes'] = self::addresses($data['routes'], $domains);
             $data['defaults'] = (object) array_diff_key((array) $data['defaults'], ['club' => true]);
         }
-        if ($english) {
+        if ($prefixed) {
             $data['routes'] = self::inLanguage($data['routes'], SiteLanguage::current());
         }
         $json = json_encode($data);
@@ -37,7 +37,7 @@ class ZiggyScript extends Script
     }
 
     /**
-     * A page served in English builds English links (/en/plans): the website and portal routes get the language
+     * A page served in English or Urdu builds links in its language (/en/plans, /ur/plans): the website and portal routes get the language
      * after the club (c/{club}/en/plans) or, on the club's domain, at the front (en/plans). See SiteLocale.
      *
      * @param  array<string, array<string, mixed>>  $routes

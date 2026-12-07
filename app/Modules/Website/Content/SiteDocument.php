@@ -70,9 +70,13 @@ final class SiteDocument
         }
         $doc['announcement'] = $this->text($input['announcement'] ?? '', 200, 'doc.announcement', false);
         $doc['sections'] = $this->sections($input['sections'] ?? null);
-        // The English words of the same site (SiteTranslation): one document, so both languages are saved, previewed,
-        // published and restored together.
-        $doc['en'] = $this->translation($doc, is_array($input['en'] ?? null) ? $input['en'] : []);
+        // The English and Urdu words of the same site (SiteTranslation): one document, so every language is saved,
+        // previewed, published and restored together. Urdu is written once by us for the owner (#280), not in the
+        // editor: it is kept as it comes back, within the same limits, and left out when there is none.
+        $doc['en'] = $this->translation($doc, is_array($input['en'] ?? null) ? $input['en'] : [], 'en');
+        if (($urdu = $this->translation($doc, is_array($input['ur'] ?? null) ? $input['ur'] : [], 'ur')) !== []) {
+            $doc['ur'] = $urdu;
+        }
 
         $this->checkImages();
         if ($this->errors !== []) {
@@ -93,23 +97,23 @@ final class SiteDocument
      * @param  array<string, mixed>  $raw
      * @return array<string, mixed>
      */
-    private function translation(array $doc, array $raw): array
+    private function translation(array $doc, array $raw, string $locale): array
     {
         $out = [];
         foreach (self::chromeFields() as $part => $fields) {
-            $words = $this->words($fields, is_array($doc[$part] ?? null) ? $doc[$part] : [], is_array($raw[$part] ?? null) ? $raw[$part] : [], "doc.en.$part");
+            $words = $this->words($fields, is_array($doc[$part] ?? null) ? $doc[$part] : [], is_array($raw[$part] ?? null) ? $raw[$part] : [], "doc.$locale.$part");
             if ($words !== []) {
                 $out[$part] = $words;
             }
         }
-        $announcement = $this->text($raw['announcement'] ?? '', 200, 'doc.en.announcement', false);
+        $announcement = $this->text($raw['announcement'] ?? '', 200, "doc.$locale.announcement", false);
         if ($announcement !== '') {
             $out['announcement'] = $announcement;
         }
         $given = is_array($raw['sections'] ?? null) ? $raw['sections'] : [];
         $sections = [];
         foreach ($doc['sections'] as $i => $section) {
-            $words = $this->words(SectionTypes::get($section['type'])['fields'], $section['data'], is_array($given[$section['id']] ?? null) ? $given[$section['id']] : [], "doc.en.sections.$i.data");
+            $words = $this->words(SectionTypes::get($section['type'])['fields'], $section['data'], is_array($given[$section['id']] ?? null) ? $given[$section['id']] : [], "doc.$locale.sections.$i.data");
             if ($words !== []) {
                 $sections[$section['id']] = $words;
             }

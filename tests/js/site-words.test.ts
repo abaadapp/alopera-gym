@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { tr } from '@/lib/i18n';
-import { setLocale } from '@/lib/locale';
-import { date, dayCount, money, time } from '@/lib/format';
+import { currentLocale, setLocale } from '@/lib/locale';
+import { date, dayCount, dayName, money, time } from '@/lib/format';
 import { normalizeDoc } from '@/lib/site-builder';
 import { getWord, setWord, wordGroups } from '@/lib/site-words';
 import type { SectionTypeSchema, SiteDoc } from '@/types/site';
@@ -95,5 +95,21 @@ describe('the page language', () => {
         expect(time('18:30')).toBe('6:30 PM');
         expect(dayCount(1)).toBe('1 day');
         expect(money('25')).toBe('25.000 OMR');
+        setLocale('ur');
+        expect(date('2026-11-10')).toBe('10 نومبر 2026');
+        expect(dayName('2026-12-07')).toBe('پیر 7 دسمبر');
+        expect(time('18:30')).toBe('6:30 PM');
+        expect(dayCount(3)).toBe('3 دن');
+        expect(money('25')).toBe('25.000 OMR');
+    });
+
+    it('gives Urdu on the Urdu site, right to left, and English for a phrase with no Urdu yet', () => {
+        setLocale('ur');
+        expect(tr('القائمة')).toBe('مینو');
+        expect(tr('السلة (:count)', { count: 2 })).toBe('کارٹ (2)');
+        expect(tr('نص لا ترجمة له')).toBe('نص لا ترجمة له');
+        expect(document.documentElement.dir).toBe('rtl');
+        expect(document.documentElement.lang).toBe('ur');
+        expect(currentLocale()).toBe('ur');
     });
 });

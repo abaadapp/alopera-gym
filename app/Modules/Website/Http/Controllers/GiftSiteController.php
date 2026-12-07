@@ -76,9 +76,9 @@ class GiftSiteController extends Controller
         return [
             'id' => $package->id,
             'kind' => $kind,
-            'kind_label' => SiteLanguage::isEnglish() ? GiftMembership::KIND_LABELS_EN[$kind] : GiftMembership::KIND_LABELS[$kind],
-            'name' => SiteLanguage::pick($package->name, $package->name_en),
-            'description' => SiteLanguage::pick($package->description, $package->description_en),
+            'kind_label' => SiteLanguage::label(GiftMembership::KIND_LABELS[$kind], GiftMembership::KIND_LABELS_EN[$kind]),
+            'name' => SiteLanguage::pick($package->name, $package->name_en, $package->name_ur),
+            'description' => SiteLanguage::pick($package->description, $package->description_en, $package->description_ur),
             'price' => (string) $package->price,
             'sessions_count' => (int) $package->sessions_count,
             'session_minutes' => (int) $package->session_minutes,
@@ -122,8 +122,8 @@ class GiftSiteController extends Controller
             'whatsapp' => $this->whatsappState(),
             'terms' => $this->terms(),
             // The message's language starts as the page's; the giver may pick the other one.
-            'message_language' => SiteLanguage::isEnglish() ? 'en' : 'ar',
-        ], __('إهداء باقة :name', ['name' => SiteLanguage::pick($item->name, $item->name_en)]));
+            'message_language' => SiteLanguage::messageLanguage(),
+        ], __('إهداء باقة :name', ['name' => SiteLanguage::pick($item->name, $item->name_en, $item->name_ur)]));
     }
 
     public function store(Request $request, int $plan, OnlinePaymentService $online): HttpResponse|RedirectResponse
@@ -160,7 +160,7 @@ class GiftSiteController extends Controller
             'giver_email' => $data['giver_email'] ?? null,
             'recipient_name' => $data['recipient_name'],
             'recipient_phone' => $data['recipient_phone'],
-            'message_language' => $data['message_language'] ?? (SiteLanguage::isEnglish() ? 'en' : 'ar'),
+            'message_language' => $data['message_language'] ?? (SiteLanguage::messageLanguage()),
             'is_anonymous' => (bool) ($data['is_anonymous'] ?? false),
         ], 'site'));
         $request->session()->push(self::BOUGHT, $gift->id);
@@ -186,7 +186,7 @@ class GiftSiteController extends Controller
             'gift' => $this->card($gift),
             'token' => $token,
             'recipient_phone' => $gift->recipient_phone,
-            'verification' => (fn (array $v) => ['refusal_text' => $v['refusal_text'] !== null ? SiteLanguage::word($v['refusal_text']) : null] + $v)($whatsapp->verification($gift, SiteLanguage::isEnglish())),
+            'verification' => (fn (array $v) => ['refusal_text' => $v['refusal_text'] !== null ? SiteLanguage::word($v['refusal_text']) : null] + $v)($whatsapp->verification($gift, SiteLanguage::messageLanguage() === 'en')),
             'total' => $gift->invoice?->balance(),
             'can_pay' => $gift->phoneVerified() && $online->available() && (bool) $gift->invoice?->isOpen(),
             'online_payments' => $online->available(),
@@ -286,7 +286,7 @@ class GiftSiteController extends Controller
             'gift' => $this->card($gift),
             'token' => $token,
             'link' => $gift->paid_at ? $this->links->card($gift) : null,
-            'whatsapp' => $redeemable ? $this->links->whatsapp($gift, SiteLanguage::isEnglish()) : null,
+            'whatsapp' => $redeemable ? $this->links->whatsapp($gift, SiteLanguage::messageLanguage() === 'en') : null,
             'claim_url' => $redeemable ? route('site.gift.claim', ['token' => $token]) : null,
             // The buyer, back before the webhook or after leaving the checkout: finish paying on the invoice's pay page,
             // or first confirm the recipient's number (the website's gift is paid only after that).
@@ -398,8 +398,8 @@ class GiftSiteController extends Controller
     private function card(GiftMembership $gift): array
     {
         $snapshot = $gift->plan_snapshot ?? [];
-        $english = SiteLanguage::isEnglish();
-        $language = $english ? 'en' : 'ar';
+        // The gift keeps its item's Arabic and English words: the Urdu page shows the English.
+        $language = SiteLanguage::messageLanguage();
 
         return [
             'status' => $gift->displayStatus(),
@@ -409,7 +409,7 @@ class GiftSiteController extends Controller
             'message' => $gift->message,
             // What is given: a club membership, or a training / nutrition package with its sessions and validity.
             'kind' => $gift->kind(),
-            'kind_label' => $english ? GiftMembership::KIND_LABELS_EN[$gift->kind()] : GiftMembership::KIND_LABELS[$gift->kind()],
+            'kind_label' => SiteLanguage::label(GiftMembership::KIND_LABELS[$gift->kind()], GiftMembership::KIND_LABELS_EN[$gift->kind()]),
             'plan_name' => $gift->itemName($language),
             'duration_label' => $gift->itemDuration($language),
             'package' => $gift->isPackage() ? [

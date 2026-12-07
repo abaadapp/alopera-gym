@@ -54,7 +54,7 @@ class ShopController extends Controller
 
         return $this->sitePage('shop', 'Site/Shop', [
             'products' => $products->map(fn (Product $p) => $this->product($p, $addons[$p->id])),
-            'categories' => ProductCategory::whereIn('id', $products->pluck('product_category_id')->filter()->unique())->ordered()->get(['name', 'name_en'])->map(fn ($c) => SiteLanguage::pick($c->name, $c->name_en))->values(),
+            'categories' => ProductCategory::whereIn('id', $products->pluck('product_category_id')->filter()->unique())->ordered()->get(['name', 'name_en', 'name_ur'])->map(fn ($c) => SiteLanguage::pick($c->name, $c->name_en, $c->name_ur))->values(),
             'currency' => $this->tenants->require()->currency,
         ]);
     }
@@ -66,9 +66,9 @@ class ShopController extends Controller
 
         return $this->page('Site/ShopProduct', [
             'product' => $this->product($product->load('category:id,name,name_en'), $this->addons->map([$product], 'website', true)[$product->id])
-                + ['description' => SiteLanguage::pick($product->description, $product->description_en), 'photos' => $product->imageUrls()],
+                + ['description' => SiteLanguage::pick($product->description, $product->description_en, $product->description_ur), 'photos' => $product->imageUrls()],
             'currency' => $this->tenants->require()->currency,
-        ], SiteLanguage::pick($product->name, $product->name_en), ($d = SiteLanguage::pick($product->description, $product->description_en)) ? mb_substr($d, 0, 160) : null, $product->imageUrl());
+        ], SiteLanguage::pick($product->name, $product->name_en, $product->name_ur), ($d = SiteLanguage::pick($product->description, $product->description_en, $product->description_ur)) ? mb_substr($d, 0, 160) : null, $product->imageUrl());
     }
 
     public function cart(): Response
@@ -245,9 +245,9 @@ class ShopController extends Controller
 
         return [
             'id' => $p->id,
-            'name' => SiteLanguage::pick($p->name, $p->name_en),
+            'name' => SiteLanguage::pick($p->name, $p->name_en, $p->name_ur),
             'price' => $p->price,
-            'category' => SiteLanguage::pick($p->category?->name, $p->category?->name_en),
+            'category' => SiteLanguage::pick($p->category?->name, $p->category?->name_en, $p->category?->name_ur),
             'image_url' => $p->imageUrl(),
             'thumb_url' => $p->thumbUrl(),
             'in_stock' => $available === null || $available >= 1,
