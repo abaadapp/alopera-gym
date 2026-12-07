@@ -53,6 +53,7 @@ Route::post('/members/{member}/portal-password', [MemberController::class, 'port
 Route::get('/members/{member}/device-enrollment', [MemberDeviceController::class, 'show'])->middleware('can:members.manage')->name('members.device-enrollment');
 Route::post('/members/{member}/device-enrollment', [MemberDeviceController::class, 'store'])->middleware(['can:members.manage', 'throttle:20,1'])->name('members.device-enrollment.store');
 Route::post('/members/{member}/device-access', [MemberDeviceController::class, 'access'])->middleware(['can:members.manage', 'throttle:20,1'])->name('members.device-access');
+Route::post('/members/{member}/device-reenroll', [MemberDeviceController::class, 'reenroll'])->middleware(['can:members.manage', 'throttle:20,1'])->name('members.device-reenroll');
 Route::post('/members/{member}/enroll', [MemberController::class, 'enroll'])->middleware('can:members.manage')->name('members.enroll');
 Route::post('/members/{member}/rotate-qr', [MemberController::class, 'rotateQr'])->middleware('can:members.manage')->name('members.rotate-qr');
 

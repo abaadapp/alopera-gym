@@ -105,12 +105,12 @@ final class ZkPushCommands
      * @param  list<string>  $kinds  the commands of this round, in order
      * @return Collection<int, DeviceCommand>
      */
-    private function queueEnrollment(AccessDevice $device, string $holderType, int $holderId, callable $pin, ?User $by, string $running, array $kinds = DeviceCommand::ENROLLMENT): Collection
+    private function queueEnrollment(AccessDevice $device, string $holderType, int $holderId, callable $pin, ?User $by, string $running, array $kinds = DeviceCommand::ENROLLMENT, bool $overwrite = false): Collection
     {
         self::takesCommands($device);
         $column = $holderType === 'member' ? 'member_id' : 'user_id';
 
-        return DB::transaction(function () use ($device, $holderType, $holderId, $pin, $by, $running, $column, $kinds) {
+        return DB::transaction(function () use ($device, $holderType, $holderId, $pin, $by, $running, $column, $kinds, $overwrite) {
             AccessDevice::whereKey($device->id)->lockForUpdate()->first();
             if (DeviceCommand::where('access_device_id', $device->id)->where($column, $holderId)->whereIn('kind', DeviceCommand::ENROLLMENT)->whereIn('status', DeviceCommand::OPEN)->exists()) {
                 throw new BusinessRuleException('device.enrollment_running', $running);
@@ -125,9 +125,70 @@ final class ZkPushCommands
 
             return collect($kinds)->map(fn (string $kind) => DeviceCommand::create([
                 'access_device_id' => $device->id, $column => $holderId, 'created_by' => $by?->id,
-                'kind' => $kind, 'pin' => $pin, 'status' => DeviceCommand::QUEUED,
+                'kind' => $kind, 'pin' => $pin, 'overwrite' => $overwrite, 'status' => DeviceCommand::QUEUED,
             ]));
         });
+    }
+
+    /**
+     * «إعادة تعيين البصمة» for a member already on the device (owner's decision, 2026-12-07): the face, the finger or
+     * both taken again over the old ones. No «add» is sent, so their user on the device and any suspend stay as they
+     * are. The same rules as the first enrollment: a paid membership, and one round at a time.
+     *
+     * @param  'face'|'finger'|'both'  $part
+     * @return Collection<int, DeviceCommand>
+     */
+    public function reenroll(AccessDevice $device, Member $member, string $part, ?User $by): Collection
+    {
+        self::takesCommands($device);
+        if (! $member->hasPaidMembership()) {
+            throw new BusinessRuleException('device.no_membership', Member::NO_MEMBERSHIP_TO_ENROLL);
+        }
+        $pin = self::devicePin($member);
+        if ($pin === null) {
+            throw new BusinessRuleException('device.not_on_device', 'المشترك غير مسجّل على جهاز البوابة بعد: فعّله أولًا.');
+        }
+
+        return $this->queueEnrollment($device, 'member', $member->id, fn () => $pin, $by, 'تسجيل هذا المشترك على الجهاز جارٍ الآن.', DeviceCommand::RESET_PARTS[$part], true);
+    }
+
+    /**
+     * «إعادة تعيين البصمة» for a staff member on the device, as for a member (reenroll): only her face or finger, never
+     * her user on the device.
+     *
+     * @param  'face'|'finger'|'both'  $part
+     * @return Collection<int, DeviceCommand>
+     */
+    public function reenrollStaff(AccessDevice $device, User $user, string $part, ?User $by): Collection
+    {
+        if (! self::staffOnDevice($user)) {
+            throw new BusinessRuleException('device.not_on_device', 'الموظف غير مسجّل على جهاز البوابة بعد: سجّله أولًا.');
+        }
+
+        return $this->queueEnrollment($device, 'user', $user->id, fn () => self::staffPinFor($user), $by, 'تسجيل هذا الموظف على الجهاز جارٍ الآن.', DeviceCommand::RESET_PARTS[$part], true);
+    }
+
+    /**
+     * The latest «إعادة تعيين البصمة» of a holder newer than $after, command by command: its last command, and the face
+     * just before it on the same device when that was part of the same reset (both). Null when there is none.
+     *
+     * @return list<array<string, mixed>>|null
+     */
+    private static function resetRound(string $column, int $holderId, int $after): ?array
+    {
+        $last = DeviceCommand::where($column, $holderId)->where('overwrite', true)->where('id', '>', $after)->latest('id')->first();
+        if (! $last) {
+            return null;
+        }
+        $ids = [$last->id];
+        if ($last->kind === 'enroll_finger') {
+            $before = DeviceCommand::where($column, $holderId)->where('access_device_id', $last->access_device_id)->where('id', '<', $last->id)->latest('id')->first();
+            if ($before && $before->overwrite && $before->kind === 'enroll_face') {
+                array_unshift($ids, $before->id);
+            }
+        }
+
+        return DeviceCommand::with('device:id,name')->whereIn('id', $ids)->orderBy('id')->get()->map(fn (DeviceCommand $c) => self::row($c))->all();
     }
 
     /**
@@ -200,7 +261,7 @@ final class ZkPushCommands
         }
         $this->devices->note('command_sent', $device, $serial, $ip, ['command' => $sent->id, 'kind' => $sent->kind, 'pin' => $sent->pin], quiet: false);
 
-        return ZkPushProtocol::command($sent->id, $sent->kind, $sent->pin, (string) ($sent->member?->full_name ?? $sent->user?->name));
+        return ZkPushProtocol::command($sent->id, $sent->kind, $sent->pin, (string) ($sent->member?->full_name ?? $sent->user?->name), (bool) $sent->overwrite);
     }
 
     /**
@@ -239,12 +300,17 @@ final class ZkPushCommands
     public static function progress(Member $member): array
     {
         $last = DeviceCommand::where('member_id', $member->id)->where('kind', 'user')->latest('id')->first();
+        // A «إعادة تعيين البصمة» newer than the enrollment is what the card follows.
+        $reset = self::resetRound('member_id', $member->id, (int) $last?->id);
+        if ($reset !== null) {
+            return $reset;
+        }
         if (! $last) {
             return [];
         }
 
         return DeviceCommand::with('device:id,name')->where('member_id', $member->id)->where('access_device_id', $last->access_device_id)
-            ->whereIn('kind', DeviceCommand::ENROLLMENT)->where('id', '>=', $last->id)->orderBy('id')->limit(count(DeviceCommand::ENROLLMENT))->get()
+            ->whereIn('kind', DeviceCommand::ENROLLMENT)->where('overwrite', false)->where('id', '>=', $last->id)->orderBy('id')->limit(count(DeviceCommand::ENROLLMENT))->get()
             ->map(fn (DeviceCommand $c) => self::row($c))->all();
     }
 
@@ -327,17 +393,22 @@ final class ZkPushCommands
     public static function staffProgress(User $user): array
     {
         // Every round takes the face; a round for a number linked by hand has no «add» before it.
-        $face = DeviceCommand::where('user_id', $user->id)->where('kind', 'enroll_face')->latest('id')->first();
+        $face = DeviceCommand::where('user_id', $user->id)->where('kind', 'enroll_face')->where('overwrite', false)->latest('id')->first();
+        // A «إعادة تعيين البصمة» newer than the enrollment is what the card follows.
+        $reset = self::resetRound('user_id', $user->id, (int) $face?->id);
+        if ($reset !== null) {
+            return $reset;
+        }
         if (! $face) {
             return [];
         }
-        $same = fn () => DeviceCommand::where('user_id', $user->id)->where('access_device_id', $face->access_device_id);
+        $same = fn () => DeviceCommand::where('user_id', $user->id)->where('access_device_id', $face->access_device_id)->where('overwrite', false);
         $earlierFace = (int) $same()->where('kind', 'enroll_face')->where('id', '<', $face->id)->max('id');
         $start = $same()->where('kind', 'user')->where('id', '<', $face->id)->where('id', '>', $earlierFace)->max('id') ?? $face->id;
         $finger = $same()->where('kind', 'enroll_finger')->where('id', '>', $face->id)->min('id') ?? $face->id;
 
         return DeviceCommand::with('device:id,name')->where('user_id', $user->id)->where('access_device_id', $face->access_device_id)
-            ->whereIn('kind', DeviceCommand::ENROLLMENT)->whereBetween('id', [$start, $finger])->orderBy('id')->get()
+            ->whereIn('kind', DeviceCommand::ENROLLMENT)->where('overwrite', false)->whereBetween('id', [$start, $finger])->orderBy('id')->get()
             ->map(fn (DeviceCommand $c) => self::row($c))->all();
     }
 
@@ -452,7 +523,8 @@ final class ZkPushCommands
     private static function row(DeviceCommand $c): array
     {
         return [
-            'id' => $c->id, 'kind' => $c->kind, 'label' => ($c->user_id ? DeviceCommand::STAFF_KINDS[$c->kind] ?? null : null) ?? DeviceCommand::KINDS[$c->kind] ?? $c->kind,
+            'id' => $c->id, 'kind' => $c->kind, 'label' => ($c->overwrite ? DeviceCommand::RESET_KINDS[$c->kind] ?? null : null)
+                ?? ($c->user_id ? DeviceCommand::STAFF_KINDS[$c->kind] ?? null : null) ?? DeviceCommand::KINDS[$c->kind] ?? $c->kind,
             'status' => $c->status, 'status_label' => DeviceCommand::STATUS_LABELS[$c->status] ?? $c->status,
             'return_code' => $c->return_code, 'pin' => $c->pin, 'device' => $c->device?->name,
         ];
