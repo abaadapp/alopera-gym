@@ -442,7 +442,8 @@ final class ZkPushCommands
         $taken = DeviceCommand::whereIn('user_id', $withPin)->where('status', DeviceCommand::DONE)->whereIn('kind', ['enroll_face', 'enroll_finger'])
             ->selectRaw('user_id, access_device_id, count(distinct kind) as kinds')->groupBy('user_id', 'access_device_id')->get()
             ->filter(fn ($row) => (int) $row->kinds === 2)->pluck('user_id')->map(fn ($id) => (int) $id)->all();
-        $enrolledFromHere = DeviceCommand::whereIn('user_id', $withPin)->whereIn('kind', DeviceCommand::ENROLLMENT)
+        // A reset (overwrite) is not an enrollment from here: a number linked by hand stays on the device after one.
+        $enrolledFromHere = DeviceCommand::whereIn('user_id', $withPin)->whereIn('kind', DeviceCommand::ENROLLMENT)->where('overwrite', false)
             ->distinct()->pluck('user_id')->map(fn ($id) => (int) $id)->all();
         $lastAccess = DeviceCommand::whereIn('id', DeviceCommand::selectRaw('max(id)')->whereIn('user_id', $withPin)
             ->whereIn('kind', DeviceCommand::ACCESS)->where('status', '!=', DeviceCommand::CANCELLED)->groupBy('user_id'))

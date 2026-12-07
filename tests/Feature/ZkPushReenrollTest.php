@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Modules\Gym\Access\ZkPush\ZkPushCommands;
+use App\Modules\Gym\Models\AccessCredential;
 use App\Modules\Gym\Models\AccessDevice;
 use App\Modules\Gym\Models\DeviceCommand;
 use App\Modules\Gym\Models\Member;
@@ -216,5 +217,24 @@ class ZkPushReenrollTest extends TestCase
         $this->asTenant($club, fn () => $file->forceFill(['status' => 'terminated'])->save());
         $this->actingAs($owner)->postJson(route('club.employees.device-reenroll', $file), ['device_id' => $device->id, 'part' => 'face'])->assertStatus(422);
         $this->assertSame(0, $this->asTenant($club, fn () => DeviceCommand::where('overwrite', true)->count()));
+    }
+
+    public function test_a_staff_member_linked_by_hand_stays_on_the_device_after_a_reset(): void
+    {
+        $club = $this->club();
+        $device = $this->pushDevice($club);
+        $owner = $this->owner($club);
+        $account = $this->staff($club, 'reception', ['name' => 'هند']);
+        $file = $this->asTenant($club, fn () => Employee::create(['name' => 'هند', 'user_id' => $account->id, 'basic_salary' => '300.000', 'status' => 'active', 'payment_method' => 'cash']));
+        $this->asTenant($club, fn () => AccessCredential::create(['holder_type' => 'user', 'holder_id' => $account->id, 'type' => 'fingerprint', 'identifier' => '555', 'label' => 'جهاز البصمة']));
+
+        $this->actingAs($owner)->postJson(route('club.employees.device-reenroll', $file), ['device_id' => $device->id, 'part' => 'finger'])
+            ->assertOk()->assertJsonPath('on_device', true);
+        $line = $this->poll();
+        $this->assertStringContainsString('PIN=555', $line);
+        $this->report($this->idOf($line), -1);
+
+        $this->actingAs($owner)->getJson(route('club.employees.device-enrollment', $file))->assertJsonPath('on_device', true);
+        $this->actingAs($owner)->postJson(route('club.employees.device-reenroll', $file), ['device_id' => $device->id, 'part' => 'finger'])->assertOk();
     }
 }
