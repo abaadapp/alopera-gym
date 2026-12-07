@@ -87,15 +87,15 @@ class ClientSetupTest extends TestCase
             // Plans: five regular, three opening offers, prices to three decimals, the hour pass at the door only.
             $this->assertSame(['2.000', '5.000', '10.000', '25.000', '15.000'], MembershipPlan::where('category', 'regular')->where('is_active', true)->orderBy('sort')->pluck('price')->all());
             $this->assertSame(['60.000', '110.000', '180.000'], MembershipPlan::where('category', 'offer')->orderBy('sort')->pluck('price')->all());
-            $hour = MembershipPlan::where('name', 'ساعة واحدة')->first();
+            $hour = MembershipPlan::where('name', 'اشتراك الساعة')->first();
             $this->assertSame(['hour', 1, 'gym'], [$hour->duration_unit, (int) $hour->duration_value, $hour->type]);
-            $this->assertSame('Diamond', MembershipPlan::where('name', 'الماسية')->value('name_en'));
+            $this->assertSame('Diamond Package', MembershipPlan::where('name', 'الماسية')->value('name_en'));
             $demo = MembershipPlan::where('name', 'بلس')->first();
             $this->assertFalse($demo->is_active);
             $this->assertFalse($demo->is_public);
 
             // Packages: private training without a validity, five nutrition packages; the group note on three.
-            $pt = PtPackage::where('name', 'التدريب الشخصي')->first();
+            $pt = PtPackage::where('name', 'باقة التدريب الشخصي')->first();
             $this->assertSame([12, '100.000', 'training', null], [(int) $pt->sessions_count, $pt->price, $pt->service, $pt->validity_days]);
             $this->assertSame(5, PtPackage::where('service', 'nutrition')->count());
             $this->assertSame(['الباقة البرونزية', 'الباقة الفضية', 'الباقة الذهبية'], PtPackage::where('whatsapp_group', true)->orderBy('sort')->pluck('name')->all());
@@ -148,7 +148,7 @@ class ClientSetupTest extends TestCase
         $this->artisan('gym:client-setup', ['--apply' => true])->assertSuccessful();
         $after = $this->counts();
         $this->asTenant($this->club, function () {
-            MembershipPlan::where('name', 'شهر')->update(['price' => '27.000']);
+            MembershipPlan::where('name', 'الاشتراك الشهري الشامل')->update(['price' => '27.000']);
             Trainer::create(['name' => 'مدربة جديدة']);
             ClassSchedule::whereHas('program', fn ($q) => $q->where('name', 'ستيب'))->where('weekday', 0)->where('starts_at', '09:00:00')->update(['capacity' => 20, 'is_active' => true]);
         });
@@ -159,7 +159,7 @@ class ClientSetupTest extends TestCase
         $this->assertSame($after['plans'], $this->counts()['plans']);
         $this->assertSame($after['employees'], $this->counts()['employees']);
         $this->asTenant($this->club, function () {
-            $this->assertSame('27.000', MembershipPlan::where('name', 'شهر')->value('price'));
+            $this->assertSame('27.000', MembershipPlan::where('name', 'الاشتراك الشهري الشامل')->value('price'));
             $this->assertTrue(Trainer::where('name', 'مدربة جديدة')->value('is_public'));
             $this->assertSame(1, ClassSchedule::where('is_active', true)->where('capacity', 20)->count());
         });
