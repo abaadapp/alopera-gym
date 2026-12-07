@@ -48,6 +48,14 @@ class SiteDomainSplitTest extends TestCase
         $this->get(self::SITE.'/join')->assertOk()->assertInertia(fn ($p) => $p->component('Site/Join'));
     }
 
+    public function test_the_website_footer_links_the_staff_to_the_panels_sign_in(): void
+    {
+        $this->split();
+
+        $this->get(self::SITE.'/')->assertOk()->assertInertia(fn ($p) => $p->where('staffLoginUrl', self::ADMIN.'/login'));
+        $this->get(self::ADMIN.'/login')->assertOk();
+    }
+
     public function test_old_club_links_on_the_domain_move_to_the_clean_address_and_a_posted_form_is_still_served(): void
     {
         $club = $this->split();

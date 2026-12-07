@@ -50,6 +50,7 @@ export interface BackupAlert {
 
 export interface SharedProps {
     appName: string;
+    staffLoginUrl?: string;
     locale: string;
     dir: 'rtl' | 'ltr';
     /** quick_login (TEMPORARY, #282): for the owner, whether this browser shows the one-tap sign-in buttons; null for others. */
