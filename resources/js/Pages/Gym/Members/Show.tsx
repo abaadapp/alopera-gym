@@ -20,6 +20,7 @@ import { SOURCES } from './Form';
 import { postJson } from '@/lib/http';
 import { PrintLink } from '@/Components/Printing/PrintButton';
 import useDialogRequest from '@/hooks/useDialogRequest';
+import DeviceReset, { type DeviceResetStep } from '@/Components/Devices/DeviceReset';
 
 /* ───────────────────────── types ───────────────────────── */
 
@@ -1340,7 +1341,7 @@ function WhatsAppTab({ messages, templates, member }: Props) {
 /* ───────────────────────── door device: suspend / resume ───────────────────────── */
 
 interface DeviceStepRow { id: number; kind: string; label: string; status: string; status_label: string; return_code: number | null; device: string | null }
-interface DeviceAccessState { on_device: boolean; suspended: boolean; pin: string; devices: { id: number; name: string; online: boolean }[]; access: DeviceStepRow[] }
+interface DeviceAccessState { on_device: boolean; suspended: boolean; pin: string; devices: { id: number; name: string; online: boolean }[]; access: DeviceStepRow[]; steps: DeviceResetStep[] }
 
 const DEVICE_STEP_TONE: Record<string, 'gray' | 'blue' | 'green' | 'red' | 'amber'> = { queued: 'gray', sent: 'blue', done: 'green', failed: 'red', expired: 'amber', cancelled: 'gray' };
 
@@ -1360,11 +1361,12 @@ function DeviceAccessCard({ memberId }: { memberId: number }) {
 
     useEffect(() => { void load(); }, [load]);
     const running = !!state?.access.some((s) => s.status === 'queued' || s.status === 'sent');
+    const resetting = !!state?.steps.some((s) => s.reset && (s.status === 'queued' || s.status === 'sent'));
     useEffect(() => {
-        if (!running) return;
+        if (!running && !resetting) return;
         const timer = window.setInterval(() => void load(), 2000);
         return () => window.clearInterval(timer);
-    }, [running, load]);
+    }, [running, resetting, load]);
 
     if (!state || state.devices.length === 0) return null;
 
@@ -1408,6 +1410,7 @@ function DeviceAccessCard({ memberId }: { memberId: number }) {
                 </ul>
             )}
             {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+            {state.on_device && <DeviceReset<DeviceAccessState> url={route('club.members.device-reenroll', memberId)} devices={state.devices} steps={state.steps} onState={setState} />}
         </Card>
     );
 }

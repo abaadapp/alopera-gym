@@ -527,6 +527,7 @@ final class ZkPushCommands
                 ?? ($c->user_id ? DeviceCommand::STAFF_KINDS[$c->kind] ?? null : null) ?? DeviceCommand::KINDS[$c->kind] ?? $c->kind,
             'status' => $c->status, 'status_label' => DeviceCommand::STATUS_LABELS[$c->status] ?? $c->status,
             'return_code' => $c->return_code, 'pin' => $c->pin, 'device' => $c->device?->name,
+            'reset' => (bool) $c->overwrite,
         ];
     }
 
