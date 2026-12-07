@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Services\ChartOfAccounts;
 use App\Modules\Accounting\Services\FinanceReports;
 use App\Modules\Finance\Models\CashShift;
@@ -201,6 +202,55 @@ class CashShiftCloseRaceTest extends TestCase
 
         $this->assertCountUnchanged($club, $shift, $results);
         $this->assertSame('10.000', $this->asTenant($club, fn () => app(FinanceReports::class)->balance($bank->fresh())), 'the transfer went through');
+    }
+
+    public function test_a_manual_journal_entry_on_the_drawer_while_its_shift_closes_is_counted_once(): void
+    {
+        // A manual entry takes no balance check, so it held nothing: one on the drawer written just before the closing
+        // and committed just after it was left out of the count, and is in the closed shift's records afterwards (#199).
+        [$club, $owner, $shift] = $this->desk();
+        [$drawer, $bank] = $this->asTenant($club, fn () => [app(ChartOfAccounts::class)->account('cash'), app(ChartOfAccounts::class)->account('bank')]);
+
+        $results = $this->concurrently([
+            function (string $dir) use ($owner, $drawer, $bank) {
+                self::pauseAfter('insert into "gym_journal_entries"', $dir, 1.5);
+
+                return $this->send($owner, 'post', route('club.finance.journal.store'), [
+                    'date' => today()->toDateString(), 'description' => 'إيداع يدوي', 'client_key' => $this->key(), 'lines' => [
+                        ['account_id' => $bank->id, 'debit' => '10'], ['account_id' => $drawer->id, 'credit' => '10'],
+                    ],
+                ]);
+            },
+            fn (string $dir) => $this->close($owner, $shift, $dir),
+        ]);
+
+        $this->assertCountUnchanged($club, $shift, $results);
+        $this->assertSame('10.000', $this->asTenant($club, fn () => app(FinanceReports::class)->balance($bank->fresh())), 'the entry was posted');
+    }
+
+    public function test_a_manual_journal_entry_on_the_drawer_reversed_while_its_shift_closes_is_counted_once(): void
+    {
+        // The reversal of a manual entry is a manual entry on the drawer too.
+        [$club, $owner, $shift] = $this->desk();
+        [$drawer, $bank] = $this->asTenant($club, fn () => [app(ChartOfAccounts::class)->account('cash'), app(ChartOfAccounts::class)->account('bank')]);
+        $this->actingAs($owner)->post(route('club.finance.journal.store'), [
+            'date' => today()->toDateString(), 'description' => 'إيداع يدوي', 'client_key' => $this->key(), 'lines' => [
+                ['account_id' => $bank->id, 'debit' => '10'], ['account_id' => $drawer->id, 'credit' => '10'],
+            ],
+        ])->assertSessionHasNoErrors();
+        $entry = $this->asTenant($club, fn () => JournalEntry::whereNull('source_type')->sole());
+
+        $results = $this->concurrently([
+            function (string $dir) use ($owner, $entry) {
+                self::pauseAfter('insert into "gym_journal_entries"', $dir, 1.5);
+
+                return $this->send($owner, 'post', route('club.finance.journal.reverse', $entry));
+            },
+            fn (string $dir) => $this->close($owner, $shift, $dir),
+        ]);
+
+        $this->assertCountUnchanged($club, $shift, $results);
+        $this->assertNotNull($this->asTenant($club, fn () => $entry->fresh()->reversed_at), 'the entry was reversed');
     }
 
     public function test_two_cash_payments_of_one_open_shift_cancelled_at_once_both_go_through(): void

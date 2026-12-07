@@ -11,8 +11,10 @@ use App\Http\Controllers\Controller;
 use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Rules\OpenPeriod;
+use App\Modules\Accounting\Services\AccountFunds;
 use App\Modules\Accounting\Services\Ledger;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -68,14 +70,14 @@ class JournalController extends Controller
         ], [], ['description' => 'البيان', 'lines' => 'سطور القيد']);
 
         // The form sent twice (a double click, a retry) posts one entry; who posted it and its lines stay on record.
-        $number = SubmittedOnce::run($data['client_key'] ?? null, 'journal-entry', function () use ($ledger, $audit, $data) {
+        $number = SubmittedOnce::run($data['client_key'] ?? null, 'journal-entry', fn () => $this->holdingCashBoxes(array_column($data['lines'], 'account_id'), function () use ($ledger, $audit, $data) {
             $entry = $ledger->post(['date' => CarbonImmutable::parse($data['date']), 'description' => $data['description']], array_map(fn ($l) => [
                 'account' => (int) $l['account_id'], 'debit' => $l['debit'] ?? 0, 'credit' => $l['credit'] ?? 0, 'memo' => $l['memo'] ?? null,
             ], $data['lines']));
             $audit->log('journal.posted', $entry, ['number' => $entry->number, 'date' => $entry->entry_date?->toDateString(), 'lines' => array_map(fn ($l) => array_filter(['account_id' => (int) $l['account_id'], 'debit' => $l['debit'] ?? null, 'credit' => $l['credit'] ?? null]), $data['lines'])]);
 
             return $entry->number;
-        });
+        }));
 
         return back()->with('success', "رُحّل القيد {$number}.");
     }
@@ -85,9 +87,33 @@ class JournalController extends Controller
         if (! $entry->isManual()) {
             throw new BusinessRuleException('ledger.source_entry', 'هذا القيد سجّله النظام من مستند (فاتورة، دفعة، مصروف، رواتب)؛ يُصحَّح من المستند نفسه.');
         }
-        $mirror = $ledger->reverse($entry, "عكس القيد {$entry->number} — {$entry->description}");
+        $mirror = $this->holdingCashBoxes($entry->lines()->pluck('account_id')->all(), fn () => $ledger->reverse($entry, "عكس القيد {$entry->number} — {$entry->description}"));
         $audit->log('journal.reversed', $entry, ['number' => $entry->number, 'reversal' => $mirror->number]);
 
         return back()->with('success', "عُكس القيد بالقيد {$mirror->number}.");
+    }
+
+    /**
+     * A manual entry moves the cash boxes it names as any payment out of them does, so it holds them the same way
+     * (AccountFunds), without a balance check: a shift's closing holds its drawer too, so an entry on the drawer is in
+     * the count of the shift it was written in or, written once the closing has begun, in the next one — never left out
+     * of one and in its records afterwards (#199). Held in order of id, so two entries never wait for each other.
+     *
+     * @template T
+     *
+     * @param  list<int|string>  $accountIds
+     * @param  Closure(): T  $work
+     * @return T
+     */
+    private function holdingCashBoxes(array $accountIds, Closure $work): mixed
+    {
+        $funds = app(AccountFunds::class);
+        $boxes = Account::whereIn('id', array_unique(array_map('intval', $accountIds)))->where('kind', 'cash')->orderByDesc('id')->get();
+        // Wrapped from the highest id outwards: the lowest is taken first.
+        foreach ($boxes as $box) {
+            $work = fn () => $funds->exclusive($box, $work);
+        }
+
+        return $work();
     }
 }
