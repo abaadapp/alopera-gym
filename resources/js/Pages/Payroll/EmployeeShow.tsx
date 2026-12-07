@@ -12,6 +12,7 @@ import { date, money, number, phone, isoDate } from '@/lib/format';
 import { statusTone, type Can, type EmployeeRow } from './Employees';
 import PrintButton from '@/Components/Printing/PrintButton';
 import { postJson } from '@/lib/http';
+import DeviceReset from '@/Components/Devices/DeviceReset';
 
 type Account = {
     id: number; name: string; email: string; phone: string | null; is_active: boolean; last_login_at: string | null;
@@ -374,7 +375,7 @@ function PunchModal({ employeeId, onClose }: { employeeId: number; onClose: () =
     );
 }
 
-interface StaffDeviceStep { id: number; kind: string; label: string; status: string; status_label: string; return_code: number | null; device: string | null }
+interface StaffDeviceStep { id: number; kind: string; label: string; status: string; status_label: string; return_code: number | null; device: string | null; reset?: boolean }
 interface StaffDeviceState {
     account: boolean;
     ended: boolean;
@@ -497,6 +498,7 @@ function StaffDeviceCard({ employeeId }: { employeeId: number }) {
                     </Button>
                 </div>
             )}
+            {state.on_device && !state.ended && <DeviceReset<StaffDeviceState> url={route('club.employees.device-reenroll', employeeId)} devices={state.devices} steps={state.steps} onState={setState} />}
         </Card>
     );
 }
