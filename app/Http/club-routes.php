@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Auth\QuickLoginController;
 use App\Http\Controllers\Club\AccountController;
 use App\Http\Controllers\Club\AuditController;
 use App\Http\Controllers\Club\BackupController;
@@ -31,6 +32,9 @@ Route::get('/search', SearchController::class)->middleware('throttle:120,1')->na
 Route::get('/account', [AccountController::class, 'show'])->name('account.show');
 Route::put('/account', [AccountController::class, 'update'])->name('account.update');
 Route::put('/account/password', [AccountController::class, 'password'])->middleware('throttle:6,1')->name('account.password');
+// TEMPORARY (#282): the owner shows or hides the one-tap sign-in buttons in the browser she is using.
+Route::post('/account/quick-login', [QuickLoginController::class, 'unlock'])->name('account.quick-login.unlock');
+Route::delete('/account/quick-login', [QuickLoginController::class, 'lock'])->name('account.quick-login.lock');
 
 // The bell: every staff member's own notifications (no permission — each sees only their own rows).
 Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');

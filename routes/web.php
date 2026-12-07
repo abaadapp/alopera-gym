@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordResetController;
+use App\Http\Controllers\Auth\QuickLoginController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\StaffAppManifestController;
 use App\Modules\Messaging\Http\Controllers\WhatsAppWebhookController;
@@ -27,6 +28,8 @@ Route::get('/app/manifest.webmanifest', StaffAppManifestController::class)->name
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login')->name('login.store');
+    // TEMPORARY (#282): one-tap sign-in, only in a browser the owner unlocked (App\Core\Auth\QuickLogin).
+    Route::post('/login/quick/{user}', [QuickLoginController::class, 'login'])->whereNumber('user')->middleware('throttle:login')->name('login.quick');
     Route::get('/forgot-password', [PasswordResetController::class, 'request'])->name('password.request');
     Route::post('/forgot-password', [PasswordResetController::class, 'email'])->middleware('throttle:public-forms')->name('password.email');
     Route::get('/reset-password/{token}', [PasswordResetController::class, 'reset'])->name('password.reset');

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Core\Audit\AuditLogger;
 use App\Core\Auth\DemoAccounts;
+use App\Core\Auth\QuickLogin;
 use App\Core\Tenancy\HomeGym;
 use App\Http\Controllers\Controller;
 use App\Models\User;
@@ -16,9 +17,14 @@ use Inertia\Response;
 
 class LoginController extends Controller
 {
-    public function create(): Response
+    public function create(Request $request): Response
     {
-        return Inertia::render('Auth/Login');
+        $owner = QuickLogin::owner($request);
+
+        return Inertia::render('Auth/Login', [
+            // TEMPORARY (#282): the one-tap buttons, only in a browser the owner unlocked; null for everyone else.
+            'quick' => $owner ? QuickLogin::accounts($owner) : null,
+        ]);
     }
 
     public function store(Request $request, AuditLogger $audit): RedirectResponse
