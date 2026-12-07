@@ -9,6 +9,7 @@ use App\Core\Support\Images\SpacesOriginals;
 use App\Core\Support\ImageStore;
 use App\Core\Support\SiteLanguage;
 use App\Core\Tenancy\BranchContext;
+use App\Core\Tenancy\SiteDomains;
 use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\Club\NotificationController;
 use App\Models\Branch;
@@ -54,6 +55,8 @@ class HandleInertiaRequests extends Middleware
             'logo' => OfficialLogo::url(app(TenantContext::class)->get()),
             // The year from the server: a device's clock can be wrong.
             'year' => now()->year,
+            // Where the staff sign in (the panel's own host): the website's footer links to it.
+            'staffLoginUrl' => fn () => app(SiteDomains::class)->adminRoot().'/login',
             // Read when the page is made: the draft preview switches to English inside its controller.
             'locale' => fn () => app()->getLocale(),
             'dir' => fn () => SiteLanguage::dir(app()->getLocale()),

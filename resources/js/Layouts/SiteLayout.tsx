@@ -95,7 +95,7 @@ function NavLink({ link, className, onClick }: { link: LinkData; className?: str
  * only keeps the title in sync on client navigation.
  */
 export default function SiteLayout({ site, children, seoTitle, chrome: given }: { site: SiteInfo; children: ReactNode; seoTitle?: string; chrome?: SiteChrome | null }) {
-    const { tenant, member } = useShared();
+    const { tenant, member, staffLoginUrl } = useShared();
     const t = useT();
     // The visual editor draws the menu and footer from the edits open in it (given); every other page, from the server's.
     const served = (usePage().props.chrome as SiteChrome | undefined) ?? null;
@@ -225,6 +225,19 @@ export default function SiteLayout({ site, children, seoTitle, chrome: given }: 
                             </nav>
                         </div>
                     </div>
+                    {/* Last thing on the page: the staff's way into the panel (its own host). */}
+                    {staffLoginUrl && (
+                        <div className="border-t border-[rgba(26,22,18,0.08)]">
+                            <div className="mx-auto flex max-w-[1360px] justify-center px-5 py-4 sm:px-10">
+                                <a
+                                    href={staffLoginUrl}
+                                    className="inline-flex h-9 items-center rounded-full border border-[rgba(26,22,18,0.2)] px-4 text-[13px] font-medium text-[#5E5648] transition-colors hover:border-[var(--site-accent)] hover:text-[var(--site-accent)]"
+                                >
+                                    {t('دخول الموظفات')}
+                                </a>
+                            </div>
+                        </div>
+                    )}
                 </footer>
 
                 {chrome?.preview && (
