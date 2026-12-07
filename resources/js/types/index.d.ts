@@ -50,6 +50,7 @@ export interface BackupAlert {
 
 export interface SharedProps {
     appName: string;
+    staffLoginUrl?: string;
     locale: string;
     dir: 'rtl' | 'ltr';
     auth: { user: StaffUser; permissions: string[]; branch: BranchState | null } | null;
