@@ -175,7 +175,7 @@ class InvoiceMessageLanguageTest extends TestCase
         $before = $invoiceMessages();
 
         // Another member's invoice: refused, whatever the template.
-        $this->preview($owner, $member, $theirs, 'ar')->assertJsonPath('ok', false)->assertJsonPath('error', 'هذه الفاتورة لا تخص هذا العضو.');
+        $this->preview($owner, $member, $theirs, 'ar')->assertJsonPath('ok', false)->assertJsonPath('error', 'هذه الفاتورة لا تخص هذا المشترك.');
         $this->send($owner, $member, $theirs, 'ar')->assertStatus(422);
         // No template approved: not sent, said why.
         $this->preview($owner, $member, $ours, 'ar')->assertJsonPath('ok', false)->assertJsonPath('error', fn ($e) => str_contains($e, 'لا قالب معتمد'));

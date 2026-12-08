@@ -353,7 +353,7 @@ final class DemoClubBuilder
 
     private function madeUpCoupons(): void
     {
-        Coupon::create(['code' => 'WELCOME10', 'description' => 'خصم 10% للأعضاء الجدد', 'type' => 'percent', 'value' => 10, 'per_member_limit' => 1]);
+        Coupon::create(['code' => 'WELCOME10', 'description' => 'خصم 10% للمشتركين الجدد', 'type' => 'percent', 'value' => 10, 'per_member_limit' => 1]);
         Coupon::create(['code' => 'SUMMER5', 'description' => 'خصم 5 ريال على الربع سنوية', 'type' => 'fixed', 'value' => 5, 'plan_ids' => [$this->plans['quarter']->id], 'valid_until' => today()->addMonths(2), 'max_uses' => 100]);
         Coupon::create(['code' => 'FRIEND15', 'description' => 'خصم 15% عند دعوة صديقة', 'type' => 'percent', 'value' => 15, 'max_uses' => 50]);
         Coupon::create(['code' => 'EID2026', 'description' => 'عرض العيد — منتهي', 'type' => 'fixed', 'value' => 8, 'valid_until' => today()->subMonth(), 'max_uses' => 30]);
@@ -1075,7 +1075,7 @@ final class DemoClubBuilder
 
         $template = MessageTemplate::query()->first();
         if ($template) {
-            Campaign::create(['message_template_id' => $template->id, 'name' => 'عرض الصيف للعضوات المنتهية اشتراكاتهن', 'audience' => ['status' => 'expired'], 'status' => Campaign::COMPLETED,
+            Campaign::create(['message_template_id' => $template->id, 'name' => 'عرض الصيف للمشتركين المنتهية اشتراكاتهم', 'audience' => ['status' => 'expired'], 'status' => Campaign::COMPLETED,
                 'started_at' => now()->subDays(12), 'completed_at' => now()->subDays(12)->addMinutes(9), 'recipients_count' => 34, 'sent_count' => 34, 'delivered_count' => 31, 'read_count' => 22, 'failed_count' => 3, 'created_by' => $this->owner->id]);
             Campaign::create(['message_template_id' => $template->id, 'name' => 'تهنئة العيد', 'audience' => ['status' => 'active'], 'status' => Campaign::COMPLETED,
                 'started_at' => now()->subDays(40), 'completed_at' => now()->subDays(40)->addMinutes(15), 'recipients_count' => 128, 'sent_count' => 126, 'delivered_count' => 124, 'read_count' => 97, 'failed_count' => 2, 'created_by' => $this->owner->id]);

@@ -218,7 +218,7 @@ class AloperaDemoSeeder extends Seeder
     /** @param array<string, MembershipPlan> $plans */
     private function coupons(array $plans): void
     {
-        Coupon::create(['code' => 'WELCOME10', 'description' => 'خصم 10% للأعضاء الجدد', 'type' => 'percent', 'value' => 10, 'per_member_limit' => 1]);
+        Coupon::create(['code' => 'WELCOME10', 'description' => 'خصم 10% للمشتركين الجدد', 'type' => 'percent', 'value' => 10, 'per_member_limit' => 1]);
         Coupon::create(['code' => 'SUMMER5', 'description' => 'خصم 5 ريال على الربع سنوية', 'type' => 'fixed', 'value' => 5, 'plan_ids' => [$plans['quarter']->id], 'valid_until' => today()->addMonths(2), 'max_uses' => 100]);
     }
 

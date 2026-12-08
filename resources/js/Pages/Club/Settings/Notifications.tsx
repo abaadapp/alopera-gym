@@ -38,7 +38,7 @@ export default function NotificationSettings({ rules }: { rules: Rules }) {
     return (
         <SettingsScreen title="الإشعارات والقوالب">
                 <form onSubmit={submit}>
-                    <SettingsSection icon={BellRing} title="رسائل واتساب التلقائية" description="متى تُرسل رسائل التذكير والمتابعة للأعضاء (تتطلب قوالب معتمدة)">
+                    <SettingsSection icon={BellRing} title="رسائل واتساب التلقائية" description="متى تُرسل رسائل التذكير والمتابعة للمشتركين (تتطلب قوالب معتمدة)">
                         <DaysField label="تذكير قبل انتهاء العضوية بـ (أيام)" values={form.data.expiry_reminder_days} onChange={(v) => form.setData('expiry_reminder_days', v)} max={60} min={0} error={errors.expiry_reminder_days} />
                         <DaysField label="متابعة بعد الانتهاء بـ (أيام)" values={form.data.expired_followup_days} onChange={(v) => form.setData('expired_followup_days', v)} max={180} min={1} error={errors.expired_followup_days} />
                         <div className="mt-2">
@@ -48,8 +48,8 @@ export default function NotificationSettings({ rules }: { rules: Rules }) {
                             <Input type="number" min={0} max={48} value={form.data.class_reminder_hours} onChange={(e) => form.setData('class_reminder_hours', Number(e.target.value))} />
                         </Field>
                     </SettingsSection>
-                    <SettingsSection icon={HandCoins} title="تذكيرات السداد" description="رسائل واتساب لأعضاء عليهم فواتير مفتوحة، قبل الاستحقاق وبعده">
-                        <Toggle checked={form.data.dues_reminders_enabled} onChange={(v) => form.setData('dues_reminders_enabled', v)} label="إرسال تذكيرات السداد تلقائيًا" hint="متوقفة افتراضيًا. لا تُرسل إلا بعد ربط واتساب واعتماد قالبي «تذكير بفاتورة يقترب موعد استحقاقها» و«تذكير بفاتورة متأخرة»، ولمن وافق من الأعضاء." />
+                    <SettingsSection icon={HandCoins} title="تذكيرات السداد" description="رسائل واتساب لمشتركين عليهم فواتير مفتوحة، قبل الاستحقاق وبعده">
+                        <Toggle checked={form.data.dues_reminders_enabled} onChange={(v) => form.setData('dues_reminders_enabled', v)} label="إرسال تذكيرات السداد تلقائيًا" hint="متوقفة افتراضيًا. لا تُرسل إلا بعد ربط واتساب واعتماد قالبي «تذكير بفاتورة يقترب موعد استحقاقها» و«تذكير بفاتورة متأخرة»، ولمن وافق من المشتركين." />
                         {form.data.dues_reminders_enabled && (
                             <div className="mt-4">
                                 <DaysField label="قبل الاستحقاق بـ (أيام)" values={form.data.dues_reminder_before_days} onChange={(v) => form.setData('dues_reminder_before_days', v)} min={1} max={30} error={errors.dues_reminder_before_days} />
@@ -69,7 +69,7 @@ export default function NotificationSettings({ rules }: { rules: Rules }) {
                             <Button variant="outline" className="w-full justify-start" href={route('club.templates.index')} icon={<FileText className="size-4" />}>قوالب واتساب</Button>
                             <Button variant="outline" className="w-full justify-start" href={route('club.automation.index')} icon={<Workflow className="size-4" />}>الأتمتة والردود الآلية</Button>
                         </div>
-                        <p className="mt-3 text-[12px] leading-6 text-[#9ca3af]">لا تُرسل أي رسالة تلقائية إلا إذا كان قالبها معتمدًا من Meta ومفعّلًا، ووافق العضو على الرسائل.</p>
+                        <p className="mt-3 text-[12px] leading-6 text-[#9ca3af]">لا تُرسل أي رسالة تلقائية إلا إذا كان قالبها معتمدًا من Meta ومفعّلًا، ووافق المشترك على الرسائل.</p>
                     </SettingsSection>
                 )}
         </SettingsScreen>

@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Builder;
 final class AudienceBuilder
 {
     public const SEGMENTS = [
-        'all' => 'كل الأعضاء الموافقين على التسويق',
+        'all' => 'كل المشتركين الموافقين على التسويق',
         'active' => 'العضويات النشطة',
         'expiring' => 'تنتهي عضويتهم خلال (أيام)',
         'expired' => 'انتهت عضويتهم خلال آخر (أيام)',

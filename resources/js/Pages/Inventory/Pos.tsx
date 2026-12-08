@@ -140,12 +140,12 @@ export default function Pos({ products, categories, plans, packages, can: allowe
     const addPlan = (plan: Plan) => {
         // One membership a basket: a second would start after the first, priced differently.
         setCart((c) => [...c.filter((l) => l.kind !== 'membership'), { key: `membership-${plan.id}`, kind: 'membership', plan, total: null }]);
-        if (!member) toast.info('اختر العضو قبل الدفع: العضوية تُباع لعضو.');
+        if (!member) toast.info('اختر المشترك قبل الدفع: العضوية تُباع لمشترك.');
     };
     const addPack = (pack: PtPack) => {
         if (cart.some((l) => l.key === `pt-${pack.id}`)) return toast.info('الباقة في السلة بالفعل');
         setCart((c) => [...c, { key: `pt-${pack.id}`, kind: 'pt', pack }]);
-        if (!member) toast.info('اختر العضو قبل الدفع: التدريب الشخصي يُباع لعضو.');
+        if (!member) toast.info('اختر المشترك قبل الدفع: التدريب الشخصي يُباع لمشترك.');
     };
     const setQty = (key: string, qty: number) =>
         setCart((c) => c.flatMap((l) => {
@@ -191,10 +191,10 @@ export default function Pos({ products, categories, plans, packages, can: allowe
         if (cart.length === 0) return toast.warning('السلة فارغة: اختر منتجًا أو عضوية أو باقة.');
         if (blocked) return toast.error('البيع من أجهزة نقاط البيع المفعّلة فقط. فعّل هذا الجهاز أولًا.');
         if (noBranch) return toast.warning('اختر الفرع الذي تبيع منه أولًا.');
-        if (hasServices && !member) return toast.warning('العضوية والتدريب الشخصي يُباعان لعضو: اختر العضو أولًا.');
-        if (member?.status === 'blocked') return toast.error('حساب العضو موقوف.');
+        if (hasServices && !member) return toast.warning('العضوية والتدريب الشخصي يُباعان لمشترك: اختر المشترك أولًا.');
+        if (member?.status === 'blocked') return toast.error('حساب المشترك موقوف.');
         // The membership's price (with its signup fee) comes from the server: never charge the plan's price instead.
-        if (cart.some((l) => l.kind === 'membership' && l.total === null)) return toast.warning('سعر العضوية لم يُحسب بعد؛ انتظر لحظة أو أعد اختيار العضو.');
+        if (cart.some((l) => l.kind === 'membership' && l.total === null)) return toast.warning('سعر العضوية لم يُحسب بعد؛ انتظر لحظة أو أعد اختيار المشترك.');
         setPaying(true);
     };
 
@@ -283,7 +283,7 @@ export default function Pos({ products, categories, plans, packages, can: allowe
                         {kind === 'memberships' && (
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
                                 {visiblePlans.map((p) => (
-                                    <ServiceTile key={p.id} icon={<Ticket className="size-5" />} title={p.name} lines={[p.duration, p.sessions ? `${p.sessions} حصة` : 'دخول غير محدود', Number(p.signup_fee) > 0 ? `رسوم تسجيل للعضو الجديد ${m(p.signup_fee)}` : null]} price={m(p.price)} selected={cart.some((l) => l.key === `membership-${p.id}`)} onClick={() => addPlan(p)} />
+                                    <ServiceTile key={p.id} icon={<Ticket className="size-5" />} title={p.name} lines={[p.duration, p.sessions ? `${p.sessions} حصة` : 'دخول غير محدود', Number(p.signup_fee) > 0 ? `رسوم تسجيل للمشترك الجديد ${m(p.signup_fee)}` : null]} price={m(p.price)} selected={cart.some((l) => l.key === `membership-${p.id}`)} onClick={() => addPlan(p)} />
                                 ))}
                                 {visiblePlans.length === 0 && <p className="col-span-full py-16 text-center text-sm text-gray-400">لا نتائج لهذا البحث</p>}
                             </div>
@@ -347,7 +347,7 @@ export default function Pos({ products, categories, plans, packages, can: allowe
                                                     <button type="button" onClick={() => setQty(l.key, l.quantity + 1)} className="flex size-7 items-center justify-center text-gray-500 hover:text-gray-900 touch:size-11" aria-label={`زيادة ${l.product.name}`}>+</button>
                                                 </div>
                                             ) : (
-                                                <span className="text-[11px] text-gray-400">{l.kind === 'membership' && l.total === null && member === null ? 'يُحسب السعر عند اختيار العضو' : 'تُفعّل بعد الدفع'}</span>
+                                                <span className="text-[11px] text-gray-400">{l.kind === 'membership' && l.total === null && member === null ? 'يُحسب السعر عند اختيار المشترك' : 'تُفعّل بعد الدفع'}</span>
                                             )}
                                             <span className="text-sm font-bold text-gray-800 num">{m(lineAmount(l))}</span>
                                         </div>
@@ -490,9 +490,9 @@ function CustomerPicker({ member, guest, onMember, onGuest, canAddMember }: { me
                 <ChevronDown className="ms-auto size-4 shrink-0 text-gray-400" />
             </button>
             {member ? (
-                <button type="button" onClick={() => onMember(null)} className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-700 hover:bg-gray-200" aria-label="إزالة العضو"><X className="size-5" /></button>
+                <button type="button" onClick={() => onMember(null)} className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-700 hover:bg-gray-200" aria-label="إزالة المشترك"><X className="size-5" /></button>
             ) : (
-                canAddMember && <a href={route('club.members.create')} target="_blank" rel="noreferrer" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-700 hover:bg-gray-200" title="تسجيل عضو جديد" aria-label="تسجيل عضو جديد"><UserPlus className="size-5" /></a>
+                canAddMember && <a href={route('club.members.create')} target="_blank" rel="noreferrer" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-700 hover:bg-gray-200" title="تسجيل مشترك جديد" aria-label="تسجيل مشترك جديد"><UserPlus className="size-5" /></a>
             )}
             {open && (
                 <>
@@ -500,7 +500,7 @@ function CustomerPicker({ member, guest, onMember, onGuest, canAddMember }: { me
                     <div className="absolute start-0 top-full z-20 mt-1 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-[12px] border border-gray-200 bg-white shadow-lg">
                         <div className="relative p-2">
                             <Search className="pointer-events-none absolute start-4 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
-                            <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="الاسم أو الهاتف أو رقم العضوية" className="ps-8" aria-label="بحث عن عضو" />
+                            <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="الاسم أو الهاتف أو رقم العضوية" className="ps-8" aria-label="بحث عن مشترك" />
                         </div>
                         <div className="max-h-60 overflow-y-auto">
                             {hits.map((h) => (
@@ -509,7 +509,7 @@ function CustomerPicker({ member, guest, onMember, onGuest, canAddMember }: { me
                                     <span className="shrink-0 font-mono text-xs text-gray-400" dir="ltr">{h.phone_display}</span>
                                 </button>
                             ))}
-                            {q.trim().length >= 2 && hits.length === 0 && <p className="px-4 py-3 text-[13px] text-gray-400">لا أعضاء بهذا البحث</p>}
+                            {q.trim().length >= 2 && hits.length === 0 && <p className="px-4 py-3 text-[13px] text-gray-400">لا مشتركين بهذا البحث</p>}
                         </div>
                         <div className="border-t border-gray-100 p-2">
                             <Input value={guest} onChange={(e) => onGuest(e.target.value)} placeholder="أو اسم العميل الزائر" maxLength={120} aria-label="اسم العميل الزائر" onKeyDown={(e) => e.key === 'Enter' && setOpen(false)} />
@@ -525,7 +525,7 @@ function CustomerPicker({ member, guest, onMember, onGuest, canAddMember }: { me
 function MemberNotes({ member, currency }: { member: MemberCard; currency: string }) {
     const ms = member.membership;
     const notes: { tone: string; text: string }[] = [];
-    if (member.status === 'blocked') notes.push({ tone: 'rounded-xl border border-[#fecaca] bg-[#fef2f2] p-3 text-[12px] text-[#b91c1c]', text: 'حساب العضو موقوف — لا يُباع له حتى يُعاد تفعيله.' });
+    if (member.status === 'blocked') notes.push({ tone: 'rounded-xl border border-[#fecaca] bg-[#fef2f2] p-3 text-[12px] text-[#b91c1c]', text: 'حساب المشترك موقوف — لا يُباع له حتى يُعاد تفعيله.' });
     if (ms?.status === 'frozen') notes.push({ tone: 'rounded-xl border border-[#fde68a] bg-[#fffbeb] p-3 text-[12px] text-[#92400e]', text: `العضوية مجمّدة (${ms.plan}).` });
     else if (ms) notes.push({ tone: 'rounded-xl bg-[#f5f3ff] px-3 py-2 text-[12px] font-medium text-[#6d28d9]', text: `${ms.plan} — حتى ${ms.ends_on} (${ms.days_left} يومًا متبقيًا)` });
     else notes.push({ tone: 'rounded-xl bg-gray-50 px-3 py-2 text-[12px] text-[#4b4b4b]', text: 'لا عضوية سارية — العضوية من هنا تبدأ اليوم.' });
@@ -652,7 +652,7 @@ function PaymentDialog({ total, cart, member, guest, discount, basketKey, device
                         ))}
                         <div className="flex justify-between border-t border-dashed border-gray-200 pt-2"><span className="text-gray-500">الإجمالي</span><span className="font-bold text-[#111] num">{m(result.total)}</span></div>
                         <div className="flex justify-between"><span className="text-gray-500">طريقة الدفع</span><span className="font-bold text-[#111]">{({ cash: 'نقدًا', card: 'بطاقة', paymob: 'رابط Paymob' } as Record<string, string>)[result.method]}</span></div>
-                        {member && <div className="flex justify-between"><span className="text-gray-500">العضو</span><span className="font-bold text-[#111]">{member.full_name}</span></div>}
+                        {member && <div className="flex justify-between"><span className="text-gray-500">المشترك</span><span className="font-bold text-[#111]">{member.full_name}</span></div>}
                     </div>
                     {result.documents.filter((d) => d.pay_url).map((d) => (
                         <div key={d.id} className="rounded-xl border border-[#e8e8e8] p-3 text-start">
@@ -724,7 +724,7 @@ function PaymentDialog({ total, cart, member, guest, discount, basketKey, device
                             <Input dir="ltr" value={cardRef} onChange={(e) => setCardRef(e.target.value)} autoFocus />
                         </Field>
                     )}
-                    {method === 'paymob' && <p className="rounded-xl bg-[#eff6ff] px-3 py-2 text-[12px] leading-relaxed text-[#1d4ed8]">تصدر الفواتير ويظهر رابط دفع يرسله الموظف للعضو؛ تُفعّل العضوية أو الباقة تلقائيًا بعد إشعار Paymob الموقّع، لا قبله.</p>}
+                    {method === 'paymob' && <p className="rounded-xl bg-[#eff6ff] px-3 py-2 text-[12px] leading-relaxed text-[#1d4ed8]">تصدر الفواتير ويظهر رابط دفع يرسله الموظف للمشترك؛ تُفعّل العضوية أو الباقة تلقائيًا بعد إشعار Paymob الموقّع، لا قبله.</p>}
                     {error && <p className="text-[12px] text-[#b91c1c]">{error}</p>}
                 </div>
             )}

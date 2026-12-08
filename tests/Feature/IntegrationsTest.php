@@ -173,7 +173,7 @@ class IntegrationsTest extends TestCase
 
         $this->actingAs($owner)->get(route('club.integrations.paymob'))->assertInertia(fn ($page) => $page
             ->has('events', 3)->where('events.0.outcome', 'مكرر — لم يُسجَّل مرة أخرى')->where('events.2.valid', false)
-            ->where('checks.2.ok', true)->has('intents', 1)->where('intents.0.channel', 'بوابة الأعضاء'));
+            ->where('checks.2.ok', true)->has('intents', 1)->where('intents.0.channel', 'بوابة المشتركين'));
     }
 
     public function test_whatsapp_is_connected_when_meta_answers_for_the_number(): void

@@ -22,7 +22,7 @@ final class CouponService
             $fail('كود الخصم غير صالح.');
         }
         if ($coupon->member_id !== null && (int) $coupon->member_id !== (int) $member->id) {
-            $fail('هذا الكود خاص بعضوة أخرى.');
+            $fail('هذا الكود خاص بمشتركة أخرى.');
         }
         if ($coupon->valid_from && $coupon->valid_from->isFuture()) {
             $fail('كود الخصم لم يبدأ بعد.');

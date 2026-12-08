@@ -91,7 +91,7 @@ final class ReceiptPaper extends PaperBuilder
             'title' => 'سند قبض',
             'number' => 'R-000311',
             'status' => '',
-            'parties' => [['caption' => 'الدافع', 'lines' => ['عضو تجريبي', '91234567']]],
+            'parties' => [['caption' => 'الدافع', 'lines' => ['مشترك تجريبي', '91234567']]],
             'meta' => self::fields([
                 ['label' => 'رقم السند', 'value' => 'R-000311', 'ltr' => true],
                 ['label' => 'تاريخ القبض', 'value' => now()->format('Y-m-d H:i'), 'ltr' => true],

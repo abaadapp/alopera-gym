@@ -183,8 +183,8 @@ function ReportFilters({ kind, data, option, go, branch, compareRow }: { kind: s
         const member = option('member') as { id: number; name: string; member_no: string } | null;
         own = (
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-                {member && <span className="text-[13px]">العضو: <strong>{member.name}</strong> <span className="text-muted num">{member.member_no}</span></span>}
-                <div className="w-full sm:w-80"><MemberPicker placeholder={member ? 'عضو آخر…' : 'ابحث عن العضو بالاسم أو الهاتف أو رقم العضوية…'} onSelect={(m) => go({ member_id: String(m.id) })} /></div>
+                {member && <span className="text-[13px]">المشترك: <strong>{member.name}</strong> <span className="text-muted num">{member.member_no}</span></span>}
+                <div className="w-full sm:w-80"><MemberPicker placeholder={member ? 'مشترك آخر…' : 'ابحث عن المشترك بالاسم أو الهاتف أو رقم العضوية…'} onSelect={(m) => go({ member_id: String(m.id) })} /></div>
             </div>
         );
     } else if (kind === 'dues') {

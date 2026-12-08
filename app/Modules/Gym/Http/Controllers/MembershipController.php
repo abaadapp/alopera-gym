@@ -193,7 +193,7 @@ class MembershipController extends Controller
 
             return redirect()->route('club.members.show', $member)->with('success', $checkout->status === MembershipCheckout::COMPLETED
                 ? 'تم تفعيل العضوية (لا مبلغ عليها).'
-                : 'تم إنشاء رابط الدفع. أرسليه للعضوة: تُصدر الفاتورة وتُفعّل العضوية تلقائيًا عند الدفع.');
+                : 'تم إنشاء رابط الدفع. أرسليه للمشتركة: تُصدر الفاتورة وتُفعّل العضوية تلقائيًا عند الدفع.');
         }
 
         // One form, one sale: paid on the spot, a double click must not sell (and charge) twice.

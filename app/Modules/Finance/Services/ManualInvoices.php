@@ -187,7 +187,7 @@ final class ManualInvoices
                 // Less than the whole is refused here; more is refused below, as for any invoice (paid_amount).
                 $short = filled($payment['amount'] ?? null) && Money::cmp(Money::normalize($payment['amount']), $invoice->balance()) < 0;
                 if ($method === 'credit' || $short) {
-                    throw new BusinessRuleException('invoice.subscription_unpaid', 'الفاتورة فيها اشتراك أو تدريب شخصي، وهذه تُباع مدفوعة بالكامل: اختاري طريقة الدفع وسجّلي المبلغ كاملًا ('.$invoice->balance().')، أو أرسلي للعضوة رابط دفع من ملفها.', 'payment_method');
+                    throw new BusinessRuleException('invoice.subscription_unpaid', 'الفاتورة فيها اشتراك أو تدريب شخصي، وهذه تُباع مدفوعة بالكامل: اختاري طريقة الدفع وسجّلي المبلغ كاملًا ('.$invoice->balance().')، أو أرسلي للمشتركة رابط دفع من ملفها.', 'payment_method');
                 }
                 if ($method === 'bank_transfer' && ! Auth::guard('web')->user()?->can('payments.confirm')) {
                     throw new BusinessRuleException('invoice.subscription_transfer', 'البيع بتحويل بنكي يحتاج صلاحية تأكيد التحويلات، لأن المبلغ يجب أن يكون قد وصل الحساب.', 'payment_method');
@@ -275,7 +275,7 @@ final class ManualInvoices
         $mode = $data['customer_mode'] ?? 'walk_in';
         $member = $mode === 'member' && filled($data['member_id'] ?? null) ? Member::find($data['member_id']) : null;
         if ($mode === 'member' && ! $member) {
-            throw new BusinessRuleException('invoice.member', 'اختر العضو.', 'member_id');
+            throw new BusinessRuleException('invoice.member', 'اختر المشترك.', 'member_id');
         }
 
         $rows = collect($data['lines'])->values();
@@ -355,9 +355,9 @@ final class ManualInvoices
             ! $item->is_active => ['item_id', '«'.$item->name.'» غير متاح للبيع.'],
             $type === 'plan' && ! $user?->can('memberships.sell') => ['item_id', 'بيع العضويات يتطلب صلاحية «بيع وتجديد العضويات».'],
             $type === 'pt' && ! $user?->can('pt.sell') => ['item_id', 'بيع باقات التدريب الشخصي يتطلب صلاحية «بيع باقات التدريب الشخصي».'],
-            $type !== 'program' && $member === null && ! $newCustomer => ['item_id', '«'.$item->name.'» يُباع لعضو: اختر عضوًا، أو «عميل جديد» فيُنشأ له ملف عضو عند الإصدار، وتُفعَّل بعد السداد الكامل.'],
-            $type !== 'program' && $member === null && ! $user?->can('members.manage') => ['item_id', 'إنشاء ملف عضو للعميل الجديد يتطلب صلاحية «إدارة الأعضاء»: اختر عضوًا مسجّلًا.'],
-            $type === 'plan' && $rows->filter(fn ($l) => ($l['item_type'] ?? null) === 'plan')->count() > 1 => ['item_id', 'عضوية واحدة في الفاتورة: للعضو اشتراك واحد بانتظار الدفع.'],
+            $type !== 'program' && $member === null && ! $newCustomer => ['item_id', '«'.$item->name.'» يُباع لمشترك: اختر مشتركًا، أو «عميل جديد» فيُنشأ له ملف مشترك عند الإصدار، وتُفعَّل بعد السداد الكامل.'],
+            $type !== 'program' && $member === null && ! $user?->can('members.manage') => ['item_id', 'إنشاء ملف مشترك للعميل الجديد يتطلب صلاحية «إدارة المشتركين»: اختر مشتركًا مسجّلًا.'],
+            $type === 'plan' && $rows->filter(fn ($l) => ($l['item_type'] ?? null) === 'plan')->count() > 1 => ['item_id', 'عضوية واحدة في الفاتورة: للمشترك اشتراك واحد بانتظار الدفع.'],
             $type === 'pt' && $same > 1 => ['item_id', '«'.$item->name.'» مكررة في الفاتورة: باقة واحدة منها بانتظار الدفع.'],
             $type !== 'program' && abs($quantity - 1) > 0.0001 => ['quantity', 'الكمية واحدة: يُباع «'.$item->name.'» مرة في الفاتورة.'],
             $type === 'program' && $item->price === null && ! ($user?->can('classes.manage') && Money::toMinor($typed) > 0) => ['unit_price', 'لا سعر لـ«'.$item->name.'» في الكتالوج: حدّده من صفحة البرامج أولًا (أو يسعّره هنا من يدير البرامج).'],
@@ -468,10 +468,10 @@ final class ManualInvoices
         $input = ['customer_name' => $data['customer_name'] ?? null, 'customer_phone' => $data['customer_phone'] ?? null, 'customer_email' => $email ?: null];
         $rules = MemberService::identityRules();
         $messages = [
-            'customer_name.required' => 'اسم العميل مطلوب: يُنشأ به ملف العضو.',
-            'customer_phone.required' => 'هاتف العميل مطلوب: يُنشأ به ملف العضو.',
+            'customer_name.required' => 'اسم العميل مطلوب: يُنشأ به ملف المشترك.',
+            'customer_phone.required' => 'هاتف العميل مطلوب: يُنشأ به ملف المشترك.',
             'customer_phone.regex' => 'رقم الهاتف غير صحيح.',
-            'customer_email.unique' => 'البريد مسجّل لعضو آخر.',
+            'customer_email.unique' => 'البريد مسجّل لمشترك آخر.',
         ];
         Validator::make($input, ['customer_name' => $rules['full_name'], 'customer_phone' => $rules['phone']], $messages)->validate();
 
@@ -493,12 +493,12 @@ final class ManualInvoices
             throw new BusinessRuleException($e->rule, $e->getMessage(), 'customer_phone');
         } catch (UniqueConstraintViolationException) {
             $existing = Member::where('phone', $phone)->first();
-            throw $existing ? $this->alreadyRegistered($existing) : ValidationException::withMessages(['customer_phone' => 'رقم الهاتف مسجّل لعضو آخر.']);
+            throw $existing ? $this->alreadyRegistered($existing) : ValidationException::withMessages(['customer_phone' => 'رقم الهاتف مسجّل لمشترك آخر.']);
         }
     }
 
     /**
-     * «إشعارات العضو الجديد» as the form sent them (owner's decision, 2026-11-21): consent to service messages on
+     * «إشعارات المشترك الجديد» as the form sent them (owner's decision, 2026-11-21): consent to service messages on
      * WhatsApp (off unless ticked), the language of the messages, and — only with that consent — the invoice and the
      * welcome, each off unless ticked. Asked without the consent: refused, on the option.
      *
@@ -532,8 +532,8 @@ final class ManualInvoices
 
         return ValidationException::withMessages(array_filter([
             'customer_phone' => $visible
-                ? 'رقم الهاتف مسجّل للعضو «'.$existing->full_name.'» ('.$existing->member_no.'). لا يُنشأ عضو مكرر: اختره لتُصدر الفاتورة باسمه.'
-                : 'رقم الهاتف مسجّل لعضو في النادي، فلا يُنشأ عضو مكرر. اختر العضو من «اختيار عضو»، أو اطلب ذلك ممن يملك صلاحية عرض الأعضاء.',
+                ? 'رقم الهاتف مسجّل للمشترك «'.$existing->full_name.'» ('.$existing->member_no.'). لا يُنشأ مشترك مكرر: اختره لتُصدر الفاتورة باسمه.'
+                : 'رقم الهاتف مسجّل لمشترك في النادي، فلا يُنشأ مشترك مكرر. اختر المشترك من «اختيار مشترك»، أو اطلب ذلك ممن يملك صلاحية عرض المشتركين.',
             'existing_member_id' => $visible ? (string) $existing->id : null,
             'existing_member_label' => $visible ? $existing->full_name.' · '.$existing->member_no : null,
         ]));

@@ -72,13 +72,13 @@ export default function CampaignsIndex({ campaigns, templates, segments, plans, 
         <ClubLayout title="الحملات التسويقية">
             <PageHeader
                 title="الحملات التسويقية"
-                subtitle="أرسل عروضًا ورسائل لفئات محددة — للأعضاء الموافقين على التسويق فقط"
+                subtitle="أرسل عروضًا ورسائل لفئات محددة — للمشتركين الموافقين على التسويق فقط"
                 actions={<Button icon={<Plus className="size-4" />} onClick={() => setOpen(true)}>حملة جديدة</Button>}
             />
 
             <Card padded={false}>
                 {campaigns.data.length === 0 ? (
-                    <EmptyState icon={<Megaphone className="size-6" />} title="لا توجد حملات بعد" description="مثال: عرض تجديد للأعضاء الذين انتهت عضويتهم خلال آخر 30 يومًا." action={<Button onClick={() => setOpen(true)}>إنشاء حملة</Button>} />
+                    <EmptyState icon={<Megaphone className="size-6" />} title="لا توجد حملات بعد" description="مثال: عرض تجديد للمشتركين الذين انتهت عضويتهم خلال آخر 30 يومًا." action={<Button onClick={() => setOpen(true)}>إنشاء حملة</Button>} />
                 ) : (
                     <div className="overflow-x-auto">
                         <table className="table-base">
@@ -229,7 +229,7 @@ function CampaignModal({ onClose, templates, segments, plans, programs }: Omit<P
                 <div className="flex items-center gap-3 rounded-[12px] border border-line bg-[#fafafa] px-4 py-3">
                     <Users className="size-5 text-[#6b7280]" />
                     <p className="text-sm">
-                        الجمهور المتوقع: <b className="num">{counting && count === null ? '…' : number(count ?? 0)}</b> عضو
+                        الجمهور المتوقع: <b className="num">{counting && count === null ? '…' : number(count ?? 0)}</b> مشترك
                         <span className="block text-xs text-muted">يشمل فقط من وافق على الرسائل التسويقية ولم يُلغِ الاشتراك.</span>
                     </p>
                 </div>

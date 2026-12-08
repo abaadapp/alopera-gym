@@ -30,11 +30,11 @@ const RECEPTION = ['checkin.perform', 'checkin.view', 'members.view', 'members.m
 
 describe('the phone bottom bar', () => {
     it('gives reception her day: reception, members, the till and the entries', () => {
-        expect(labels('reception', RECEPTION)).toEqual(['الاستقبال', 'الأعضاء', 'نقطة البيع', 'سجل الدخول']);
+        expect(labels('reception', RECEPTION)).toEqual(['الاستقبال', 'المشتركين', 'نقطة البيع', 'سجل الدخول']);
     });
 
     it('gives a trainer her sessions and the club schedule, nothing she cannot open', () => {
-        expect(labels('trainer', ['members.view', 'memberships.view', 'plans.view', 'classes.view', 'pt.view', 'attendance.mark'])).toEqual(['حصصي', 'جدول النادي', 'تدريب شخصي', 'الأعضاء']);
+        expect(labels('trainer', ['members.view', 'memberships.view', 'plans.view', 'classes.view', 'pt.view', 'attendance.mark'])).toEqual(['حصصي', 'جدول النادي', 'تدريب شخصي', 'المشتركين']);
     });
 
     it('gives a nutritionist her subscribers alone', () => {
@@ -46,7 +46,7 @@ describe('the phone bottom bar', () => {
     });
 
     it('fills a custom role from the screens it holds, four at most', () => {
-        expect(labels('custom', ['dashboard.view', 'checkin.perform', 'members.view', 'pos.sell', 'classes.view'])).toEqual(['الرئيسية', 'الاستقبال', 'الأعضاء', 'نقطة البيع']);
+        expect(labels('custom', ['dashboard.view', 'checkin.perform', 'members.view', 'pos.sell', 'classes.view'])).toEqual(['الرئيسية', 'الاستقبال', 'المشتركين', 'نقطة البيع']);
     });
 
     it('lights the open screen', () => {

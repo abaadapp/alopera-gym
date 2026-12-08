@@ -208,7 +208,7 @@ export default function GeneralSettings({ club, rules, governorates, currencies 
                             <NumberField label="نافذة الحجز (أيام)" hint="أقصى مدة مسبقة للحجز من البوابة" value={form.data.rules.booking_window_days} onChange={(v) => setRule('booking_window_days', v)} error={errors['rules.booking_window_days']} min={1} max={90} />
                             <NumberField label="مهلة إلغاء الحجز (ساعات)" hint="قبل موعد الحصة؛ بعدها لا تُسترد الحصة" value={form.data.rules.booking_cancel_cutoff_hours} onChange={(v) => setRule('booking_cancel_cutoff_hours', v)} error={errors['rules.booking_cancel_cutoff_hours']} min={0} max={72} />
                             <NumberField label="نافذة الحضور عند الدخول (دقائق)" hint="دخول النادي يسجّل حضور حصة تبدأ خلالها" value={form.data.rules.checkin_class_window_minutes} onChange={(v) => setRule('checkin_class_window_minutes', v)} error={errors['rules.checkin_class_window_minutes']} min={0} max={240} />
-                            <NumberField label="تجاهل المسح المكرر (دقائق)" hint="مسح نفس العضو خلالها يُسجَّل كمحاولة ولا يُحتسب دخولًا جديدًا (0 = إيقاف)" value={form.data.rules.duplicate_scan_minutes} onChange={(v) => setRule('duplicate_scan_minutes', v)} error={errors['rules.duplicate_scan_minutes']} min={0} max={120} />
+                            <NumberField label="تجاهل المسح المكرر (دقائق)" hint="مسح نفس المشترك خلالها يُسجَّل كمحاولة ولا يُحتسب دخولًا جديدًا (0 = إيقاف)" value={form.data.rules.duplicate_scan_minutes} onChange={(v) => setRule('duplicate_scan_minutes', v)} error={errors['rules.duplicate_scan_minutes']} min={0} max={120} />
                             <NumberField label="توليد الحصص مسبقًا (أسابيع)" value={form.data.rules.class_session_weeks_ahead} onChange={(v) => setRule('class_session_weeks_ahead', v)} error={errors['rules.class_session_weeks_ahead']} min={1} max={12} />
                         </div>
                         <div className="mt-4 divide-y divide-line">
@@ -266,9 +266,9 @@ export default function GeneralSettings({ club, rules, governorates, currencies 
                         </div>
                     </SettingsSection>
 
-                    <SettingsSection icon={Globe} title="الاشتراك أونلاين" description="ما يستطيع العضو فعله من الموقع">
+                    <SettingsSection icon={Globe} title="الاشتراك أونلاين" description="ما يستطيع المشترك فعله من الموقع">
                         <div className="divide-y divide-line">
-                            <Toggle checked={form.data.rules.member_signup_enabled} onChange={(v) => setRule('member_signup_enabled', v)} label="السماح بالتسجيل من الموقع" hint="اختيار الباقة وإنشاء حساب العضو" />
+                            <Toggle checked={form.data.rules.member_signup_enabled} onChange={(v) => setRule('member_signup_enabled', v)} label="السماح بالتسجيل من الموقع" hint="اختيار الباقة وإنشاء حساب المشترك" />
                             <Toggle checked={form.data.rules.allow_pay_at_reception} onChange={(v) => setRule('allow_pay_at_reception', v)} label="السماح بالدفع في الاستقبال" hint="تُفعّل العضوية بعد تسجيل الدفع من الاستقبال" />
                         </div>
                     </SettingsSection>

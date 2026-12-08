@@ -45,7 +45,7 @@ class WhatsAppMessagesController extends Controller
         $messages = MessageTemplate::query()->get()
             ->sortBy(fn (MessageTemplate $t) => $order[$t->key] ?? 1000 + $t->id)->values()
             ->map(function (MessageTemplate $t) use ($events, $tenant) {
-                $guide = MessageGuide::MESSAGES[$t->key] ?? ['group' => 'campaigns', 'purpose' => 'رسالة تختارينها عند إرسال حملة لعضوات.', 'when' => 'عندما ترسلين حملة تستخدمها.', 'how' => 'يدويًا من «الحملات»', 'to' => 'العضوات اللواتي تختارينهن'];
+                $guide = MessageGuide::MESSAGES[$t->key] ?? ['group' => 'campaigns', 'purpose' => 'رسالة تختارينها عند إرسال حملة لمشتركين.', 'when' => 'عندما ترسلين حملة تستخدمها.', 'how' => 'يدويًا من «الحملات»', 'to' => 'المشتركين الذين تختارينهم'];
                 $event = $events->search(fn ($e) => in_array($t->key, $e['templates'], true));
 
                 return [

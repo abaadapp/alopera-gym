@@ -224,7 +224,7 @@ final class GiftService
     private function redeemPackage(GiftMembership $gift, Member $member, string $via, ?Trainer $trainer): GiftMembership
     {
         if ($member->status === Member::BLOCKED) {
-            throw new BusinessRuleException('member.blocked', 'حساب العضو موقوف.');
+            throw new BusinessRuleException('member.blocked', 'حساب المشترك موقوف.');
         }
         try {
             $subscription = app(PtService::class)->sellGift($member, $gift, $trainer, $gift->branch_id ?? $member->branch_id);

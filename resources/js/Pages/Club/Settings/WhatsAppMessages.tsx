@@ -191,7 +191,7 @@ function MessageCard({ message: m, onEdit }: { message: Message; onEdit: (() => 
                 <Notice tone="red" icon={<XCircle />}>سبب الرفض: {m.rejection_reason} عدّلي النص وأرسليه مرة أخرى.</Notice>
             )}
             {m.status === 'pending' && (
-                <Notice tone="amber" icon={<Clock />}>أُرسلت إلى Meta{m.submitted_at ? ` (${m.submitted_at})` : ''}، ولا تُرسل للعضوات حتى توافق عليها. تتحدث الحالة هنا تلقائيًا.</Notice>
+                <Notice tone="amber" icon={<Clock />}>أُرسلت إلى Meta{m.submitted_at ? ` (${m.submitted_at})` : ''}، ولا تُرسل للمشتركين حتى توافق عليها. تتحدث الحالة هنا تلقائيًا.</Notice>
             )}
             {m.automatic_off && <Notice tone="gray" icon={<PauseCircle />}>هذه الرسالة موقوفة في «الرسائل التلقائية»، فلا تُرسل حتى لو كانت معتمدة.</Notice>}
 
@@ -256,7 +256,7 @@ function Editor({ message: m, onClose }: { message: Message; onClose: () => void
             open
             onClose={onClose}
             title={`تعديل: ${m.title}`}
-            description="اكتبي النص كما تريدينه. ما بين القوسين [ ] يملؤه النظام لكل عضوة تلقائيًا."
+            description="اكتبي النص كما تريدينه. ما بين القوسين [ ] يملؤه النظام لكل مشتركة تلقائيًا."
             size="large"
             footer={
                 <>
@@ -281,7 +281,7 @@ function Editor({ message: m, onClose }: { message: Message; onClose: () => void
 
                 {m.values.length > 0 && (
                     <div>
-                        <p className="mb-2 text-[13px] font-semibold text-ink">بيانات تضيفينها بضغطة (تتغير لكل عضوة):</p>
+                        <p className="mb-2 text-[13px] font-semibold text-ink">بيانات تضيفينها بضغطة (تتغير لكل مشتركة):</p>
                         <div className="flex flex-wrap gap-2">
                             {m.values.map((v) => (
                                 <button

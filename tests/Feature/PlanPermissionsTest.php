@@ -150,7 +150,7 @@ class PlanPermissionsTest extends TestCase
             $this->assertSame('membership.gym_only', $this->refused($club, $member, $session, $source));
         }
         $this->actingAs($member, 'member')->post(route('portal.classes.book', ['club' => $club->slug, 'session' => $session->id]))
-            ->assertSessionHasErrors(['booking' => 'باقة العضو لدخول النادي فقط، ولا تشمل الحصص.']);
+            ->assertSessionHasErrors(['booking' => 'باقة المشترك لدخول النادي فقط، ولا تشمل الحصص.']);
         $this->actingAs($owner)->post(route('club.bookings.store', $session), ['member_id' => $member->id])->assertSessionHasErrors('booking');
         $this->assertSame(0, $this->asTenant($club, fn () => Booking::count()));
 
@@ -526,7 +526,7 @@ class PlanPermissionsTest extends TestCase
         $second = $this->tonight($club, ['starts_at' => today()->setTime(20, 0)]);
         $base = '/c/'.$club->slug;
 
-        foreach (['' => ['باقة العضو لدخول النادي فقط، ولا تشمل الحصص.', 'تم استهلاك جميع حصص الباقة.'],
+        foreach (['' => ['باقة المشترك لدخول النادي فقط، ولا تشمل الحصص.', 'تم استهلاك جميع حصص الباقة.'],
             '/en' => ['This membership is for the gym only: it does not include classes.', 'All the classes of your plan are used.']] as $lang => [$gymOnly, $used]) {
             $this->actingAs($door, 'member')->post("$base$lang/portal/classes/{$first->id}/book")->assertSessionHasErrors(['booking' => $gymOnly]);
             foreach (['/portal', '/portal/classes'] as $page) {

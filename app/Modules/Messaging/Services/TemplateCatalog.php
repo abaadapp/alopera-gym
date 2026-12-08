@@ -19,7 +19,7 @@ final class TemplateCatalog
      */
     public const EVENTS = [
         'member_welcome' => [
-            'label' => 'الترحيب بعضو جديد',
+            'label' => 'الترحيب بمشترك جديد',
             'category' => 'utility',
             'variables' => ['member_name', 'club_name', 'member_no'],
             // A notice of the account made, not a greeting: Meta refused the warmer text as marketing (2026-12-05).
@@ -264,7 +264,7 @@ final class TemplateCatalog
         ],
     ];
 
-    /** What the message is for, as staff read it («الترحيب بعضو جديد»), or null for one not in the catalogue. */
+    /** What the message is for, as staff read it («الترحيب بمشترك جديد»), or null for one not in the catalogue. */
     public static function label(?string $key): ?string
     {
         return $key !== null ? (self::EVENTS[$key]['label'] ?? null) : null;
