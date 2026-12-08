@@ -8,6 +8,7 @@ use App\Modules\Gym\Access\ZkPush\ZkPushCommands;
 use App\Modules\Gym\Models\AccessCredential;
 use App\Modules\Gym\Models\AccessDevice;
 use App\Modules\Gym\Models\DeviceCommand;
+use App\Modules\Gym\Models\DeviceEvent;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Payroll\Models\Employee;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -236,5 +237,25 @@ class ZkPushReenrollTest extends TestCase
 
         $this->actingAs($owner)->getJson(route('club.employees.device-enrollment', $file))->assertJsonPath('on_device', true);
         $this->actingAs($owner)->postJson(route('club.employees.device-reenroll', $file), ['device_id' => $device->id, 'part' => 'finger'])->assertOk();
+    }
+
+    public function test_the_device_log_says_which_commands_wrote_over_the_old_print(): void
+    {
+        $club = $this->club();
+        $device = $this->pushDevice($club);
+        $owner = $this->owner($club);
+        $member = $this->paidMemberOnDevice($club, $device, $owner);
+        $this->actingAs($owner)->postJson(route('club.members.device-reenroll', $member), ['device_id' => $device->id, 'part' => 'finger'])->assertOk();
+
+        $id = $this->idOf($this->poll());
+        $this->report($id);
+
+        $this->asTenant($club, function () use ($id) {
+            $events = DeviceEvent::whereIn('kind', ['command_sent', 'command_done'])->get()->filter(fn (DeviceEvent $e) => ($e->context['command'] ?? null) === $id);
+            $this->assertCount(2, $events);
+            $this->assertTrue($events->every(fn (DeviceEvent $e) => ($e->context['overwrite'] ?? null) === true));
+            $first = DeviceEvent::where('kind', 'command_sent')->orderBy('id')->first();
+            $this->assertFalse($first->context['overwrite']);
+        });
     }
 }

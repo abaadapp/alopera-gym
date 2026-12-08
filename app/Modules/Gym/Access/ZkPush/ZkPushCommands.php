@@ -259,7 +259,7 @@ final class ZkPushCommands
         if (! $sent) {
             return null;
         }
-        $this->devices->note('command_sent', $device, $serial, $ip, ['command' => $sent->id, 'kind' => $sent->kind, 'pin' => $sent->pin], quiet: false);
+        $this->devices->note('command_sent', $device, $serial, $ip, ['command' => $sent->id, 'kind' => $sent->kind, 'pin' => $sent->pin, 'overwrite' => (bool) $sent->overwrite], quiet: false);
 
         return ZkPushProtocol::command($sent->id, $sent->kind, $sent->pin, (string) ($sent->member?->full_name ?? $sent->user?->name), (bool) $sent->overwrite);
     }
@@ -291,7 +291,7 @@ final class ZkPushCommands
             });
             if ($command) {
                 $this->devices->note($command->status === DeviceCommand::DONE ? 'command_done' : 'command_failed', $device, $serial, $ip,
-                    ['command' => $command->id, 'kind' => $command->kind, 'pin' => $command->pin, 'return' => $code], quiet: false);
+                    ['command' => $command->id, 'kind' => $command->kind, 'pin' => $command->pin, 'overwrite' => (bool) $command->overwrite, 'return' => $code], quiet: false);
             }
         }
     }
