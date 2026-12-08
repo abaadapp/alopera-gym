@@ -14,6 +14,7 @@ use App\Modules\Gym\Http\Controllers\MemberDocumentController;
 use App\Modules\Gym\Http\Controllers\MemberNoteController;
 use App\Modules\Gym\Http\Controllers\MembershipController;
 use App\Modules\Gym\Http\Controllers\NutritionController;
+use App\Modules\Gym\Http\Controllers\NutritionFileController;
 use App\Modules\Gym\Http\Controllers\PlanController;
 use App\Modules\Gym\Http\Controllers\ProgramController;
 use App\Modules\Gym\Http\Controllers\PtController;
@@ -137,6 +138,11 @@ Route::post('/pt-sessions/{ptSession}/close', [PtController::class, 'close'])->m
 // scoped in the query; one outside her scope is 404.
 Route::get('/nutrition', [NutritionController::class, 'index'])->middleware('can:nutrition.access')->name('nutrition.index');
 Route::get('/nutrition/{subscription}', [NutritionController::class, 'show'])->whereNumber('subscription')->middleware('can:nutrition.access')->name('nutrition.show');
+// Her file (#290): written by whoever NutritionAccess lets write it (404 without access, 403 read-only).
+Route::put('/nutrition/members/{member}/profile', [NutritionFileController::class, 'saveProfile'])->whereNumber('member')->middleware('can:nutrition.access')->name('nutrition.profile');
+Route::post('/nutrition/members/{member}/measurements', [NutritionFileController::class, 'storeMeasurement'])->whereNumber('member')->middleware('can:nutrition.access')->name('nutrition.measurements.store');
+Route::post('/nutrition/members/{member}/plans', [NutritionFileController::class, 'storePlan'])->whereNumber('member')->middleware('can:nutrition.access')->name('nutrition.plans.store');
+Route::get('/nutrition/plans/{plan}/print', [NutritionFileController::class, 'printPlan'])->whereNumber('plan')->middleware('can:nutrition.access')->name('nutrition.plans.print');
 
 // ─── Access ────────────────────────────────────────────────────────────
 Route::get('/checkins', [CheckInController::class, 'index'])->middleware('can:checkin.view')->name('checkins.index');

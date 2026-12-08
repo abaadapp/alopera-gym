@@ -6,10 +6,14 @@ use App\Core\Support\BusinessRuleException;
 use App\Modules\Gym\Models\NutritionMeasurement;
 use App\Modules\Gym\Models\NutritionPlan;
 use App\Modules\Gym\Models\NutritionProfile;
+use App\Modules\Gym\Models\PtSubscription;
+use App\Modules\Gym\Models\Trainer;
 use App\Modules\Gym\Services\NutritionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\BuildsClubs;
+use Tests\Concerns\BuildsNutrition;
 use Tests\TestCase;
 
 /**
@@ -18,7 +22,7 @@ use Tests\TestCase;
  */
 class NutritionFileTest extends TestCase
 {
-    use BuildsClubs, RefreshDatabase;
+    use BuildsClubs, BuildsNutrition, RefreshDatabase;
 
     public function test_health_text_is_encrypted_at_rest(): void
     {
@@ -115,5 +119,91 @@ class NutritionFileTest extends TestCase
         }
         // Not written by the models either (they are not Auditable).
         $this->assertSame(0, DB::table('audit_logs')->where('event', 'like', 'nutrition\\_%')->count());
+    }
+
+    /** @return array<string, mixed> */
+    private function planForm(): array
+    {
+        return ['calories' => 1500, 'protein_g' => 110, 'starts_on' => now()->toDateString(), 'instructions' => 'اشربي الماء',
+            'meals' => [['name' => 'الفطور', 'time' => '07:00', 'options' => ['شوفان بالحليب', 'بيضتان وخبز أسمر']], ['name' => 'الغداء', 'time' => null, 'options' => ['دجاج مشوي وسلطة']]]];
+    }
+
+    public function test_her_file_is_hers_to_write(): void
+    {
+        $club = $this->club();
+        [$user, $mine] = $this->nutritionist($club);
+        $member = $this->member($club);
+        $this->nutritionSubscription($club, $member, $mine);
+
+        $this->actingAs($user)->put(route('club.nutrition.profile', $member->id), ['goal' => 'lose', 'conditions' => ['diabetes'], 'height_cm' => 165, 'allergies' => 'المكسرات'])
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->actingAs($user)->post(route('club.nutrition.measurements.store', $member->id), ['weight_kg' => 80, 'waist_cm' => 92])
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->actingAs($user)->post(route('club.nutrition.plans.store', $member->id), $this->planForm())
+            ->assertRedirect()->assertSessionHasNoErrors();
+        // Out of range, and a measurement with nothing measured, are refused.
+        $this->actingAs($user)->post(route('club.nutrition.measurements.store', $member->id), ['weight_kg' => 800])->assertSessionHasErrors('weight_kg');
+        $this->actingAs($user)->post(route('club.nutrition.measurements.store', $member->id), ['note' => 'بلا قياس'])->assertSessionHasErrors('weight_kg');
+        $this->actingAs($user)->put(route('club.nutrition.profile', $member->id), ['goal' => 'fly'])->assertSessionHasErrors('goal');
+
+        $this->asTenant($club, function () use ($member) {
+            $this->assertSame(['diabetes'], NutritionProfile::where('member_id', $member->id)->sole()->conditions);
+            $this->assertSame('المكسرات', NutritionProfile::first()->allergies);
+            $this->assertSame(1, NutritionMeasurement::where('member_id', $member->id)->count());
+            $plan = NutritionPlan::where('member_id', $member->id)->sole();
+            $this->assertSame(1, $plan->version);
+            $this->assertCount(2, $plan->meals);
+        });
+
+        $plan = $this->asTenant($club, fn () => NutritionPlan::first());
+        $this->actingAs($user)->get(route('club.nutrition.plans.print', $plan->id))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Gym/Nutrition/PlanPrint')
+            ->where('plan.version', 1)
+            ->where('plan.meals.0.options.1', 'بيضتان وخبز أسمر')
+            ->where('member', $member->full_name));
+    }
+
+    public function test_a_finished_subscription_leaves_her_the_file_read_only(): void
+    {
+        $club = $this->club();
+        [$user, $mine] = $this->nutritionist($club);
+        $member = $this->member($club);
+        $this->nutritionSubscription($club, $member, $mine, PtSubscription::COMPLETED);
+        $plan = $this->asTenant($club, fn () => app(NutritionService::class)->newPlan($member, $this->planForm()));
+
+        $this->actingAs($user)->get(route('club.nutrition.plans.print', $plan->id))->assertOk();
+        $this->actingAs($user)->put(route('club.nutrition.profile', $member->id), ['goal' => 'lose'])->assertForbidden();
+        $this->actingAs($user)->post(route('club.nutrition.measurements.store', $member->id), ['weight_kg' => 80])->assertForbidden();
+        $this->actingAs($user)->post(route('club.nutrition.plans.store', $member->id), $this->planForm())->assertForbidden();
+
+        $this->asTenant($club, function () {
+            $this->assertSame(0, NutritionProfile::count());
+            $this->assertSame(0, NutritionMeasurement::count());
+            $this->assertSame(1, NutritionPlan::count());
+        });
+    }
+
+    public function test_another_nutritionists_member_is_not_found(): void
+    {
+        $club = $this->club();
+        [$user] = $this->nutritionist($club);
+        $colleague = $this->asTenant($club, fn () => Trainer::create(['name' => 'زميلة']));
+        $member = $this->member($club);
+        $this->nutritionSubscription($club, $member, $colleague);
+        $plan = $this->asTenant($club, fn () => app(NutritionService::class)->newPlan($member, $this->planForm()));
+
+        $this->actingAs($user)->get(route('club.nutrition.plans.print', $plan->id))->assertNotFound();
+        $this->actingAs($user)->put(route('club.nutrition.profile', $member->id), ['goal' => 'lose'])->assertNotFound();
+        $this->actingAs($user)->post(route('club.nutrition.measurements.store', $member->id), ['weight_kg' => 80])->assertNotFound();
+        $this->actingAs($user)->post(route('club.nutrition.plans.store', $member->id), $this->planForm())->assertNotFound();
+
+        // Reception has no nutrition permission at all.
+        $reception = $this->staff($club, 'reception');
+        $this->actingAs($reception)->get(route('club.nutrition.plans.print', $plan->id))->assertForbidden();
+        $this->actingAs($reception)->post(route('club.nutrition.measurements.store', $member->id), ['weight_kg' => 80])->assertForbidden();
+
+        // A member of another club is not found either.
+        $other = $this->club('Other');
+        $this->actingAs($this->owner($other))->post(route('club.nutrition.measurements.store', $member->id), ['weight_kg' => 80])->assertNotFound();
     }
 }
