@@ -16,6 +16,7 @@ function showFlash(flash: FlashBag | null | undefined) {
     lastShown = flash.id;
     if (flash.success) toast.success(flash.success);
     if (flash.error) toast.error(flash.error);
+    if (flash.warning) toast.warning(flash.warning, { duration: 10000 });
 }
 
 /** Shows the server's flash messages and the first validation error as toasts. */

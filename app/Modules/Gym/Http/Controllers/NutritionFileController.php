@@ -3,6 +3,7 @@
 namespace App\Modules\Gym\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Gym\Http\NutritionPresenter;
 use App\Modules\Gym\Http\Requests\NutritionRules;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\NutritionPlan;
@@ -51,21 +52,11 @@ class NutritionFileController extends Controller
         abort_if(NutritionAccess::level($request->user(), $plan->member_id) === null, 404);
 
         return Inertia::render('Gym/Nutrition/PlanPrint', [
-            'plan' => self::plan($plan),
+            'plan' => NutritionPresenter::plan($plan),
             'member' => $plan->member?->full_name,
             'member_no' => $plan->member?->member_no,
             'author' => $plan->author?->name,
         ]);
-    }
-
-    /** A plan version as the screens show it. @return array<string, mixed> */
-    public static function plan(NutritionPlan $plan): array
-    {
-        return $plan->only('id', 'version', 'calories', 'protein_g', 'carbs_g', 'fat_g', 'water_liters', 'meals', 'instructions') + [
-            'starts_on' => $plan->starts_on?->toDateString(),
-            'created_at' => $plan->created_at?->format('Y-m-d H:i'),
-            'author' => $plan->relationLoaded('author') ? $plan->author?->name : null,
-        ];
     }
 
     /** The member, when this user writes her file: 404 without access, 403 when she only reads it. */

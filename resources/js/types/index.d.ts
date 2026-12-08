@@ -65,7 +65,7 @@ export interface SharedProps {
     notifications: { unread: number; items: StaffNotification[] } | null;
     /** Backups that cannot be relied on (App\Core\Backup\BackupHealth), for whoever manages them; null otherwise. */
     backupAlert?: BackupAlert | null;
-    flash: { success: string | null; error: string | null; token: string | null; password?: string | null; webhook_token?: string | null; id: string | null };
+    flash: { success: string | null; error: string | null; warning?: string | null; token: string | null; password?: string | null; webhook_token?: string | null; id: string | null };
     errors: Record<string, string>;
     [key: string]: unknown;
 }

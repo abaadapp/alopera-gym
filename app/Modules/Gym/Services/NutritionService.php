@@ -8,6 +8,8 @@ use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\NutritionMeasurement;
 use App\Modules\Gym\Models\NutritionPlan;
 use App\Modules\Gym\Models\NutritionProfile;
+use App\Modules\Gym\Models\NutritionVisit;
+use App\Modules\Gym\Models\PtSession;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
@@ -24,7 +26,10 @@ final class NutritionService
 
     private const PLAN = ['starts_on', 'calories', 'protein_g', 'carbs_g', 'fat_g', 'water_liters', 'instructions'];
 
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(
+        private readonly AuditLogger $audit,
+        private readonly PtService $pt,
+    ) {}
 
     /** @param array<string, mixed> $data */
     public function saveProfile(Member $member, array $data): NutritionProfile
@@ -86,6 +91,42 @@ final class NutritionService
             $this->audit->log('nutrition.plan_saved', $member, ['version' => $version]);
 
             return $plan;
+        });
+    }
+
+    /**
+     * «حفظ وإنهاء الجلسة»: the day's measurement (when one was written), the new plan version (when the plan was
+     * edited), the visit, and the follow-up closed as completed through PtService::close — one transaction, so a
+     * refused close (already closed, not started yet) keeps none of it. Her notes go on the visit (encrypted), never on
+     * the session. Booking the next appointment is the caller's next, separate step.
+     *
+     * @param  array{measurement?: array<string, mixed>|null, plan?: array<string, mixed>|null, adherence?: int|null, notes?: string|null, reason?: string|null}  $data
+     */
+    public function finishVisit(PtSession $session, array $data): NutritionVisit
+    {
+        return DB::transaction(function () use ($session, $data) {
+            if (NutritionVisit::where('pt_session_id', $session->id)->exists()) {
+                throw new BusinessRuleException('nutrition.visit_exists', 'سُجّلت زيارة هذه الجلسة من قبل.');
+            }
+            $member = Member::findOrFail($session->member_id);
+
+            $measurement = $this->hasMeasurementValues($data['measurement'] ?? []) ? $this->addMeasurement($member, $data['measurement']) : null;
+            $plan = ! empty($data['plan']) ? $this->newPlan($member, $data['plan']) : null;
+
+            $visit = NutritionVisit::create([
+                'member_id' => $member->id,
+                'pt_session_id' => $session->id,
+                'pt_subscription_id' => $session->pt_subscription_id,
+                'measurement_id' => $measurement?->id,
+                'plan_id' => $plan?->id,
+                'adherence' => $data['adherence'] ?? null,
+                'notes' => $data['notes'] ?? null,
+                'recorded_by' => Auth::guard('web')->id(),
+            ]);
+            $this->pt->close($session, PtSession::COMPLETED, null, $data['reason'] ?? null);
+            $this->audit->log('nutrition.visit_recorded', $member, ['pt_session_id' => $session->id]);
+
+            return $visit;
         });
     }
 

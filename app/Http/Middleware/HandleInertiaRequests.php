@@ -80,13 +80,15 @@ class HandleInertiaRequests extends Middleware
             'flash' => fn () => [
                 'success' => $request->session()->get('success'),
                 'error' => $request->session()->get('error'),
+                // Done, but with something left undone (#290: the visit saved, the next appointment refused).
+                'warning' => $request->session()->get('warning'),
                 'token' => $request->session()->get('device_token'),
                 // The 360dialog webhook token just made: shown once, stored encrypted.
                 'webhook_token' => $request->session()->get('webhook_token'),
                 // A temporary password just issued for a staff account: shown once, never stored readable.
                 'password' => $request->session()->get('password'),
                 // Unique per response that carries a message, so the same text twice still shows twice.
-                'id' => $request->session()->hasAny(['success', 'error']) ? (string) Str::ulid() : null,
+                'id' => $request->session()->hasAny(['success', 'error', 'warning']) ? (string) Str::ulid() : null,
             ],
         ];
     }

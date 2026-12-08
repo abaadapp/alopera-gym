@@ -90,7 +90,7 @@ class NutritionController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private static function row(PtSubscription $s): array
+    public static function row(PtSubscription $s): array
     {
         return [
             'id' => $s->id,

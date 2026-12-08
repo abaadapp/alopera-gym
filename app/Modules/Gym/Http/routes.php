@@ -15,6 +15,7 @@ use App\Modules\Gym\Http\Controllers\MemberNoteController;
 use App\Modules\Gym\Http\Controllers\MembershipController;
 use App\Modules\Gym\Http\Controllers\NutritionController;
 use App\Modules\Gym\Http\Controllers\NutritionFileController;
+use App\Modules\Gym\Http\Controllers\NutritionVisitController;
 use App\Modules\Gym\Http\Controllers\PlanController;
 use App\Modules\Gym\Http\Controllers\ProgramController;
 use App\Modules\Gym\Http\Controllers\PtController;
@@ -143,6 +144,10 @@ Route::put('/nutrition/members/{member}/profile', [NutritionFileController::clas
 Route::post('/nutrition/members/{member}/measurements', [NutritionFileController::class, 'storeMeasurement'])->whereNumber('member')->middleware('can:nutrition.access')->name('nutrition.measurements.store');
 Route::post('/nutrition/members/{member}/plans', [NutritionFileController::class, 'storePlan'])->whereNumber('member')->middleware('can:nutrition.access')->name('nutrition.plans.store');
 Route::get('/nutrition/plans/{plan}/print', [NutritionFileController::class, 'printPlan'])->whereNumber('plan')->middleware('can:nutrition.access')->name('nutrition.plans.print');
+// «ابدئي الجلسة»: record the follow-up's visit and close it; and her own bookings, for her own packages only.
+Route::get('/nutrition/sessions/{ptSession}', [NutritionVisitController::class, 'create'])->middleware('can:nutrition.access')->name('nutrition.visit.create');
+Route::post('/nutrition/sessions/{ptSession}', [NutritionVisitController::class, 'store'])->middleware('can:nutrition.access')->name('nutrition.visit.store');
+Route::post('/nutrition/{subscription}/sessions', [NutritionVisitController::class, 'book'])->whereNumber('subscription')->middleware('can:nutrition.access')->name('nutrition.book');
 
 // ─── Access ────────────────────────────────────────────────────────────
 Route::get('/checkins', [CheckInController::class, 'index'])->middleware('can:checkin.view')->name('checkins.index');
