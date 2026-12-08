@@ -72,13 +72,13 @@ class EmployeeController extends Controller
             ->when($request->integer('job_title_id'), fn ($c, $id) => $c->where('job_title_id', $id))
             ->values();
         $active = $all->where('status', 'active');
-        // On the door device with her face and finger (2026-12-05): only accounts with a device number are looked at.
-        $devices = ZkPushCommands::staffDeviceStates($employees->pluck('user_id')->filter()->map(fn ($id) => (int) $id)->unique()->values()->all());
+        // On the door device with her face and finger (2026-12-05), by employee file (2026-12-08).
+        $devices = ZkPushCommands::staffDeviceStates($employees->pluck('id')->map(fn ($id) => (int) $id)->all());
 
         return Inertia::render('Payroll/Employees', [
             'employees' => $employees->map(fn (Employee $e) => $this->row($e, $confidential) + [
-                'on_device' => isset($devices[$e->user_id]),
-                'device_suspended' => $devices[$e->user_id]['suspended'] ?? false,
+                'on_device' => isset($devices[$e->id]),
+                'device_suspended' => $devices[$e->id]['suspended'] ?? false,
             ]),
             'stats' => [
                 'active' => $active->count(),
@@ -234,11 +234,10 @@ class EmployeeController extends Controller
         $this->logChanges($audit, $employee, $before);
 
         // The door follows the end of service (2026-12-05): ended, the device stops them (their prints stay on it);
-        // reversed, it lets them in again. Nothing for someone not on a door device.
+        // reversed, it lets them in again. Nothing for someone not on a door device; with or without an account.
         $isEnded = $employee->status === 'terminated';
-        $doorAccount = $employee->user_id ? User::ofTenant($this->tenants->id())->find($employee->user_id) : null;
-        if ($wasEnded !== $isEnded && $doorAccount) {
-            app(ZkPushCommands::class)->setStaffAccess($doorAccount, $employee->branch_id, $isEnded, $request->user());
+        if ($wasEnded !== $isEnded) {
+            app(ZkPushCommands::class)->setStaffAccess($employee, $isEnded, $request->user());
         }
 
         return to_route('club.employees.show', $employee)->with('success', 'حُفظ ملف الموظف.');

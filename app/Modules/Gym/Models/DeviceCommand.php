@@ -4,6 +4,7 @@ namespace App\Modules\Gym\Models;
 
 use App\Core\Tenancy\BelongsToTenant;
 use App\Models\User;
+use App\Modules\Payroll\Models\Employee;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -98,6 +99,12 @@ class DeviceCommand extends Model
     }
 
     /** A staff member's sign-in account, for her own commands (2026-12-05). */
+    /** The staff member's employee file (2026-12-08): her commands are by file, with or without an account. */
+    public function employee(): BelongsTo
+    {
+        return $this->belongsTo(Employee::class);
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
