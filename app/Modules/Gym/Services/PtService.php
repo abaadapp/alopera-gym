@@ -70,7 +70,7 @@ final class PtService
             Member::whereKey($member->id)->lockForUpdate()->first();
             $waiting = PtSubscription::with('invoice:id,number')->where('member_id', $member->id)->where('pt_package_id', $package->id)->where('status', PtSubscription::PENDING)->first();
             if ($waiting) {
-                throw new BusinessRuleException('pt.pending', 'للعضو هذه الباقة بانتظار الدفع'.($waiting->invoice ? ' (الفاتورة '.$waiting->invoice->number.')' : '').'. أكمل دفعها أو ألغِها قبل بيعها مرة أخرى.', 'pt_package_id');
+                throw new BusinessRuleException('pt.pending', 'للمشترك هذه الباقة بانتظار الدفع'.($waiting->invoice ? ' (الفاتورة '.$waiting->invoice->number.')' : '').'. أكمل دفعها أو ألغِها قبل بيعها مرة أخرى.', 'pt_package_id');
             }
             // A gift keeps the terms it was bought with, and was paid on its own invoice: the recipient's package costs
             // nothing, so the money (and the coach's commission on it) is counted once.
@@ -256,7 +256,7 @@ final class PtService
             ->where('starts_at', '<', $end)->where('ends_at', '>', $start)->exists();
 
         if ($clash) {
-            $this->fail('pt.member_busy', 'لدى العضو جلسة أخرى في هذا الوقت.');
+            $this->fail('pt.member_busy', 'لدى المشترك جلسة أخرى في هذا الوقت.');
         }
     }
 

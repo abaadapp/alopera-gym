@@ -43,7 +43,7 @@ class SearchController extends Controller
         $groups = [];
 
         if ($user->can('members.view')) {
-            $groups[] = ['key' => 'members', 'label' => 'الأعضاء', 'items' => BranchContext::scope(Member::query())
+            $groups[] = ['key' => 'members', 'label' => 'المشتركين', 'items' => BranchContext::scope(Member::query())
                 ->where(fn ($q) => $q->whereRaw(self::folded('full_name').' ilike ?', [$like])->orWhere('member_no', 'ilike', $like)->orWhere('email', 'ilike', $like)
                     ->when($phone, fn ($w) => $w->orWhere('phone', 'like', $phone)))
                 ->orderBy('full_name')->limit(self::LIMIT)->get(['id', 'full_name', 'member_no', 'phone'])

@@ -29,7 +29,7 @@ export default function FinanceSettings({ methods, receipt, spending, accounts, 
     return (
         <SettingsScreen title="الإعدادات المالية">
             <form onSubmit={submit} className="space-y-6">
-                <SettingsSection icon={Wallet} title="التحصيل من الأعضاء" description="البطاقات وPaymob تنتظر في حسابات التسوية حتى تصل البنك">
+                <SettingsSection icon={Wallet} title="التحصيل من المشتركين" description="البطاقات وPaymob تنتظر في حسابات التسوية حتى تصل البنك">
                     <div className="space-y-4">
                         {Object.entries(methods).map(([method, label]) => <Field key={method} label={label}>{select('receipt', method)}</Field>)}
                     </div>

@@ -476,7 +476,7 @@ class InvoiceController extends Controller
             'customer_name' => [$preview ? 'nullable' : 'required_if:customer_mode,new', 'nullable', 'string', 'max:160'],
             'customer_phone' => ['nullable', 'string', 'max:32'],
             'customer_email' => ['nullable', 'email', 'max:160'],
-            // «إشعارات العضو الجديد»: read only when issuing registers the customer as a member (ManualInvoices).
+            // «إشعارات المشترك الجديد»: read only when issuing registers the customer as a member (ManualInvoices).
             'new_member' => ['nullable', 'array'],
             'new_member.whatsapp_opt_in' => ['boolean'],
             'new_member.message_language' => ['nullable', 'in:'.implode(',', array_keys(Member::MESSAGE_LANGUAGES))],
@@ -567,7 +567,7 @@ class InvoiceController extends Controller
             // The paper's face a new invoice starts with: the invoice template's.
             'paper_lang' => str_starts_with($lang, 'en') ? 'en' : 'ar',
             'today' => today()->toDateString(),
-            // «إشعارات العضو الجديد»: what can go out for a member the invoice registers (WhatsApp on for the club, the
+            // «إشعارات المشترك الجديد»: what can go out for a member the invoice registers (WhatsApp on for the club, the
             // welcome not turned off in its automation).
             'whatsapp' => ['on' => app(WhatsAppService::class)->enabled(), 'welcome' => WhatsAppAutomation::on($tenant, 'member_welcome')],
             'terms' => self::TERMS,
@@ -673,7 +673,7 @@ class InvoiceController extends Controller
         }
         $member = $invoice->billable_type === 'member' ? Member::find($invoice->billable_id) : null;
         if (! $member) {
-            return back()->with('error', 'الفاتورة غير مرتبطة بعضو.');
+            return back()->with('error', 'الفاتورة غير مرتبطة بمشترك.');
         }
 
         // The invoice's own values, in the member's language (the approved Arabic template when hers is not approved);
@@ -692,7 +692,7 @@ class InvoiceController extends Controller
         $template = MessageTemplate::where('key', 'invoice_paid')->first();
         $why = match (true) {
             ! $whatsapp->enabled() => 'واتساب غير مفعّل. فعّله من الإعدادات ← الربط.',
-            ! $member => 'الفاتورة غير مرتبطة بعضوة.',
+            ! $member => 'الفاتورة غير مرتبطة بمشتركة.',
             $invoice->status !== Invoice::PAID => 'تُرسل الفاتورة PDF بعد سدادها كاملة.',
             ! $template?->isUsable() => 'رسالة «الفاتورة بعد الدفع (مرفق PDF)» لم توافق عليها Meta بعد. راجعيها في الإعدادات ← رسائل الواتساب.',
             default => null,
@@ -704,6 +704,6 @@ class InvoiceController extends Controller
 
         return $message && $message->status !== Message::SKIPPED
             ? back()->with('success', 'أُضيفت الفاتورة PDF إلى قائمة الإرسال عبر واتساب.')
-            : back()->with('error', 'لم تُرسل: العضوة لم توافق على رسائل واتساب، أو لا رقم لها.');
+            : back()->with('error', 'لم تُرسل: المشتركة لم توافق على رسائل واتساب، أو لا رقم لها.');
     }
 }

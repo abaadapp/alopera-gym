@@ -34,7 +34,7 @@ export default function StaffAttendanceIndex({ rows, stats, staff, filters, peri
         <ClubLayout title="الحضور والانصراف">
             <PageHeader
                 title="الحضور والانصراف"
-                subtitle="حضور الموظفين من أجهزة البصمة والتسجيل اليدوي — منفصل عن دخول الأعضاء"
+                subtitle="حضور الموظفين من أجهزة البصمة والتسجيل اليدوي — منفصل عن دخول المشتركين"
                 actions={
                     <>
                         <Button variant="outline" href={route('club.reports.show', { report: 'staff-attendance', ...periodParams(period), ...(employeeId ? { employee_id: employeeId } : {}) })} icon={<BarChart3 className="size-4" />}>تقرير الحضور</Button>

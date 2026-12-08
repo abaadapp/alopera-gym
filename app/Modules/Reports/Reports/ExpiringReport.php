@@ -42,7 +42,7 @@ final class ExpiringReport extends Report
             'empty' => $rows->isEmpty(),
             'filters' => [['تنتهي خلال', $this->days($f).' يومًا من اليوم']],
             'sheets' => [
-                new S('العضويات قريبة الانتهاء', [['رقم العضوية', S::TEXT], ['العضو', S::TEXT], ['الهاتف', S::TEXT], ['الباقة', S::TEXT], ['تاريخ الانتهاء', S::TEXT], ['الأيام المتبقية', S::INT], ['التجديد', S::TEXT]],
+                new S('العضويات قريبة الانتهاء', [['رقم العضوية', S::TEXT], ['المشترك', S::TEXT], ['الهاتف', S::TEXT], ['الباقة', S::TEXT], ['تاريخ الانتهاء', S::TEXT], ['الأيام المتبقية', S::INT], ['التجديد', S::TEXT]],
                     $rows->map(fn ($r) => [$r['member_no'], $r['member'], $r['phone'], $r['plan'], $r['ends_on'], $r['days_left'], $r['renewed'] ? 'له عضوية تالية' : 'لم يُجدَّد'])->all()),
             ],
         ];

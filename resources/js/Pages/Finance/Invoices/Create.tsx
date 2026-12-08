@@ -130,7 +130,7 @@ const METHOD_LABEL: Record<Method, string> = { credit: 'آجل — لا يُقب
 const ACCEPT = '.jpg,.jpeg,.png,.pdf,.webp,.heic';
 const N = (v: string) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 /** Shown with the form and its preview when issuing will register a new customer as a member (owner's wording). */
-const NEW_MEMBER_NOTICE = 'سيتم إنشاء ملف عضو تلقائيًا عند إصدار الفاتورة، وستُفعّل العضوية بعد السداد الكامل';
+const NEW_MEMBER_NOTICE = 'سيتم إنشاء ملف مشترك تلقائيًا عند إصدار الفاتورة، وستُفعّل العضوية بعد السداد الكامل';
 
 interface NewMemberNotices {
     whatsapp_opt_in: boolean;
@@ -253,7 +253,7 @@ export default function InvoiceCreate({ products, catalog_truncated, addons, ser
     const registers = needsMember && d.customer_mode === 'new' && may.register === true;
     // The number is already a member's: choose them instead (named only to whoever may see that member).
     const takenBy = errors.existing_member_id ? { id: Number(errors.existing_member_id), label: errors.existing_member_label ?? '' } : null;
-    // «إشعارات العضو الجديد»: nothing unless ticked; the invoice and the welcome only with the customer's consent.
+    // «إشعارات المشترك الجديد»: nothing unless ticked; the invoice and the welcome only with the customer's consent.
     const [notices, setNotices] = useState<NewMemberNotices>(NO_NOTICES);
     const consent = (on: boolean) => setNotices((n) => (on ? { ...n, whatsapp_opt_in: true } : { ...n, whatsapp_opt_in: false, send_invoice: false, welcome: false }));
     const chooseRegistered = () => {
@@ -386,7 +386,7 @@ export default function InvoiceCreate({ products, catalog_truncated, addons, ser
             <PageHeader
                 back={<BackLink href={route('club.invoices.index', draft ? { state: 'draft' } : {})}>فواتير العملاء</BackLink>}
                 title={draft ? 'مسودة فاتورة عميل' : 'إنشاء فاتورة عميل جديدة'}
-                subtitle={draft?.updated_at ? <>آخر حفظ <span className="num">{draft.updated_at}</span> — تُرقَّم عند الإصدار.</> : 'إصدار فاتورة لعضو أو عميل مقابل منتجات أو خدمات.'}
+                subtitle={draft?.updated_at ? <>آخر حفظ <span className="num">{draft.updated_at}</span> — تُرقَّم عند الإصدار.</> : 'إصدار فاتورة لمشترك أو عميل مقابل منتجات أو خدمات.'}
                 actions={<>
                     <span className="rounded-full bg-[#eff6ff] px-3 py-1 text-[12px] font-medium text-[#1d4ed8]">مسودة</span>
                     <Button variant="outline" disabled={form.processing} onClick={() => router.visit(route('club.invoices.index', draft ? { state: 'draft' } : {}))}>إلغاء</Button>
@@ -420,7 +420,7 @@ export default function InvoiceCreate({ products, catalog_truncated, addons, ser
                                 {d.customer_mode === 'member' && member ? (
                                     <div className="flex h-10 items-center rounded-[10px] border border-line bg-[#fafafa] px-3"><span className="truncate text-[13px] font-medium text-ink">{member.label}</span></div>
                                 ) : d.customer_mode === 'member' ? (
-                                    <MemberPicker onSelect={(hit: MemberHit) => setMember({ id: hit.id, label: `${hit.full_name} · ${hit.member_no}`, phone: hit.phone_display, membership: hit.membership ? `${hit.membership.plan} حتى ${hit.membership.ends_on}` : null })} placeholder="ابحث عن عضو بالاسم أو الهاتف أو الرقم" />
+                                    <MemberPicker onSelect={(hit: MemberHit) => setMember({ id: hit.id, label: `${hit.full_name} · ${hit.member_no}`, phone: hit.phone_display, membership: hit.membership ? `${hit.membership.plan} حتى ${hit.membership.ends_on}` : null })} placeholder="ابحث عن مشترك بالاسم أو الهاتف أو الرقم" />
                                 ) : (
                                     <div className="flex h-10 items-center gap-2 rounded-[10px] border border-line bg-[#fafafa] px-3 text-[13px] font-medium text-ink">
                                         {d.customer_mode === 'new' ? <UserPlus className="size-4 text-[#6b7280]" /> : <Users className="size-4 text-[#6b7280]" />}
@@ -428,7 +428,7 @@ export default function InvoiceCreate({ products, catalog_truncated, addons, ser
                                     </div>
                                 )}
                                 <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-                                    {d.customer_mode !== 'member' && <ModeLink icon={<UserRound />} onClick={() => form.setData('customer_mode', 'member')}>اختيار عضو</ModeLink>}
+                                    {d.customer_mode !== 'member' && <ModeLink icon={<UserRound />} onClick={() => form.setData('customer_mode', 'member')}>اختيار مشترك</ModeLink>}
                                     {d.customer_mode !== 'new' && <ModeLink icon={<UserPlus />} onClick={() => form.setData('customer_mode', 'new')}>عميل جديد</ModeLink>}
                                     {d.customer_mode !== 'walk_in' && <ModeLink icon={<Users />} onClick={() => form.setData('customer_mode', 'walk_in')}>عميل زائر</ModeLink>}
                                 </div>
@@ -459,7 +459,7 @@ export default function InvoiceCreate({ products, catalog_truncated, addons, ser
                                 <div className="flex items-start justify-between gap-3">
                                     <div className="min-w-0">
                                         <p className="text-[15px] font-bold text-ink">{member.label}</p>
-                                        <span className="mt-1 inline-block rounded-full bg-[#eff6ff] px-2 py-0.5 text-[11px] text-[#1d4ed8]">عضو</span>
+                                        <span className="mt-1 inline-block rounded-full bg-[#eff6ff] px-2 py-0.5 text-[11px] text-[#1d4ed8]">مشترك</span>
                                     </div>
                                     <Button variant="outline" size="sm" onClick={() => setMember(null)}>تغيير</Button>
                                 </div>
@@ -476,15 +476,15 @@ export default function InvoiceCreate({ products, catalog_truncated, addons, ser
                                 <Field label="اسم العميل" required error={errors.customer_name}><Input value={d.customer_name} onChange={(e) => form.setData('customer_name', e.target.value)} maxLength={160} /></Field>
                                 <Field label="الهاتف" required={needsMember} error={errors.customer_phone}>
                                     <Input dir="ltr" inputMode="tel" value={d.customer_phone} onChange={(e) => form.setData('customer_phone', e.target.value)} maxLength={32} />
-                                    {takenBy && <Button variant="outline" size="sm" className="mt-2" icon={<UserRound />} onClick={chooseRegistered}>اختيار هذا العضو</Button>}
+                                    {takenBy && <Button variant="outline" size="sm" className="mt-2" icon={<UserRound />} onClick={chooseRegistered}>اختيار هذا المشترك</Button>}
                                 </Field>
                                 <Field label="البريد" error={errors.customer_email}><Input dir="ltr" type="email" value={d.customer_email} onChange={(e) => form.setData('customer_email', e.target.value)} maxLength={160} /></Field>
                             </div>
                         )}
                         {registers && (
                             <section aria-labelledby="new-member-notices" className="mt-3 rounded-[12px] border border-line bg-[#fafafa] p-4">
-                                <h3 id="new-member-notices" className="mb-1 text-[13px] font-bold text-ink">إشعارات العضو الجديد</h3>
-                                <p className="mb-3 text-[12px] text-[#6b7280]">تُحفظ في ملف العضو عند إنشائه. ولا يُرسل شيء قبل إصدار الفاتورة.</p>
+                                <h3 id="new-member-notices" className="mb-1 text-[13px] font-bold text-ink">إشعارات المشترك الجديد</h3>
+                                <p className="mb-3 text-[12px] text-[#6b7280]">تُحفظ في ملف المشترك عند إنشائه. ولا يُرسل شيء قبل إصدار الفاتورة.</p>
                                 <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-start">
                                     <div className="space-y-2.5">
                                         <Checkbox label="موافقة العميل على استقبال رسائل الخدمة عبر واتساب" checked={notices.whatsapp_opt_in} onChange={(e) => consent(e.target.checked)} />
@@ -527,10 +527,10 @@ export default function InvoiceCreate({ products, catalog_truncated, addons, ser
                         </div>
                         {registers && <Notice tone="blue" icon={<UserPlus />} className="mb-3">{NEW_MEMBER_NOTICE}</Notice>}
                         {needsMember && d.customer_mode === 'new' && !may.register && (
-                            <Notice tone="amber" icon={<Info />} className="mb-3">إنشاء ملف عضو للعميل الجديد يتطلب صلاحية «إدارة الأعضاء»: اختر عضوًا مسجّلًا.</Notice>
+                            <Notice tone="amber" icon={<Info />} className="mb-3">إنشاء ملف مشترك للعميل الجديد يتطلب صلاحية «إدارة المشتركين»: اختر مشتركًا مسجّلًا.</Notice>
                         )}
                         {needsMember && d.customer_mode === 'walk_in' && (
-                            <Notice tone="amber" icon={<Info />} className="mb-3">العضوية والتدريب الشخصي يُباعان لعضو: اختر عضوًا، أو «عميل جديد» فيُنشأ له ملف عضو عند إصدار الفاتورة، وتُفعَّل بعد سدادها كاملة.</Notice>
+                            <Notice tone="amber" icon={<Info />} className="mb-3">العضوية والتدريب الشخصي يُباعان لمشترك: اختر مشتركًا، أو «عميل جديد» فيُنشأ له ملف مشترك عند إصدار الفاتورة، وتُفعَّل بعد سدادها كاملة.</Notice>
                         )}
                         {/* The lines fit the card at any width: one row each where there is room (a header over them), else
                             the description on one row and the quantity, price, discount and total under it. */}
@@ -559,7 +559,7 @@ export default function InvoiceCreate({ products, catalog_truncated, addons, ser
                                             <Input value={line.description} readOnly={kind !== null} onChange={(e) => setLine(i, { description: e.target.value })} placeholder="الوصف" maxLength={250} aria-label={`وصف البند ${i + 1}`} />
                                             {kind && (
                                                 <p className={cn('mt-1 text-[11px]', service ? 'text-[#9ca3af]' : 'text-[#b91c1c]')} data-testid="line-service">
-                                                    {service ? <>{SERVICE_LABEL[kind]} · {service.detail}{service.note ? ` · ${service.note}` : ''} · {kind === 'program' ? 'بيعها لا يحجز موعدًا' : 'تُنشأ للعضو معلّقة وتُفعَّل بعد السداد الكامل'}</> : 'لم يعد في الكتالوج — احذف البند'}
+                                                    {service ? <>{SERVICE_LABEL[kind]} · {service.detail}{service.note ? ` · ${service.note}` : ''} · {kind === 'program' ? 'بيعها لا يحجز موعدًا' : 'تُنشأ للمشترك معلّقة وتُفعَّل بعد السداد الكامل'}</> : 'لم يعد في الكتالوج — احذف البند'}
                                                     {kind === 'program' && service?.price === null && <span className="text-[#b45309]"> · {services.price_programs ? 'بلا سعر في الكتالوج: اكتب السعر' : 'بلا سعر في الكتالوج: يحدده من يدير البرامج'}</span>}
                                                 </p>
                                             )}
@@ -1020,7 +1020,7 @@ function ProductDialog({ open, onClose, products, truncated, picked, addonsOf, r
                                 <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-[#9ca3af]" />
                                 <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} placeholder="ابحث بالاسم" className="ps-9" aria-label="بحث في الكتالوج" />
                             </div>
-                            {tab !== 'program' && <p className="mt-2 text-[11px] text-[#9ca3af]">تُباع لعضو محدد، وتُنشأ له معلّقة وتُفعَّل تلقائيًا بعد سداد الفاتورة كاملة — لا عند السداد الجزئي.</p>}
+                            {tab !== 'program' && <p className="mt-2 text-[11px] text-[#9ca3af]">تُباع لمشترك محدد، وتُنشأ له معلّقة وتُفعَّل تلقائيًا بعد سداد الفاتورة كاملة — لا عند السداد الجزئي.</p>}
                             {tab === 'program' && <p className="mt-2 text-[11px] text-[#9ca3af]">بيع الحصة أو البرنامج لا يحجز موعدًا: الحجز من جدول الحصص.</p>}
                             <div ref={list} className="mt-2 max-h-80 overflow-y-auto" role="listbox" aria-label={CATALOG_TABS.find((tb) => tb.key === tab)?.label}>
                                 {servicesShown.map((s, i) => {

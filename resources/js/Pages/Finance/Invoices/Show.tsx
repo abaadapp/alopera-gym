@@ -179,7 +179,7 @@ export default function InvoiceShow({ invoice, intents, paymentReviews = [], onl
                         {isOpen && can('payments.record') && <Button icon={<Wallet />} onClick={() => setPayOpen(true)}>تسجيل دفعة</Button>}
                         {canCredit && <Button variant="outline" icon={<Undo2 />} onClick={() => setCreditOpen(true)}>إشعار دائن</Button>}
                         {can('whatsapp.send') && invoice.billable_type === 'member' && invoice.status === 'paid' && whatsappEnabled && (
-                            <ConfirmAction url={route('club.invoices.send-pdf', invoice.id)} title="إرسال الفاتورة PDF" message="تُرسل الفاتورة ملفًا (PDF) إلى واتساب العضوة مع رسالة شكر على الدفع." confirmLabel="إرسال" variant="outline" icon={<MessageCircle />}>إرسال الفاتورة PDF</ConfirmAction>
+                            <ConfirmAction url={route('club.invoices.send-pdf', invoice.id)} title="إرسال الفاتورة PDF" message="تُرسل الفاتورة ملفًا (PDF) إلى واتساب المشتركة مع رسالة شكر على الدفع." confirmLabel="إرسال" variant="outline" icon={<MessageCircle />}>إرسال الفاتورة PDF</ConfirmAction>
                         )}
                         {can('whatsapp.send') && invoice.billable_type === 'member' && isOpen && whatsappEnabled && (
                             <Button variant="outline" icon={<MessageCircle />} onClick={() => setSending(true)}>إرسال عبر واتساب</Button>
@@ -217,7 +217,7 @@ export default function InvoiceShow({ invoice, intents, paymentReviews = [], onl
                 <div className="min-w-0 space-y-4 xl:col-span-3">
                     <DocumentMeta cells={[
                         { label: 'الحالة', value: <span className="flex flex-wrap items-center gap-1"><Badge tone={statusTone}>{statusLabel}</Badge>{overdueBadge}</span> },
-                        { label: invoice.billable_type === 'member' ? 'العضو' : 'العميل', value: invoice.billable_type === 'member' && invoice.billable_id ? <Link href={route('club.members.show', invoice.billable_id)} className="font-medium hover:text-brand">{invoice.customer_name}</Link> : invoice.customer_name },
+                        { label: invoice.billable_type === 'member' ? 'المشترك' : 'العميل', value: invoice.billable_type === 'member' && invoice.billable_id ? <Link href={route('club.members.show', invoice.billable_id)} className="font-medium hover:text-brand">{invoice.customer_name}</Link> : invoice.customer_name },
                         invoice.customer_phone ? { label: 'الهاتف', value: invoice.customer_phone, ltr: true } : null,
                         { label: 'نوع الفاتورة', value: invoiceType[invoice.type] ?? invoice.type },
                         // What it sold, and the till sale or website order it is the invoice of (its receipt, the order's steps).
@@ -397,7 +397,7 @@ export default function InvoiceShow({ invoice, intents, paymentReviews = [], onl
                                 </div>
                             )}
                             <div className="flex flex-wrap gap-2">
-                                <Button variant="outline" size="sm" href={invoice.public_link} external icon={<ExternalLink />}>عرض نسخة العضو</Button>
+                                <Button variant="outline" size="sm" href={invoice.public_link} external icon={<ExternalLink />}>عرض نسخة المشترك</Button>
                                 <Button variant="ghost" size="sm" onClick={() => copy(invoice.public_link)} icon={<Copy />}>نسخ الرابط</Button>
                             </div>
                             {can('whatsapp.send') && invoice.billable_type === 'member' && isOpen && !whatsappEnabled && <p className="text-[12px] text-[#9ca3af]">واتساب غير مفعّل لهذا النادي.</p>}
@@ -667,7 +667,7 @@ function CreditNoteModal({ open, onClose, invoice, currency, canRefund, gateway 
                         {!form.data.refund_now && <p className="text-xs text-muted">يمكن رد المبلغ لاحقًا من قائمة الإشعارات الدائنة.</p>}
                     </div>
                 )}
-                <p className="text-xs text-muted">الإشعار لا يلغي العضوية تلقائيًا. ألغِ العضوية من ملف العضو إذا لزم.</p>
+                <p className="text-xs text-muted">الإشعار لا يلغي العضوية تلقائيًا. ألغِ العضوية من ملف المشترك إذا لزم.</p>
             </form>
         </Modal>
     );

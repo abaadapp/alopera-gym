@@ -124,13 +124,13 @@ export default function GiftShow({ gift, link, whatsapp, pay_link, pending_trans
                     <p>
                         {gift.member ? (
                             <>
-                                للعضو{' '}
+                                للمشترك{' '}
                                 {can('members.view')
                                     ? <Link href={route('club.members.show', gift.member.id)} className="font-medium underline-offset-2 hover:underline">{gift.member.full_name}</Link>
                                     : <span className="font-medium">{gift.member.full_name}</span>}
                                 {' '}(<span className="num">{gift.member.member_no}</span>)
                             </>
-                        ) : 'لعضو'}
+                        ) : 'لمشترك'}
                         {' '}في <span className="num">{when(gift.redeemed_at)}</span>
                         {' · '}{gift.redeemed_via === 'link' ? 'المستلمة من رابط الهدية' : gift.redeemed_by ? `بواسطة ${gift.redeemed_by}` : 'من اللوحة'}
                     </p>
@@ -540,7 +540,7 @@ function RedeemGiftModal({ open, onClose, gift, redeem }: { open: boolean; onClo
     );
 
     const steps: { key: RedeemStep; label: string }[] = [
-        { key: 'who', label: 'العضو' },
+        { key: 'who', label: 'المشترك' },
         { key: 'date', label: packageGift ? (gift.kind === 'nutrition' ? 'الأخصائية' : 'المدرب') : 'تاريخ البدء' },
         { key: 'summary', label: 'التأكيد' },
     ];
@@ -571,16 +571,16 @@ function RedeemGiftModal({ open, onClose, gift, redeem }: { open: boolean; onClo
                     <div className="grid grid-cols-2 gap-2">
                         {redeem.can_search && (
                             <ChoiceCard selected={d.mode === 'existing'} onClick={() => form.setData('mode', 'existing')} className="flex items-center justify-center gap-2 py-2.5 text-sm">
-                                <UserRound className="size-4" /> عضو موجود
+                                <UserRound className="size-4" /> مشترك موجود
                             </ChoiceCard>
                         )}
                         <ChoiceCard selected={d.mode === 'new'} onClick={() => form.setData('mode', 'new')} className="flex items-center justify-center gap-2 py-2.5 text-sm">
-                            <UserPlus className="size-4" /> عضو جديد
+                            <UserPlus className="size-4" /> مشترك جديد
                         </ChoiceCard>
                     </div>
 
                     {d.mode === 'existing' ? (
-                        <Field label="العضو" error={err.member_id} required>
+                        <Field label="المشترك" error={err.member_id} required>
                             {member ? (
                                 <div className="flex items-center justify-between gap-3 rounded-[10px] border border-line bg-[#fafafa] px-3 py-2">
                                     <span className="min-w-0">
@@ -597,7 +597,7 @@ function RedeemGiftModal({ open, onClose, gift, redeem }: { open: boolean; onClo
                                     </button>
                                 </div>
                             ) : (
-                                <MemberPicker url={route('club.gifts.members')} onSelect={pick} autoFocus placeholder="ابحث عن العضو بالاسم أو الهاتف أو الرقم" />
+                                <MemberPicker url={route('club.gifts.members')} onSelect={pick} autoFocus placeholder="ابحث عن المشترك بالاسم أو الهاتف أو الرقم" />
                             )}
                         </Field>
                     ) : (
@@ -648,7 +648,7 @@ function RedeemGiftModal({ open, onClose, gift, redeem }: { open: boolean; onClo
                         ['نوع الهدية', gift.kind_label],
                         ['الباقة', gift.plan.name],
                         [packageGift ? 'الجلسات والصلاحية' : 'المدة', gift.plan.duration_label ?? '—'],
-                        ['العضو', d.mode === 'existing' ? (member ? `${member.full_name} · ${member.member_no}` : '—') : `${d.full_name} (عضو جديد)`],
+                        ['المشترك', d.mode === 'existing' ? (member ? `${member.full_name} · ${member.member_no}` : '—') : `${d.full_name} (مشترك جديد)`],
                         packageGift
                             ? [gift.kind === 'nutrition' ? 'الأخصائية' : 'المدرب', redeem.trainers.find((t) => String(t.id) === d.trainer_id)?.name ?? 'كما في الباقة']
                             : ['تاريخ البدء', date(d.starts_on)],

@@ -57,7 +57,7 @@ export default function Dues({ invoices, aging, total, filters, reminders }: Pro
                     ? 'تذكيرات السداد الآلية مفعّلة: تُرسل عبر واتساب قبل الاستحقاق وبعده كما في قواعد الإشعارات، مرة لكل مرحلة، وبحد أقصى لكل فاتورة.'
                     : reminders.enabled
                         ? 'تذكيرات السداد مفعّلة في الإعدادات، لكن واتساب غير مربوط بعد؛ لن يُرسل شيء حتى يكتمل الربط واعتماد القوالب.'
-                        : 'تذكيرات السداد الآلية متوقفة. تُفعَّل من قواعد الإشعارات، ولا تُرسل إلا بعد ربط واتساب واعتماد قالبي التذكير من Meta وموافقة العضو.'}
+                        : 'تذكيرات السداد الآلية متوقفة. تُفعَّل من قواعد الإشعارات، ولا تُرسل إلا بعد ربط واتساب واعتماد قالبي التذكير من Meta وموافقة المشترك.'}
             </Notice>
 
             <Card className="mt-4" padded={false}>
@@ -106,7 +106,7 @@ export default function Dues({ invoices, aging, total, filters, reminders }: Pro
                                             {mayRemind && (
                                                 <td className="text-end">
                                                     {inv.billable_type === 'member' && (
-                                                        <ConfirmAction url={route('club.dues.remind', inv.id)} title="تذكير بالسداد" message={`يُرسل للعضو تذكير بالفاتورة ${inv.number} عبر واتساب بالقالب المعتمد، مرة واحدة في اليوم على الأكثر.`} confirmLabel="إرسال" tone="primary" variant="ghost" icon={<MessageCircle className="size-3.5" />}>تذكير</ConfirmAction>
+                                                        <ConfirmAction url={route('club.dues.remind', inv.id)} title="تذكير بالسداد" message={`يُرسل للمشترك تذكير بالفاتورة ${inv.number} عبر واتساب بالقالب المعتمد، مرة واحدة في اليوم على الأكثر.`} confirmLabel="إرسال" tone="primary" variant="ghost" icon={<MessageCircle className="size-3.5" />}>تذكير</ConfirmAction>
                                                     )}
                                                 </td>
                                             )}
@@ -126,7 +126,7 @@ export default function Dues({ invoices, aging, total, filters, reminders }: Pro
                 ) : (
                     <div className="overflow-x-auto">
                         <table className="table-base">
-                            <thead><tr><th>الوقت</th><th>العضو</th><th>الفاتورة</th><th>التذكير</th><th>الحالة</th></tr></thead>
+                            <thead><tr><th>الوقت</th><th>المشترك</th><th>الفاتورة</th><th>التذكير</th><th>الحالة</th></tr></thead>
                             <tbody>
                                 {reminders.log.map((r) => {
                                     const [text, tone] = label(messageStatus, r.status);

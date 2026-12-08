@@ -11,8 +11,8 @@ final class AccessDecision
         'ok' => 'مسموح',
         'duplicate_scan' => 'مسموح — دخول مسجّل قبل قليل، لم يُحتسب مرة أخرى',
         'unknown_credential' => 'رمز/بطاقة/بصمة غير معروفة',
-        'member_blocked' => 'حساب العضو موقوف',
-        'member_inactive' => 'حساب العضو غير نشط',
+        'member_blocked' => 'حساب المشترك موقوف',
+        'member_inactive' => 'حساب المشترك غير نشط',
         'no_membership' => 'لا توجد عضوية',
         'membership_expired' => 'العضوية منتهية',
         'membership_frozen' => 'العضوية مجمّدة',
@@ -21,7 +21,7 @@ final class AccessDecision
         'hour_pass_over' => 'انتهت ساعات الباقة: الدخول خلال ساعاتها من أول دخول في يومها',
         'pending_payment' => 'العضوية بانتظار الدفع',
         'dues_outstanding' => 'يوجد مبلغ مستحق متأخر',
-        'device_not_for_members' => 'الجهاز غير مخصص للأعضاء',
+        'device_not_for_members' => 'الجهاز غير مخصص للمشتركين',
     ];
 
     public function __construct(
