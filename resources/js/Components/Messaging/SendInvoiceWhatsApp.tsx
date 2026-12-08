@@ -121,14 +121,14 @@ export default function SendInvoiceWhatsApp({ open, onClose, member: given, invo
             </>}
         >
             <div className="space-y-4">
-                <Field label="العميل (عضو)" required>
+                <Field label="العميل (مشترك)" required>
                     {member ? (
                         <div className="flex h-10 items-center justify-between gap-2 rounded-[10px] border border-line bg-[#fafafa] px-3 text-[13px] font-medium text-ink">
                             <span className="truncate">{member.label}</span>
                             <button type="button" className="text-[12px] text-[#1d4ed8] hover:underline" onClick={() => { setMember(null); setInvoice(''); }}>تغيير</button>
                         </div>
                     ) : (
-                        <MemberPicker onSelect={(hit: MemberHit) => { setMember({ id: hit.id, label: `${hit.full_name} · ${hit.member_no}` }); setInvoice(''); }} placeholder="ابحث عن عضو بالاسم أو الهاتف أو الرقم" />
+                        <MemberPicker onSelect={(hit: MemberHit) => { setMember({ id: hit.id, label: `${hit.full_name} · ${hit.member_no}` }); setInvoice(''); }} placeholder="ابحث عن مشترك بالاسم أو الهاتف أو الرقم" />
                     )}
                 </Field>
                 {member && (
@@ -136,7 +136,7 @@ export default function SendInvoiceWhatsApp({ open, onClose, member: given, invo
                         <Field label="الفاتورة" required>
                             <Select value={invoice} onChange={(e) => setInvoice(e.target.value)} disabled={invoices === null}>
                                 {invoices === null && <option value="">…</option>}
-                                {invoices?.length === 0 && <option value="">لا فواتير مستحقة لهذا العضو</option>}
+                                {invoices?.length === 0 && <option value="">لا فواتير مستحقة لهذا المشترك</option>}
                                 {invoices?.map((i) => <option key={i.id} value={String(i.id)}>{i.number} · {i.issue_date} · المتبقي {money(i.balance, i.currency)}{i.membership ? ' · فيها اشتراك' : ''}</option>)}
                             </Select>
                         </Field>
@@ -147,7 +147,7 @@ export default function SendInvoiceWhatsApp({ open, onClose, member: given, invo
                         </Field>
                     </div>
                 )}
-                {member && !optIn && <Notice tone="amber">العضو لم يوافق على رسائل الخدمة عبر واتساب: لا تُرسل.</Notice>}
+                {member && !optIn && <Notice tone="amber">المشترك لم يوافق على رسائل الخدمة عبر واتساب: لا تُرسل.</Notice>}
                 {preview?.fallback && <Notice tone="amber">{preview.fallback}</Notice>}
                 {preview && !preview.ok && preview.error && <Notice tone="red">{preview.error}</Notice>}
                 {preview?.body && (

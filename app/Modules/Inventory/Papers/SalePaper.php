@@ -116,7 +116,7 @@ final class SalePaper extends PaperBuilder
             'issuer_caption' => 'البائع',
             'number' => 'S-000245',
             'status' => '',
-            'parties' => [['caption' => 'العميل', 'lines' => ['عضو تجريبي', ($tpl['show_phone'] ?? false) ? '91234567' : null]]],
+            'parties' => [['caption' => 'العميل', 'lines' => ['مشترك تجريبي', ($tpl['show_phone'] ?? false) ? '91234567' : null]]],
             'meta' => self::fields([
                 ['label' => 'رقم العملية', 'value' => 'S-000245', 'ltr' => true],
                 ['label' => 'التاريخ', 'value' => now()->format('Y-m-d H:i'), 'ltr' => true],

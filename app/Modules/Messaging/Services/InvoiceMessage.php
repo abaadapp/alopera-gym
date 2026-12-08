@@ -32,7 +32,7 @@ final class InvoiceMessage
     public function refusal(Member $member, Invoice $invoice): ?string
     {
         return match (true) {
-            $invoice->billable_type !== 'member' || (int) $invoice->billable_id !== (int) $member->id => 'هذه الفاتورة لا تخص هذا العضو.',
+            $invoice->billable_type !== 'member' || (int) $invoice->billable_id !== (int) $member->id => 'هذه الفاتورة لا تخص هذا المشترك.',
             ! $invoice->isOpen() || Money::isZero($invoice->balance()) => 'لا مبلغ مستحق على هذه الفاتورة.',
             trim((string) $invoice->number) === '' => 'الفاتورة بلا رقم بعد (مسودة): أصدرها أولًا.',
             // Owner's decision (2026-11-20): the message carries the invoice's live payment link; with its links all
@@ -112,8 +112,8 @@ final class InvoiceMessage
             return ['ok' => false, 'error' => 'قيمة من قيم الفاتورة فارغة، فلا تُرسل.'] + $none;
         }
         $problem = match (true) {
-            ! $member->whatsapp_opt_in => 'العضو لم يوافق على رسائل الخدمة عبر واتساب.',
-            trim((string) $member->phone) === '' => 'لا رقم هاتف للعضو.',
+            ! $member->whatsapp_opt_in => 'المشترك لم يوافق على رسائل الخدمة عبر واتساب.',
+            trim((string) $member->phone) === '' => 'لا رقم هاتف للمشترك.',
             default => null,
         };
 

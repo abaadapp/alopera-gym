@@ -21,8 +21,8 @@ final class WhatsAppAutomation
     public const EVENTS = [
         'member_welcome' => ['label' => 'رسالة ترحيب', 'detail' => 'عند تسجيل مشترك جديد.', 'templates' => ['member_welcome']],
         'membership_activated' => ['label' => 'تأكيد الاشتراك الجديد', 'detail' => 'عند تفعيل اشتراك جديد بعد دفعه.', 'templates' => ['membership_activated']],
-        'membership_expiring' => ['label' => 'تذكير قبل انتهاء الاشتراك', 'detail' => 'قبل نهاية الاشتراك بالأيام المحددة، إن لم يجدد العضو.', 'templates' => ['membership_expiring'], 'timing' => 'expiry_reminder_days'],
-        'membership_expires_today' => ['label' => 'تنبيه يوم انتهاء الاشتراك', 'detail' => 'في آخر يوم من الاشتراك، إن لم يجدد العضو.', 'templates' => ['membership_expires_today']],
+        'membership_expiring' => ['label' => 'تذكير قبل انتهاء الاشتراك', 'detail' => 'قبل نهاية الاشتراك بالأيام المحددة، إن لم يجدد المشترك.', 'templates' => ['membership_expiring'], 'timing' => 'expiry_reminder_days'],
+        'membership_expires_today' => ['label' => 'تنبيه يوم انتهاء الاشتراك', 'detail' => 'في آخر يوم من الاشتراك، إن لم يجدد المشترك.', 'templates' => ['membership_expires_today']],
         'membership_expired' => ['label' => 'إشعار بعد انتهاء الاشتراك', 'detail' => 'في اليوم التالي لانتهاء الاشتراك.', 'templates' => ['membership_expired']],
         'membership_followup' => ['label' => 'متابعة بعد الانتهاء (تسويقية)', 'detail' => 'بعد الانتهاء بالأيام المحددة لمن لم يجدد ووافق على الرسائل التسويقية.', 'templates' => ['membership_followup'], 'timing' => 'expired_followup_days'],
         'membership_renewed' => ['label' => 'تأكيد تجديد العضوية', 'detail' => 'عند تفعيل التجديد بعد دفعه.', 'templates' => ['membership_renewed']],

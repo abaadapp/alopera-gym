@@ -27,7 +27,7 @@ final class PaperLabels
         'سند صرف رواتب' => 'Salary payment voucher',
         // parties
         'العميل' => 'Customer',
-        'العضو' => 'Member',
+        'المشترك' => 'Member',
         'البائع' => 'Seller',
         'الجهة المصدرة' => 'Issued by',
         'المورد' => 'Supplier',

@@ -96,7 +96,7 @@ class PlanPermissionsConcurrencyTest extends TestCase
 
         $this->assertTrue($results[0]['ok'], json_encode($results, JSON_UNESCAPED_UNICODE));
         $this->assertFalse($results[1]['ok'], 'the class was booked twice: '.json_encode($results, JSON_UNESCAPED_UNICODE));
-        $this->assertStringContainsString('العضو محجوز في هذه الحصة بالفعل.', (string) $results[1]['error']);
+        $this->assertStringContainsString('المشترك محجوز في هذه الحصة بالفعل.', (string) $results[1]['error']);
         $this->asTenant($club, function () use ($membership) {
             $this->assertSame(1, Booking::count());
             $this->assertSame(1, $membership->fresh()->sessions_used);

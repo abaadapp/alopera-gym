@@ -251,7 +251,7 @@ class SubscriptionWizardTest extends TestCase
             ->assertJson(['discount' => '2.500', 'total' => '27.500', 'coupon_error' => null]);
         // A coupon of another member is not hers.
         $this->actingAs($owner)->getJson(route('club.memberships.quote', ['membership_plan_id' => $plan->id, 'coupon_code' => 'HERS']))->assertOk()
-            ->assertJson(['discount' => '0.000', 'coupon_error' => 'هذا الكود خاص بعضوة أخرى.']);
+            ->assertJson(['discount' => '0.000', 'coupon_error' => 'هذا الكود خاص بمشتركة أخرى.']);
         // A start date and a manual discount, as the sale will make them.
         $end = $this->asTenant($club, fn () => $plan->endDateFrom(today()->addDays(3)->toImmutable())->toDateString());
         $this->actingAs($owner)->getJson(route('club.memberships.quote', ['membership_plan_id' => $plan->id, 'discount' => 4, 'starts_on' => today()->addDays(3)->toDateString()]))

@@ -125,7 +125,7 @@ export default function Reception({ todaySessions, recentCheckins, expiringToday
                 subtitle="بحث، تسجيل دخول، بيع وتجديد، تحصيل، حجز، وتواصل — من شاشة واحدة"
                 actions={
                     <>
-                        {can('members.manage') && <Button href={route('club.members.create')} icon={<UserPlus className="size-4" />}>عضو جديد</Button>}
+                        {can('members.manage') && <Button href={route('club.members.create')} icon={<UserPlus className="size-4" />}>مشترك جديد</Button>}
                         {can('pos.sell') && <Button variant="outline" href={route('club.pos.index')} icon={<ShoppingBag className="size-4" />}>نقطة البيع</Button>}
                     </>
                 }
@@ -143,7 +143,7 @@ export default function Reception({ todaySessions, recentCheckins, expiringToday
                     <Card>
                         <div className="grid gap-4 md:grid-cols-2">
                             <div>
-                                <p className="label">البحث عن عضو</p>
+                                <p className="label">البحث عن مشترك</p>
                                 <MemberPicker onSelect={(m) => { setSelected(m); setDecision(null); setScanError(null); }} autoFocus={false} />
                             </div>
                             {can('checkin.perform') && (
@@ -220,7 +220,7 @@ export default function Reception({ todaySessions, recentCheckins, expiringToday
                         </Card>
                     ) : (
                         <Card>
-                            <EmptyState icon={<ScanLine className="size-6" />} title="ابحث عن عضو أو امسح رمزه" description="تظهر حالة العضوية فورًا مع الإجراءات المتاحة." />
+                            <EmptyState icon={<ScanLine className="size-6" />} title="ابحث عن مشترك أو امسح رمزه" description="تظهر حالة العضوية فورًا مع الإجراءات المتاحة." />
                         </Card>
                     )}
 
@@ -352,7 +352,7 @@ function QuickSellModal({ open, onClose, member, plans, onlinePayments }: { open
                     errors={form.errors}
                     allowLink={onlinePayments}
                 />
-                <p className="text-xs text-muted">{member.membership ? 'يبدأ التجديد بعد انتهاء العضوية الحالية، فلا يخسر العضو أي يوم.' : 'تبدأ العضوية اليوم.'} {paymentNote(form.data.payment_method)}</p>
+                <p className="text-xs text-muted">{member.membership ? 'يبدأ التجديد بعد انتهاء العضوية الحالية، فلا يخسر المشترك أي يوم.' : 'تبدأ العضوية اليوم.'} {paymentNote(form.data.payment_method)}</p>
             </form>
         </Modal>
     );

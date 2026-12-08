@@ -41,7 +41,7 @@ const MEMBERSHIP_TABS = [
 ];
 
 /*
- * الأعضاء on the panel's one list table: the search, the membership tabs, the member's own status, the order and the page
+ * المشتركين on the panel's one list table: the search, the membership tabs, the member's own status, the order and the page
  * are in the address and read by the server. A row opens the member's file.
  */
 export default function MembersIndex({ members, filters }: { members: Paginated<MemberRow>; filters: Record<string, string | undefined> }) {
@@ -72,7 +72,7 @@ export default function MembersIndex({ members, filters }: { members: Paginated<
     };
 
     const columns: Column<MemberRow>[] = [
-        { key: 'name', header: 'العضو', cell: (m) => <Who m={m} /> },
+        { key: 'name', header: 'المشترك', cell: (m) => <Who m={m} /> },
         { key: 'phone', header: 'الهاتف', cell: (m) => <span className="num" dir="ltr">{m.phone_display}</span> },
         { key: 'membership', header: 'العضوية الحالية', cell: (m) => <Membership m={m} /> },
         { key: 'ends_on', header: 'تنتهي', cell: (m) => (m.membership ? date(m.membership.ends_on) : '—') },
@@ -85,19 +85,19 @@ export default function MembersIndex({ members, filters }: { members: Paginated<
 
     const tableFilters: TableFilter[] = [
         { param: 'membership', label: 'العضوية', tabs: true, options: MEMBERSHIP_TABS },
-        { param: 'status', label: 'حالة العضو', options: Object.entries(memberStatus).map(([value, [text]]) => ({ value, label: text })) },
+        { param: 'status', label: 'حالة المشترك', options: Object.entries(memberStatus).map(([value, [text]]) => ({ value, label: text })) },
         { param: 'per_page', label: 'عدد الصفوف', options: ['25', '50', '100'].map((n) => ({ value: n, label: n })) },
     ];
 
     return (
-        <ClubLayout title="الأعضاء">
+        <ClubLayout title="المشتركين">
             <PageHeader
-                title="الأعضاء"
-                subtitle={`${members.total} عضو`}
+                title="المشتركين"
+                subtitle={`${members.total} مشترك`}
                 actions={
                     <>
-                        <ExportMenu href={can('members.export') ? route('club.members.export') : null} params={exportFilters(filters)} title="الأعضاء" formats={['xlsx', 'csv']} />
-                        {can('members.manage') && <Button href={route('club.members.create')} icon={<UserPlus className="size-4" />}>عضو جديد</Button>}
+                        <ExportMenu href={can('members.export') ? route('club.members.export') : null} params={exportFilters(filters)} title="المشتركين" formats={['xlsx', 'csv']} />
+                        {can('members.manage') && <Button variant="outline" href={route('club.members.create')} icon={<UserPlus className="size-4" />}>مشترك جديد</Button>}
                         {/* The subscriber, the plan and the payment in one guided page (club.subscriptions.create). */}
                         {can('memberships.sell') && <Button href={route('club.subscriptions.create')} icon={<Ticket className="size-4" />}>اشتراك جديد</Button>}
                     </>
@@ -113,7 +113,7 @@ export default function MembersIndex({ members, filters }: { members: Paginated<
                 search={{ placeholder: 'الاسم أو الهاتف أو رقم العضوية' }}
                 filters={tableFilters}
                 sorts={[{ key: 'name', label: 'الاسم' }, { key: 'joined', label: 'تاريخ الانضمام' }, { key: 'ends_on', label: 'تاريخ انتهاء العضوية' }]}
-                empty={showNew ? 'لا مشتركين جدد بانتظار البصمة' : 'لا أعضاء بعد'}
+                empty={showNew ? 'لا مشتركين جدد بانتظار البصمة' : 'لا مشتركين بعد'}
                 card={(m) => (
                     <button type="button" onClick={() => router.visit(route('club.members.show', m.id))} className="block w-full space-y-2 px-4 py-3 text-start">
                         <div className="flex items-center justify-between gap-3"><Who m={m} /><span className="text-xs text-muted num" dir="ltr">{m.phone_display}</span></div>

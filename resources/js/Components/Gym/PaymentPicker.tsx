@@ -23,7 +23,7 @@ export default function PaymentPicker({ method, reference, onMethod, onReference
         { key: 'cash', label: 'نقدًا', hint: 'يُسجَّل في درج الصندوق.', icon: Banknote },
         { key: 'card', label: 'بطاقة (الشبكة)', hint: 'مع رقم العملية من الجهاز.', icon: CreditCard },
         ...(can('payments.confirm') ? [{ key: 'bank_transfer' as const, label: 'تحويل بنكي', hint: 'بعد رؤية المبلغ في الحساب.', icon: Landmark }] : []),
-        ...(allowLink ? [{ key: 'link' as const, label: 'رابط دفع للعضوة', hint: 'تدفع من هاتفها، ويُفعَّل بعد الدفع.', icon: Link2 }] : []),
+        ...(allowLink ? [{ key: 'link' as const, label: 'رابط دفع للمشتركة', hint: 'تدفع من هاتفها، ويُفعَّل بعد الدفع.', icon: Link2 }] : []),
     ];
 
     return (
@@ -55,6 +55,6 @@ export default function PaymentPicker({ method, reference, onMethod, onReference
 /** The sale's one line of what happens next, by how it is paid. */
 export function paymentNote(method: SaleMethod | ''): string {
     return method === 'link'
-        ? 'لا يُسجَّل شيء الآن. يُنشأ رابط دفع ترسلينه للعضوة، وعند دفعها تُصدر الفاتورة مدفوعة وتُفعَّل العضوية تلقائيًا.'
+        ? 'لا يُسجَّل شيء الآن. يُنشأ رابط دفع ترسلينه للمشتركة، وعند دفعها تُصدر الفاتورة مدفوعة وتُفعَّل العضوية تلقائيًا.'
         : 'يُسجَّل المبلغ كاملًا الآن، وتُصدر الفاتورة مدفوعة، وتُفعَّل مباشرة.';
 }

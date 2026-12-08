@@ -20,7 +20,7 @@ export default function WebsiteBranding({ club, siteUrl }: Props) {
         <ClubLayout title="الهوية والألوان">
             <PageHeader
                 title="الهوية والألوان"
-                subtitle="شعار النادي الرسمي وألوان الموقع وبوابة الأعضاء ولوحة النادي"
+                subtitle="شعار النادي الرسمي وألوان الموقع وبوابة المشتركين ولوحة النادي"
                 actions={<Button variant="outline" href={siteUrl} external icon={<ExternalLink className="size-4" />}>فتح الموقع</Button>}
             />
             <form onSubmit={submit} className="grid max-w-4xl gap-4 lg:grid-cols-2">

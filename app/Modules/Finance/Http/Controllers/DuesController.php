@@ -71,7 +71,7 @@ class DuesController extends Controller
             return back()->with('error', 'واتساب غير مربوط بعد؛ لم يُرسل شيء. اربطه من «التطبيقات التكاملية».');
         }
         if ($invoice->billable_type !== 'member') {
-            return back()->with('error', 'التذكير يُرسل لفواتير الأعضاء فقط.');
+            return back()->with('error', 'التذكير يُرسل لفواتير المشتركين فقط.');
         }
         TemplateCatalog::seedDefaults();
         $overdue = $invoice->due_date !== null && $invoice->due_date->lt(today());

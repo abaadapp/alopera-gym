@@ -229,9 +229,9 @@ export default function MemberShow(props: Props) {
     return (
         <ClubLayout title={member.full_name}>
             <PageHeader
-                back={<BackLink href={route('club.members.index')}>الأعضاء</BackLink>}
-                title="ملف العضو"
-                subtitle={<><span className="num">{member.member_no}</span> · <span className="num">{member.phone_display}</span>{member.joined_on && <> · عضو منذ {date(member.joined_on)}</>}</>}
+                back={<BackLink href={route('club.members.index')}>المشتركين</BackLink>}
+                title="ملف المشترك"
+                subtitle={<><span className="num">{member.member_no}</span> · <span className="num">{member.phone_display}</span>{member.joined_on && <> · مشترك منذ {date(member.joined_on)}</>}</>}
                 actions={
                     <>
                         <Button variant="outline" href={whatsappUrl(member.phone)} external icon={<MessageCircle />}>واتساب</Button>
@@ -246,14 +246,14 @@ export default function MemberShow(props: Props) {
                                         {member.qr_token && <DropdownItem onClick={() => { close(); setQrOpen(true); }}><QrCode className="text-[#6b7280]" /> رمز الدخول QR</DropdownItem>}
                                         {can('members.manage') && (
                                             <>
-                                                <DropdownItem onClick={() => { close(); setPortalOpen(true); }}><KeyRound className="text-[#6b7280]" /> {member.has_portal_access ? 'كلمة مرور البوابة' : 'تفعيل بوابة العضو'}</DropdownItem>
+                                                <DropdownItem onClick={() => { close(); setPortalOpen(true); }}><KeyRound className="text-[#6b7280]" /> {member.has_portal_access ? 'كلمة مرور البوابة' : 'تفعيل بوابة المشترك'}</DropdownItem>
                                                 <DropdownItem href={route('club.members.edit', member.id)}><Pencil className="text-[#6b7280]" /> تعديل البيانات</DropdownItem>
                                             </>
                                         )}
                                         {can('members.delete') && (
                                             <>
                                                 <DropdownSeparator />
-                                                <DropdownItem destructive onClick={() => { close(); removal.clear(); setDeleting(true); }}><Trash2 /> حذف العضو</DropdownItem>
+                                                <DropdownItem destructive onClick={() => { close(); removal.clear(); setDeleting(true); }}><Trash2 /> حذف المشترك</DropdownItem>
                                             </>
                                         )}
                                     </>
@@ -307,7 +307,7 @@ export default function MemberShow(props: Props) {
                     <FactCard icon={<ShieldCheck />} title="الموافقات والبوابة" rows={[
                         ['رسائل الخدمة (واتساب)', <Badge tone={member.whatsapp_opt_in ? 'green' : 'gray'}>{member.whatsapp_opt_in ? 'موافق' : 'غير موافق'}</Badge>],
                         ['الرسائل التسويقية', <Badge tone={member.marketing_opt_in ? 'green' : 'gray'}>{member.marketing_opt_in ? 'موافق' : 'غير موافق'}</Badge>],
-                        ['بوابة العضو', <Badge tone={member.has_portal_access ? 'green' : 'amber'}>{member.has_portal_access ? 'مفعّلة' : 'غير مفعّلة'}</Badge>],
+                        ['بوابة المشترك', <Badge tone={member.has_portal_access ? 'green' : 'amber'}>{member.has_portal_access ? 'مفعّلة' : 'غير مفعّلة'}</Badge>],
                     ]} />
                     {(member.goals || member.notes) && (
                         <Card padded={false} className="space-y-3 p-6">
@@ -343,7 +343,7 @@ export default function MemberShow(props: Props) {
                         <div className="card p-4">
                             <QRCode value={member.qr_token} size={200} />
                         </div>
-                        <p className="text-center text-sm text-muted">تظهر هذه الشيفرة أيضًا في بوابة العضو، وتُقرأ عند البوابة أو في الاستقبال.</p>
+                        <p className="text-center text-sm text-muted">تظهر هذه الشيفرة أيضًا في بوابة المشترك، وتُقرأ عند البوابة أو في الاستقبال.</p>
                         <ConfirmAction
                             url={route('club.members.rotate-qr', member.id)}
                             title="إصدار رمز جديد"
@@ -357,8 +357,8 @@ export default function MemberShow(props: Props) {
                 )}
             </Modal>
 
-            <Modal open={deleting} onClose={() => setDeleting(false)} size="confirm" title="حذف العضو" footer={<><Button variant="outline" onClick={() => setDeleting(false)} disabled={removal.busy}>إلغاء</Button><Button variant="danger" loading={removal.busy} onClick={deleteMember}>حذف</Button></>}>
-                <p className="text-sm text-[#4b4b4b]">سيُحذف ملف {member.full_name}. لا يمكن حذف عضو لديه عضوية سارية.</p>
+            <Modal open={deleting} onClose={() => setDeleting(false)} size="confirm" title="حذف المشترك" footer={<><Button variant="outline" onClick={() => setDeleting(false)} disabled={removal.busy}>إلغاء</Button><Button variant="danger" loading={removal.busy} onClick={deleteMember}>حذف</Button></>}>
+                <p className="text-sm text-[#4b4b4b]">سيُحذف ملف {member.full_name}. لا يمكن حذف مشترك لديه عضوية سارية.</p>
                 {removal.error && <p className="mt-2 text-sm text-red-600" role="alert">{removal.error}</p>}
             </Modal>
 
@@ -406,7 +406,7 @@ function MembershipsTab({ memberships, events, plans, member, onSell }: Props & 
     if (memberships.length === 0) {
         return (
             <Card>
-                <EmptyState icon={<CalendarPlus className="size-6" />} title="لا توجد عضويات بعد" description="بيع أول عضوية للعضو؛ تُفعّل بعد تأكيد الدفع." action={can('memberships.sell') ? <Button onClick={onSell}>بيع عضوية</Button> : undefined} />
+                <EmptyState icon={<CalendarPlus className="size-6" />} title="لا توجد عضويات بعد" description="بيع أول عضوية للمشترك؛ تُفعّل بعد تأكيد الدفع." action={can('memberships.sell') ? <Button onClick={onSell}>بيع عضوية</Button> : undefined} />
             </Card>
         );
     }
@@ -683,7 +683,7 @@ function PaymentLinkCard({ link, member }: { link: NonNullable<Props['paymentLin
         <Card className="mb-6 border-[#bfdbfe] bg-[#eff6ff]">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                    <p className="flex items-center gap-2 text-[15px] font-bold text-ink"><Link2 className="size-4" />{({ link: 'رابط دفع أُرسل للعضوة', whatsapp: 'اشتراك من واتساب لم يُدفع بعد' } as Record<string, string>)[link.channel] ?? 'اشتراك من الموقع لم يُدفع بعد'}</p>
+                    <p className="flex items-center gap-2 text-[15px] font-bold text-ink"><Link2 className="size-4" />{({ link: 'رابط دفع أُرسل للمشتركة', whatsapp: 'اشتراك من واتساب لم يُدفع بعد' } as Record<string, string>)[link.channel] ?? 'اشتراك من الموقع لم يُدفع بعد'}</p>
                     <p className="mt-1 text-[13px] text-[#374151]">
                         {link.plan} · <span className="num">{money(link.amount, currency)}</span> · {date(link.created_at)}. لم يُبَع شيء بعد: تُصدر الفاتورة وتُفعَّل العضوية تلقائيًا عند الدفع.
                     </p>
@@ -851,11 +851,11 @@ function PortalPasswordModal({ open, onClose, memberId, hasAccess }: { open: boo
         <Modal
             open={open}
             onClose={onClose}
-            title={hasAccess ? 'تغيير كلمة مرور البوابة' : 'تفعيل بوابة العضو'} size="compact"
+            title={hasAccess ? 'تغيير كلمة مرور البوابة' : 'تفعيل بوابة المشترك'} size="compact"
             footer={<><Button variant="outline" onClick={onClose}>إلغاء</Button><Button onClick={submit} loading={form.processing}>حفظ</Button></>}
         >
             <form onSubmit={submit} className="space-y-3">
-                <p className="text-sm text-muted">يدخل العضو إلى البوابة برقم هاتفه وكلمة المرور هذه، ويمكنه تغييرها لاحقًا من ملفه.</p>
+                <p className="text-sm text-muted">يدخل المشترك إلى البوابة برقم هاتفه وكلمة المرور هذه، ويمكنه تغييرها لاحقًا من ملفه.</p>
                 <Field label="كلمة المرور (8 أحرف على الأقل)" error={form.errors.password}>
                     <Input type="text" dir="ltr" autoComplete="new-password" value={form.data.password} onChange={(e) => form.setData('password', e.target.value)} />
                 </Field>
@@ -1324,7 +1324,7 @@ function WhatsAppTab({ messages, templates, member }: Props) {
                             <Button type="submit" className="w-full" loading={form.processing} disabled={!form.data.template_key} icon={<Send className="size-4" />}>إرسال</Button>
                         </form>
                     )}
-                    {!member.whatsapp_opt_in && <p className="mt-3 text-xs text-amber-700">العضو غير موافق على رسائل واتساب؛ لن تُرسل الرسائل.</p>}
+                    {!member.whatsapp_opt_in && <p className="mt-3 text-xs text-amber-700">المشترك غير موافق على رسائل واتساب؛ لن تُرسل الرسائل.</p>}
                     {can('invoices.view') && (
                         <div className="mt-4 border-t border-line pt-4">
                             <p className="mb-2 text-xs text-muted">الفاتورة تُرسل بقيمها هي (الرقم والمتبقي ورابط الدفع): اختر الفاتورة واللغة وراجع الرسالة.</p>
@@ -1386,7 +1386,7 @@ function DeviceAccessCard({ memberId }: { memberId: number }) {
                 <div className="space-y-1">
                     <h3 className="flex items-center gap-2 font-semibold"><Fingerprint className="size-4" />جهاز البوابة</h3>
                     {!state.on_device ? (
-                        <p className="text-sm text-muted">المشترك غير مسجّل على الجهاز بعد: سجّله من «الأعضاء ← الجدد ← تفعيل المشترك».</p>
+                        <p className="text-sm text-muted">المشترك غير مسجّل على الجهاز بعد: سجّله من «المشتركين ← الجدد ← تفعيل المشترك».</p>
                     ) : state.suspended ? (
                         <p className="text-sm"><Badge tone="red">موقوف مؤقتًا</Badge> <span className="text-muted">الجهاز لا يُدخله، وبصمته محفوظة فيه. رقمه في الجهاز <span className="num">{state.pin}</span>.</span></p>
                     ) : (
@@ -1534,7 +1534,7 @@ function LoyaltyTab({ memberId, loyalty }: { memberId: number; loyalty: Extract<
                     <Field label={mode === 'redeem' ? 'عدد النقاط' : 'النقاط (موجب للإضافة، سالب للخصم)'} error={form.errors.points}>
                         <Input type="number" dir="ltr" value={form.data.points} onChange={(e) => form.setData('points', e.target.value)} />
                     </Field>
-                    {mode === 'redeem' && pts > 0 && <p className="rounded-xl bg-[#f2f2f0] p-3 text-[13px]">كود خصم بقيمة <b className="num">{money((pts * Number(loyalty.value_per_100)) / 100, currency)}</b>، خاص بهذه العضوة، يُستخدم مرة واحدة عند الاشتراك أو التجديد.</p>}
+                    {mode === 'redeem' && pts > 0 && <p className="rounded-xl bg-[#f2f2f0] p-3 text-[13px]">كود خصم بقيمة <b className="num">{money((pts * Number(loyalty.value_per_100)) / 100, currency)}</b>، خاص بهذه المشتركة، يُستخدم مرة واحدة عند الاشتراك أو التجديد.</p>}
                     {mode === 'adjust' && <Field label="السبب" error={form.errors.note}><Input value={form.data.note} onChange={(e) => form.setData('note', e.target.value)} placeholder="هدية، تصحيح…" /></Field>}
                 </form>
             </Modal>

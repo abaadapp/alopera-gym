@@ -57,7 +57,7 @@ final class PaperTypes
             'texts' => ['payment_note' => self::PAYMENT_NOTE],
             // Printed English first, left to right, too: for a company or a visitor who reads English.
             'english' => true,
-            'required' => ['رقم الفاتورة وتاريخ إصدارها', 'اسم العضو أو العميل', 'البنود والأسعار والخصومات', 'الإجمالي والمدفوع والمتبقي', 'الرقم الضريبي عند احتساب الضريبة'],
+            'required' => ['رقم الفاتورة وتاريخ إصدارها', 'اسم المشترك أو العميل', 'البنود والأسعار والخصومات', 'الإجمالي والمدفوع والمتبقي', 'الرقم الضريبي عند احتساب الضريبة'],
         ],
         'receipt' => [
             'label' => 'سند القبض',

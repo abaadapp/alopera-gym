@@ -169,7 +169,7 @@ export function PaymentLinksLog({ data, subtitle = 'آخر 50 رابطًا. ال
                                     <td>
                                         <div className="flex flex-wrap gap-1.5">
                                             {r.status === 'pending' && r.url && <Button variant="outline" size="sm" onClick={() => copy(r.url!)} icon={<Copy />}>نسخ</Button>}
-                                            {r.status === 'pending' && r.live && can('whatsapp.send') && <ConfirmAction url={route('club.payment-links.send', r.id)} title="إرسال من رقم النادي" message="يُرسل الرابط إلى واتساب العضوة من رقم النادي مباشرة، ويُتابَع الدفع تلقائيًا." confirmLabel="إرسال" variant="primary" size="sm" icon={<Send className="size-3.5" />}>إرسال من رقم النادي</ConfirmAction>}
+                                            {r.status === 'pending' && r.live && can('whatsapp.send') && <ConfirmAction url={route('club.payment-links.send', r.id)} title="إرسال من رقم النادي" message="يُرسل الرابط إلى واتساب المشتركة من رقم النادي مباشرة، ويُتابَع الدفع تلقائيًا." confirmLabel="إرسال" variant="primary" size="sm" icon={<Send className="size-3.5" />}>إرسال من رقم النادي</ConfirmAction>}
                                             {r.status === 'pending' && r.whatsapp && <Button variant="outline" size="sm" href={r.whatsapp} external icon={<MessageCircle />}>من جوالي</Button>}
                                             {data.can_open_invoice && <Button variant="ghost" size="sm" href={route('club.invoices.show', r.invoice_id)} icon={<ExternalLink />}>الفاتورة</Button>}
                                             {/* A part paid: not cancelled (owner's decision). */}

@@ -164,7 +164,7 @@ class MemberController extends Controller
             throw $e;
         }
 
-        return redirect()->route('club.members.show', $member)->with('success', 'تم تسجيل العضو '.$member->member_no.'.');
+        return redirect()->route('club.members.show', $member)->with('success', 'تم تسجيل المشترك '.$member->member_no.'.');
     }
 
     public function show(Request $request, Member $member, OnlinePaymentService $online): Response
@@ -297,25 +297,25 @@ class MemberController extends Controller
             ImageStore::delete($old);
         }
 
-        return redirect()->route('club.members.show', $member)->with('success', 'تم حفظ بيانات العضو.');
+        return redirect()->route('club.members.show', $member)->with('success', 'تم حفظ بيانات المشترك.');
     }
 
     public function destroy(Member $member): RedirectResponse
     {
         if ($member->memberships()->whereIn('status', [Membership::ACTIVE, Membership::FROZEN, Membership::SCHEDULED])->exists()) {
-            return back()->with('error', 'لا يمكن حذف عضو لديه عضوية سارية. ألغِ العضوية أولًا.');
+            return back()->with('error', 'لا يمكن حذف مشترك لديه عضوية سارية. ألغِ العضوية أولًا.');
         }
         // A sale waiting for payment (its invoice and payment link stay live) or training still ahead would outlive
         // the file: they are settled first.
         if ($member->memberships()->where('status', Membership::PENDING)->exists()) {
-            return back()->with('error', 'للعضو اشتراك بانتظار الدفع. أكمل دفعه أو ألغِه قبل حذف العضو.');
+            return back()->with('error', 'للمشترك اشتراك بانتظار الدفع. أكمل دفعه أو ألغِه قبل حذف المشترك.');
         }
         if (PtSubscription::where('member_id', $member->id)->whereIn('status', [PtSubscription::PENDING, PtSubscription::ACTIVE])->exists()) {
-            return back()->with('error', 'للعضو باقة تدريب شخصي قائمة. أنهِها أو ألغِها قبل حذف العضو.');
+            return back()->with('error', 'للمشترك باقة تدريب شخصي قائمة. أنهِها أو ألغِها قبل حذف المشترك.');
         }
         $member->delete();
 
-        return redirect()->route('club.members.index')->with('success', 'تم حذف العضو.');
+        return redirect()->route('club.members.index')->with('success', 'تم حذف المشترك.');
     }
 
     public function portalPassword(Request $request, Member $member, AuditLogger $audit): RedirectResponse
@@ -325,7 +325,7 @@ class MemberController extends Controller
         $member->forceFill(['password' => $data['password'], 'remember_token' => Str::random(60)])->save();
         $audit->log('member.portal_password_set', $member);
 
-        return back()->with('success', 'تم تعيين كلمة مرور بوابة العضو.');
+        return back()->with('success', 'تم تعيين كلمة مرور بوابة المشترك.');
     }
 
     public function rotateQr(Member $member, AuditLogger $audit): RedirectResponse

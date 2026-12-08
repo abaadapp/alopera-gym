@@ -44,7 +44,7 @@ export default function Dashboard({ kpis, expiring, today_sessions, revenue_tren
                     revenue_month: financial ? { label: 'المحصَّل هذا الشهر', node: <StatCard label="المحصَّل هذا الشهر" value={money(kpis.revenue_month, currency)} tone="green" icon={<Wallet className="size-5" />} trend={trends.revenue_month} hint={`اليوم: ${money(kpis.revenue_today, currency)}`} /> } : null,
                     outstanding: financial ? { label: 'المستحقات', node: <StatCard label="المستحقات" value={money(kpis.outstanding, currency)} tone="red" icon={<CreditCard className="size-5" />} hint={`${number(kpis.overdue_invoices)} فاتورة متأخرة`} href={link('dues.view', () => route('club.dues'))} /> } : null,
                     checkins_today: { label: 'دخول اليوم', node: <StatCard label="دخول اليوم" value={number(kpis.checkins_today)} tone="blue" icon={<LogIn className="size-5" />} trend={trends.checkins_today} /> },
-                    new_members_month: { label: 'أعضاء جدد هذا الشهر', node: <StatCard label="أعضاء جدد هذا الشهر" value={number(kpis.new_members_month)} icon={<UserPlus className="size-5" />} trend={trends.new_members_month} hint={`تجديدات: ${number(kpis.renewals_month)} · إلغاءات: ${number(kpis.cancellations_month)}`} /> },
+                    new_members_month: { label: 'مشتركين جدد هذا الشهر', node: <StatCard label="مشتركين جدد هذا الشهر" value={number(kpis.new_members_month)} icon={<UserPlus className="size-5" />} trend={trends.new_members_month} hint={`تجديدات: ${number(kpis.renewals_month)} · إلغاءات: ${number(kpis.cancellations_month)}`} /> },
                 }}
             />
 
@@ -93,7 +93,7 @@ export default function Dashboard({ kpis, expiring, today_sessions, revenue_tren
                     <div className="overflow-x-auto">
                         <table className="table-base">
                             <thead>
-                                <tr><th>العضو</th><th>الباقة</th><th>تنتهي في</th><th>المتبقي</th></tr>
+                                <tr><th>المشترك</th><th>الباقة</th><th>تنتهي في</th><th>المتبقي</th></tr>
                             </thead>
                             <tbody>
                                 {expiring.length === 0 ? (

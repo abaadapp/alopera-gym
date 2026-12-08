@@ -29,7 +29,7 @@ final class ReportCatalog
         'sales' => 'تقارير المبيعات والمنتجات',
         'inventory' => 'تقارير المخزون',
         'purchasing' => 'تقارير المشتريات والموردين',
-        'members' => 'تقارير الأعضاء والعضويات',
+        'members' => 'تقارير المشتركين والعضويات',
         'classes' => 'تقارير الحصص والحجوزات',
         'training' => 'تقارير التدريب والمدربين',
         'attendance' => 'تقارير الحضور والدخول',
@@ -89,8 +89,8 @@ final class ReportCatalog
                 'desc' => 'المتبقي على الفواتير المفتوحة اليوم موزعًا على مدة التأخير، وأعلى المدينين، وحسب نوع الفاتورة.'] + $snapshot,
             ['key' => 'tax', 'category' => 'finance', 'title' => 'ضريبة القيمة المضافة', 'icon' => 'receipt', 'class' => Reports\TaxReport::class,
                 'desc' => 'ضريبة المبيعات والمشتريات والإشعارات الدائنة والإلغاءات للفترة من حساب الضريبة في الدفاتر، بجانب مستنداتها. تقرير مساعد للإقرار، لا إقرار رسمي.'] + ['compare' => false] + $period,
-            ['key' => 'member-statement', 'category' => 'finance', 'title' => 'كشف حساب العضو', 'icon' => 'file-text', 'class' => Reports\MemberStatementReport::class,
-                'desc' => 'فواتير العضو ودفعاته وردوده وإشعاراته الدائنة بالترتيب، برصيد جارٍ من رصيد أول المدة.'] + ['compare' => false, 'preset' => 'year'] + $period,
+            ['key' => 'member-statement', 'category' => 'finance', 'title' => 'كشف حساب المشترك', 'icon' => 'file-text', 'class' => Reports\MemberStatementReport::class,
+                'desc' => 'فواتير المشترك ودفعاته وردوده وإشعاراته الدائنة بالترتيب، برصيد جارٍ من رصيد أول المدة.'] + ['compare' => false, 'preset' => 'year'] + $period,
             ['key' => 'cash-shifts', 'category' => 'finance', 'title' => 'إقفال الصندوق', 'icon' => 'vault', 'class' => Reports\CashShiftsReport::class,
                 'desc' => 'ورديات الصندوق المقفلة في الفترة: النقد الافتتاحي والمقبوض والمردود والمتوقع والمعدود والفرق، والإجماليات حسب طريقة الدفع.'] + ['compare' => false] + $period,
             ['key' => 'adjustments', 'category' => 'finance', 'title' => 'التسويات المالية', 'icon' => 'scale', 'class' => Reports\AdjustmentsReport::class,
@@ -119,8 +119,8 @@ final class ReportCatalog
             ['key' => 'goods-receipts', 'category' => 'purchasing', 'title' => 'استلام البضائع', 'icon' => 'package-check', 'class' => Reports\Stock\GoodsReceiptsReport::class, 'module' => 'inventory',
                 'desc' => 'سندات استلام البضاعة في الفترة: المعتمد والمنتظر والمرفوض، وما وصل ناقصًا عن المطلوب.'] + ['compare' => false] + $period,
 
-            ['key' => 'members', 'category' => 'members', 'title' => 'العضويات والأعضاء', 'icon' => 'ticket', 'class' => Reports\MembersReport::class,
-                'desc' => 'الاشتراكات الجديدة والتجديدات والترقيات والإلغاءات والتجميد، والأعضاء الجدد ومرات الدخول، والباقات المباعة.'] + $period,
+            ['key' => 'members', 'category' => 'members', 'title' => 'العضويات والمشتركين', 'icon' => 'ticket', 'class' => Reports\MembersReport::class,
+                'desc' => 'الاشتراكات الجديدة والتجديدات والترقيات والإلغاءات والتجميد، والمشتركين الجدد ومرات الدخول، والباقات المباعة.'] + $period,
             ['key' => 'expiring', 'category' => 'members', 'title' => 'العضويات قريبة الانتهاء', 'icon' => 'hourglass', 'class' => Reports\ExpiringReport::class,
                 'desc' => 'العضويات السارية التي تنتهي خلال الأيام القادمة، ومن جُدّدت عضويته مسبقًا ومن لم تُجدَّد.'] + $snapshot,
 
@@ -130,8 +130,8 @@ final class ReportCatalog
             ['key' => 'trainers', 'category' => 'training', 'title' => 'أداء المدربين', 'icon' => 'dumbbell', 'class' => Reports\TrainersReport::class,
                 'desc' => 'حصص كل مدرب وحجوزاتها وحضورها، وجلسات التدريب الشخصي التي أنجزها في الفترة.'] + $period,
 
-            ['key' => 'checkins', 'category' => 'attendance', 'title' => 'دخول الأعضاء', 'icon' => 'door-open', 'class' => Reports\CheckinsReport::class,
-                'desc' => 'مرات الدخول المسموحة والمرفوضة وأسباب الرفض، والأعضاء الذين حضروا، حسب اليوم والساعة وطريقة الدخول.'] + $period,
+            ['key' => 'checkins', 'category' => 'attendance', 'title' => 'دخول المشتركين', 'icon' => 'door-open', 'class' => Reports\CheckinsReport::class,
+                'desc' => 'مرات الدخول المسموحة والمرفوضة وأسباب الرفض، والمشتركين الذين حضروا، حسب اليوم والساعة وطريقة الدخول.'] + $period,
             ['key' => 'staff-attendance', 'category' => 'attendance', 'title' => 'حضور الموظفين', 'icon' => 'clock', 'class' => Reports\StaffAttendanceReport::class,
                 'desc' => 'أيام الحضور وساعات العمل لكل موظف من البصمة والتسجيل اليدوي، ومن لم يسجّل انصرافه.'] + $period,
 
@@ -146,7 +146,7 @@ final class ReportCatalog
                 'desc' => 'كل تجديد في الفترة: من نفّذه ومتى، والانتهاء والرقم المرجعي قبله وبعده، حسب نوع المستند.'] + $period,
 
             ['key' => 'branches', 'category' => 'branches', 'title' => 'مقارنة الفروع', 'icon' => 'building-2', 'class' => Reports\BranchesReport::class,
-                'desc' => 'الأعضاء الجدد والعضويات النشطة ومرات الدخول والحصص والتحصيل لكل فرع، مقارنة بفترة سابقة.'] + ['branch' => false] + $period,
+                'desc' => 'المشتركين الجدد والعضويات النشطة ومرات الدخول والحصص والتحصيل لكل فرع، مقارنة بفترة سابقة.'] + ['branch' => false] + $period,
         ];
     }
 

@@ -44,7 +44,7 @@ class IntegrationController extends Controller
     ];
 
     /** What each payment channel is called on the Paymob screen. */
-    private const CHANNELS = ['portal' => 'بوابة الأعضاء', 'website' => 'الاشتراك من الموقع', 'whatsapp' => 'رابط دفع فاتورة', 'shop' => 'متجر الموقع'];
+    private const CHANNELS = ['portal' => 'بوابة المشتركين', 'website' => 'الاشتراك من الموقع', 'whatsapp' => 'رابط دفع فاتورة', 'shop' => 'متجر الموقع'];
 
     private const WEBHOOK_OUTCOMES = [
         'processed' => 'سُجّلت الدفعة', 'duplicate' => 'مكرر — لم يُسجَّل مرة أخرى', 'failed_payment' => 'دفع مرفوض من البنك',
@@ -106,7 +106,7 @@ class IntegrationController extends Controller
                 ['label' => 'وصل إشعار دفع موقّع (يثبت HMAC secret)', 'ok' => $row?->last_webhook_at !== null, 'at' => $row?->last_webhook_at?->format('Y-m-d H:i')],
             ],
             'usage' => [
-                ['label' => 'تجديد العضويات والباقات من بوابة الأعضاء', 'on' => $ready],
+                ['label' => 'تجديد العضويات والباقات من بوابة المشتركين', 'on' => $ready],
                 ['label' => 'الاشتراك الجديد من موقع النادي', 'on' => $ready && (bool) $tenant->setting('member_signup_enabled', true)],
                 ['label' => 'دفع فواتير النادي برابط الفاتورة', 'on' => $ready],
                 ['label' => 'طلبات متجر الموقع الإلكتروني', 'on' => $ready && $shop !== null && $shop['shop_enabled'] && $shop['online_payment_enabled'], 'route' => $shop !== null && request()->user()?->can('settings.manage') ? 'club.settings.sales' : null],
@@ -233,7 +233,7 @@ class IntegrationController extends Controller
             ],
             'canManage' => request()->user()->can('whatsapp.settings'),
             'features' => [
-                ['key' => 'inbox', 'label' => 'محادثات الأعضاء', 'detail' => 'رسائل الأعضاء تصل صندوق المحادثات، والرد الحر مسموح خلال 24 ساعة من آخر رسالة للعضو فقط.', 'route' => 'club.whatsapp.index', 'templates' => []],
+                ['key' => 'inbox', 'label' => 'محادثات المشتركين', 'detail' => 'رسائل المشتركين تصل صندوق المحادثات، والرد الحر مسموح خلال 24 ساعة من آخر رسالة للمشترك فقط.', 'route' => 'club.whatsapp.index', 'templates' => []],
                 ['key' => 'renewals', 'label' => 'تجديد العضويات', 'detail' => 'تذكير قبل انتهاء العضوية بـ '.implode(' و', (array) $tenant->setting('expiry_reminder_days', [])).' أيام، ومتابعة بعد الانتهاء، وتأكيد التجديد.', 'route' => 'club.settings.notifications', 'templates' => $tpl(['membership_expiring', 'membership_expired', 'membership_followup', 'membership_renewed'])],
                 ['key' => 'classes', 'label' => 'تذكير الحصص', 'detail' => ((int) $tenant->setting('class_reminder_hours', 0)) > 0 ? 'تذكير قبل الحصة المحجوزة بـ '.(int) $tenant->setting('class_reminder_hours').' ساعات، وتأكيد الحجز، وإشعار تعديل الحصة.' : 'تذكير الحصص متوقف. فعّله من إعدادات الإشعارات.', 'route' => 'club.settings.notifications', 'templates' => $tpl(['class_reminder', 'booking_confirmed', 'class_changed'])],
                 ['key' => 'documents', 'label' => 'تنبيهات المستندات', 'detail' => DocumentService::settings($tenant)['whatsapp'] ? 'تصل الموظف المسؤول عن المستند إن كان مخوّلًا بالاطلاع على المستندات.' : 'إرسال تنبيهات المستندات بواتساب متوقف. فعّله من إعدادات المستندات.', 'route' => 'club.settings.documents', 'templates' => $tpl(['document_expiry'])],

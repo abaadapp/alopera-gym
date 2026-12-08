@@ -148,7 +148,7 @@ final class InvoicePaper extends PaperBuilder
             'issuer_caption' => 'البائع',
             'number' => $number,
             'status' => self::stamp($invoice, $lang),
-            'parties' => [['caption' => $member ? 'العضو' : 'العميل', 'lines' => [
+            'parties' => [['caption' => $member ? 'المشترك' : 'العميل', 'lines' => [
                 // The editor's paper before a customer is chosen: the caption over a dash, not an empty corner. The
                 // engine's own name for a walk-in prints in the paper's language; a typed name prints as typed.
                 match ((string) $invoice->customer_name) {
@@ -216,7 +216,7 @@ final class InvoicePaper extends PaperBuilder
             'issuer_caption' => 'البائع',
             'number' => $number,
             'status' => $w('مدفوعة جزئيًا'),
-            'parties' => [['caption' => 'العضو', 'lines' => ['عضو تجريبي', $w('رقم العضوية').': M-00042', ($tpl['show_phone'] ?? false) ? '91234567' : null]]],
+            'parties' => [['caption' => 'المشترك', 'lines' => ['مشترك تجريبي', $w('رقم العضوية').': M-00042', ($tpl['show_phone'] ?? false) ? '91234567' : null]]],
             'meta' => self::fields([
                 ['label' => 'رقم الفاتورة', 'value' => $number, 'ltr' => true],
                 ['label' => 'تاريخ الإصدار', 'value' => $start->format('Y-m-d'), 'ltr' => true],
