@@ -27,6 +27,8 @@ final class TenantTables
         'gym_member_documents', 'gym_member_notes',
         'gym_class_schedules', 'gym_class_sessions', 'gym_bookings',
         'gym_pt_packages', 'gym_pt_subscriptions', 'gym_pt_sessions',
+        // The nutrition file (#290): after the member, and the follow-up sessions a visit closes.
+        'gym_nutrition_profiles', 'gym_nutrition_measurements', 'gym_nutrition_plans', 'gym_nutrition_visits',
         'gym_access_devices', 'gym_device_events', 'gym_device_commands', 'gym_access_credentials', 'gym_check_ins', 'gym_staff_attendances', 'gym_device_punches',
         'expenses', 'purchase_orders', 'purchase_order_items',
         'goods_receipts', 'goods_receipt_lines', 'supplier_bills', 'supplier_payments',
