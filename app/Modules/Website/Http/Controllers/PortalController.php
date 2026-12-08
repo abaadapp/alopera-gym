@@ -17,6 +17,10 @@ use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Models\MembershipCheckout;
 use App\Modules\Gym\Models\MembershipPlan;
+use App\Modules\Gym\Models\NutritionMeasurement;
+use App\Modules\Gym\Models\NutritionPlan;
+use App\Modules\Gym\Models\NutritionProfile;
+use App\Modules\Gym\Models\PtSession;
 use App\Modules\Gym\Services\BookingService;
 use App\Modules\Gym\Services\MembershipCheckouts;
 use App\Modules\Payments\Services\OnlinePaymentService;
@@ -152,6 +156,30 @@ class PortalController extends Controller
         abort_unless($invoice->billable_type === 'member' && (int) $invoice->billable_id === $member->id, 404);
 
         return Inertia::location($online->start($invoice, 'portal')->checkout_url);
+    }
+
+    /**
+     * «تغذيتي» (#290): her current plan, her measurements and her next nutrition follow-up — never the nutritionist's
+     * notes, the assessment or the adherence score. Only when she has a plan or a measurement (else 404).
+     */
+    public function nutrition(Request $request): Response
+    {
+        $member = $this->member($request);
+        $plan = NutritionPlan::where('member_id', $member->id)->orderByDesc('version')->first();
+        $measurements = NutritionMeasurement::where('member_id', $member->id)->orderByDesc('measured_on')->orderByDesc('id')->limit(100)->get()->reverse()->values();
+        abort_if(! $plan && $measurements->isEmpty(), 404);
+
+        $height = NutritionProfile::where('member_id', $member->id)->value('height_cm');
+        $next = PtSession::with('trainer:id,name,name_en,name_ur')->where('member_id', $member->id)->where('status', PtSession::SCHEDULED)
+            ->where('starts_at', '>', now())->whereHas('subscription.package', fn ($q) => $q->withTrashed()->where('service', 'nutrition'))
+            ->orderBy('starts_at')->first();
+
+        return $this->page('Portal/Nutrition', [
+            'plan' => $plan ? $plan->only('version', 'calories', 'protein_g', 'carbs_g', 'fat_g', 'water_liters', 'meals', 'instructions') + ['starts_on' => $plan->starts_on?->toDateString()] : null,
+            'measurements' => $measurements->map(fn (NutritionMeasurement $m) => ['measured_on' => $m->measured_on->toDateString()]
+                + $m->only('weight_kg', 'body_fat_pct', 'muscle_kg', 'waist_cm', 'hip_cm') + ['bmi' => $m->bmi($height !== null ? (float) $height : null)]),
+            'next_session' => $next ? ['starts_at' => $next->starts_at->format('Y-m-d H:i'), 'nutritionist' => SiteLanguage::pick($next->trainer?->name, $next->trainer?->name_en, $next->trainer?->name_ur)] : null,
+        ], __('تغذيتي'));
     }
 
     public function classes(Request $request, TenantContext $tenants): Response

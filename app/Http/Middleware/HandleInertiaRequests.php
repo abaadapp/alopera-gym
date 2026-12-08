@@ -17,6 +17,8 @@ use App\Models\Branch;
 use App\Models\StaffNotification;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Modules\Gym\Models\NutritionMeasurement;
+use App\Modules\Gym\Models\NutritionPlan;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Inertia\Middleware;
@@ -192,6 +194,9 @@ class HandleInertiaRequests extends Middleware
 
         $member = auth('member')->user();
 
-        return $member ? ['id' => $member->id, 'name' => $member->full_name, 'member_no' => $member->member_no] : null;
+        return $member ? ['id' => $member->id, 'name' => $member->full_name, 'member_no' => $member->member_no,
+            // «تغذيتي» in her portal, once her nutritionist has written her a plan or a measurement (#290).
+            'nutrition' => NutritionPlan::where('member_id', $member->id)->exists() || NutritionMeasurement::where('member_id', $member->id)->exists(),
+        ] : null;
     }
 }
