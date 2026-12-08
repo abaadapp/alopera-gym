@@ -26,7 +26,7 @@ class StaffAttendance extends Model implements BranchOwned
     {
         static::creating(function (self $row) {
             if ($row->employee_id === null && $row->user_id !== null) {
-                $row->employee_id = \App\Modules\Payroll\Models\Employee::where('user_id', $row->user_id)->value('id');
+                $row->employee_id = Employee::where('user_id', $row->user_id)->value('id');
             }
         });
     }

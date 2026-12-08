@@ -258,7 +258,7 @@ class DeviceController extends Controller
 
         if (! $device->is_active) {
             $result = ['allowed' => false, 'message' => 'الجهاز موقوف: يُرفض اتصاله قبل قراءة أي شيء.', 'holder' => null];
-        } elseif ($holder instanceof User) {
+        } elseif ($holder instanceof User || $holder instanceof Employee) {
             $result = $device->acceptsStaff()
                 ? ['allowed' => true, 'message' => 'موظف: يُسجَّل حضوره أو انصرافه.', 'holder' => $holder->name]
                 : ['allowed' => false, 'message' => 'الجهاز غير مخصص للموظفين.', 'holder' => $holder->name];

@@ -11,7 +11,14 @@ use Illuminate\Support\Facades\Schema;
  * account with a file made so far is given that file. An attendance row may now have no account (user_id null).
  *
  * Going back: a row with no account cannot stay under a not-null user_id, so down() deletes those rows — attendance
- * recorded for staff without an account after this migration.
+ * recorded for staff without an account after this migration. And the code before this change reads every device
+ * number that is not an account's as a member's: down() gives each file's number to its account, and deletes the
+ * numbers of files with no account (their punches keep no holder). Rolling back only the code (scripts/rollback-code.sh)
+ * without down() leaves those numbers read as members' — run this down() first.
+ *
+ * @deploy-destructive-reviewed 2026-12-08: up() only adds two nullable columns, back-fills them (rewrites rows, keeping
+ * every value) and loosens gym_staff_attendances.user_id to nullable (change(): same type, no rewrite, the foreign key
+ * stays). Nothing is dropped or deleted going up; the deletions above are down()'s, on purpose.
  */
 return new class extends Migration
 {
@@ -42,8 +49,24 @@ return new class extends Migration
         }
     }
 
+    /**
+     * Before the code that knows employee files is gone: each file's device number goes to its account, the numbers of
+     * files with no account are deleted, and their punches keep no holder — so nothing is read as a member's.
+     */
+    public function withdrawEmployeeHolders(): void
+    {
+        foreach (['gym_access_credentials', 'gym_device_punches'] as $table) {
+            DB::statement("update {$table} set holder_type = 'user', holder_id = e.user_id from gym_employees e
+                where {$table}.holder_type = 'employee' and e.id = {$table}.holder_id and e.tenant_id = {$table}.tenant_id
+                  and e.user_id is not null");
+        }
+        DB::table('gym_access_credentials')->where('holder_type', 'employee')->delete();
+        DB::table('gym_device_punches')->where('holder_type', 'employee')->update(['holder_type' => null, 'holder_id' => null]);
+    }
+
     public function down(): void
     {
+        $this->withdrawEmployeeHolders();
         DB::table('gym_staff_attendances')->whereNull('user_id')->delete();
         Schema::table('gym_staff_attendances', function (Blueprint $table) {
             $table->unsignedBigInteger('user_id')->nullable(false)->change();
