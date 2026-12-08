@@ -26,6 +26,9 @@ class ClassSchedule extends Model implements BranchOwned
     protected function casts(): array
     {
         return [
+            'weekday' => 'integer',
+            'duration_minutes' => 'integer',
+            'capacity' => 'integer',
             'valid_from' => 'immutable_date',
             'valid_until' => 'immutable_date',
             'is_active' => 'boolean',

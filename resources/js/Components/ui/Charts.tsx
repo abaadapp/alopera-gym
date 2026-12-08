@@ -12,8 +12,10 @@ const PAD = { top: 12, bottom: 26, start: 56, end: 8 };
  * point under the pointer (or the finger) read out in a line beneath. Drawn left to right in time order even on an
  * Arabic page (time axes read that way). Scrolls sideways on a narrow screen instead of squeezing its labels.
  */
-export function AreaChart({ data, height = 260, valueLabel = (v: number) => number(v, 3), hint = 'مرّر المؤشر على الرسم لقراءة كل نقطة', color = '#7c3aed' }: {
+export function AreaChart({ data, height = 260, valueLabel = (v: number) => number(v, 3), hint = 'مرّر المؤشر على الرسم لقراءة كل نقطة', color = '#7c3aed', fit = false }: {
     data: { label: string; value: number }[];
+    /** The scale fitted to the values rather than from zero: a body weight's few kilos of change, not a flat line. */
+    fit?: boolean;
     height?: number;
     valueLabel?: (v: number) => string;
     hint?: string;
@@ -36,11 +38,15 @@ export function AreaChart({ data, height = 260, valueLabel = (v: number) => numb
 
     if (data.length === 0) return <p className="py-12 text-center text-sm text-[#9ca3af]">لا توجد بيانات بعد</p>;
 
-    const max = Math.max(1, ...data.map((d) => d.value));
+    const top = Math.max(...data.map((d) => d.value));
+    const bottom = Math.min(...data.map((d) => d.value));
+    const room = Math.max(1, (top - bottom) * 0.25);
+    const max = fit ? Math.ceil(top + room) : Math.max(1, top);
+    const min = fit ? Math.max(0, Math.floor(bottom - room)) : 0;
     const innerW = width - PAD.start - PAD.end;
     const innerH = height - PAD.top - PAD.bottom;
     const x = (i: number) => PAD.start + (data.length === 1 ? innerW / 2 : (i / (data.length - 1)) * innerW);
-    const y = (v: number) => PAD.top + innerH - (v / max) * innerH;
+    const y = (v: number) => PAD.top + innerH - ((v - min) / (max - min)) * innerH;
     const line = data.map((d, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(d.value).toFixed(1)}`).join(' ');
     const area = `${line} L${x(data.length - 1).toFixed(1)},${PAD.top + innerH} L${x(0).toFixed(1)},${PAD.top + innerH} Z`;
     // Every point gets its label while they fit; on a long series every few points, so they never overlap.
@@ -75,7 +81,7 @@ export function AreaChart({ data, height = 260, valueLabel = (v: number) => numb
                         return (
                             <g key={t}>
                                 <line x1={PAD.start} x2={width - PAD.end} y1={gy} y2={gy} stroke="#eeeeee" strokeWidth="1" />
-                                <text x={PAD.start - 8} y={gy + 4} textAnchor="end" className="fill-[#9ca3af] text-[10px]">{number(Math.round(max * (1 - t / 3)))}</text>
+                                <text x={PAD.start - 8} y={gy + 4} textAnchor="end" className="fill-[#9ca3af] text-[10px]">{number(Math.round(min + (max - min) * (1 - t / 3)))}</text>
                             </g>
                         );
                     })}

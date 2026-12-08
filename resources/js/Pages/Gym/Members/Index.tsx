@@ -1,5 +1,5 @@
 import { Link, router, useForm } from '@inertiajs/react';
-import { Fingerprint, UserPlus, UserRound } from 'lucide-react';
+import { Fingerprint, Ticket, UserPlus, UserRound } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import ClubLayout from '@/Layouts/ClubLayout';
 import { Badge, Button, Checkbox, DataTable, Modal, PageHeader, type Column, type PageMeta, type TableFilter } from '@/Components/ui';
@@ -97,7 +97,9 @@ export default function MembersIndex({ members, filters }: { members: Paginated<
                 actions={
                     <>
                         <ExportMenu href={can('members.export') ? route('club.members.export') : null} params={exportFilters(filters)} title="المشتركين" formats={['xlsx', 'csv']} />
-                        {can('members.manage') && <Button href={route('club.members.create')} icon={<UserPlus className="size-4" />}>مشترك جديد</Button>}
+                        {can('members.manage') && <Button variant="outline" href={route('club.members.create')} icon={<UserPlus className="size-4" />}>مشترك جديد</Button>}
+                        {/* The subscriber, the plan and the payment in one guided page (club.subscriptions.create). */}
+                        {can('memberships.sell') && <Button href={route('club.subscriptions.create')} icon={<Ticket className="size-4" />}>اشتراك جديد</Button>}
                     </>
                 }
             />

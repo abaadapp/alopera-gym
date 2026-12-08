@@ -108,11 +108,15 @@ class MembershipController extends Controller
             });
     }
 
-    /** Price preview for the sell form (coupon + signup fee + upgrade credit). */
+    /**
+     * Price preview for the sell form (coupon + signup fee + upgrade credit). Without a member it prices a subscriber
+     * not registered yet («اشتراك جديد»): a first membership, so the signup fee. A manual discount (who may give one)
+     * and a start date are optional, for a preview that matches what will be sold.
+     */
     public function quote(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'member_id' => ['required', TenantRule::exists('gym_members')],
+            'member_id' => ['nullable', TenantRule::exists('gym_members')],
             'membership_plan_id' => ['required', TenantRule::exists('gym_membership_plans')],
             'coupon_code' => ['nullable', 'string', 'max:40'],
             'upgrade_from' => ['nullable', TenantRule::exists('gym_memberships')],
@@ -120,14 +124,14 @@ class MembershipController extends Controller
             'starts_on' => ['nullable', 'date'],
         ]);
 
-        $member = Member::findOrFail($data['member_id']);
+        $member = ! empty($data['member_id']) ? Member::findOrFail($data['member_id']) : new Member;
         $plan = MembershipPlan::findOrFail($data['membership_plan_id']);
         $credit = '0.000';
         if (! empty($data['upgrade_from'])) {
             $credit = $this->service->unusedValue(Membership::findOrFail($data['upgrade_from']));
             $credit = Money::cmp($credit, $plan->price) > 0 ? Money::normalize($plan->price) : $credit;
         }
-        $isFirst = ! $member->memberships()->whereNot('status', Membership::CANCELLED)->exists();
+        $isFirst = ! $member->exists || ! $member->memberships()->whereNot('status', Membership::CANCELLED)->exists();
         $fee = $isFirst && empty($data['upgrade_from']) ? Money::normalize($plan->signup_fee) : '0.000';
 
         $discount = '0.000';

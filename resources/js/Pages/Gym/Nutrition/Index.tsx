@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
 import { Apple, CalendarClock, ChevronLeft, Link2Off, Loader2, Phone } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
-import PtCloseActions from '@/Components/PtCloseActions';
+import SessionActions from '@/Components/Gym/Nutrition/SessionActions';
 import { Badge, Card, CardHeader, EmptyState, PageHeader, Pagination, SearchInput, Tabs } from '@/Components/ui';
 import { date, dayName, phone as fmtPhone, time } from '@/lib/format';
 import type { Paginated } from '@/types';
@@ -99,7 +99,7 @@ export default function NutritionIndex({ subscriptions, counts, filters, all, li
                                         const [label, tone] = NUTRITION_STATUS[s.status] ?? [s.status, 'gray'];
                                         return (
                                             <li key={s.id}>
-                                                <Link href={route('club.nutrition.show', s.id)} className="flex items-center gap-3 px-4 py-3 hover:bg-canvas">
+                                                <Link href={route('club.nutrition.show', s.id)} className={s.status === 'cancelled' && !all ? 'pointer-events-none flex items-center gap-3 px-4 py-3 opacity-60' : 'flex items-center gap-3 px-4 py-3 hover:bg-canvas'}>
                                                     <div className="min-w-0 flex-1">
                                                         <div className="flex flex-wrap items-center gap-2">
                                                             <p className="truncate font-medium text-ink">{s.member?.name ?? '—'}</p>
@@ -132,7 +132,7 @@ export default function NutritionIndex({ subscriptions, counts, filters, all, li
 }
 
 /**
- * «مواعيدي»: her follow-ups not yet closed — the ones whose time has come first, with «تمت / غاب», then the coming
+ * «مواعيدي»: her follow-ups not yet closed — the ones whose time has come first, with «ابدئي الجلسة / غاب», then the coming
  * week. Each opens the subscriber's page.
  */
 function Appointments({ rows, today }: { rows: Appointment[]; today: string }) {
@@ -157,7 +157,7 @@ function Appointments({ rows, today }: { rows: Appointment[]; today: string }) {
                             </div>
                             {a.started && (
                                 <div className="mt-2 flex gap-1.5">
-                                    <PtCloseActions id={a.id} started />
+                                    <SessionActions id={a.id} started />
                                 </div>
                             )}
                         </li>
