@@ -40,14 +40,14 @@ final class ClientCatalogue
      * @var list<array<string, mixed>>
      */
     public const PLANS = [
-        ['name' => 'ساعة واحدة', 'name_en' => 'One Hour', 'duration_value' => 1, 'duration_unit' => 'hour', 'price' => '2.000', 'type' => 'gym', 'category' => 'regular', 'features' => [], 'features_en' => [], 'freeze_allowed' => false, 'sort' => 10],
-        ['name' => 'يوم كامل', 'name_en' => 'Full Day', 'duration_value' => 1, 'duration_unit' => 'day', 'price' => '5.000', 'type' => 'combo', 'category' => 'regular', ...self::ALL_IN, 'freeze_allowed' => false, 'sort' => 20],
-        ['name' => 'أسبوع', 'name_en' => 'One Week', 'duration_value' => 1, 'duration_unit' => 'week', 'price' => '10.000', 'type' => 'combo', 'category' => 'regular', ...self::ALL_IN, 'freeze_allowed' => false, 'sort' => 30],
-        ['name' => 'شهر', 'name_en' => 'One Month', 'duration_value' => 1, 'duration_unit' => 'month', 'price' => '25.000', 'type' => 'combo', 'category' => 'regular', ...self::ALL_IN, 'sort' => 40],
-        ['name' => 'شهر — الأجهزة فقط', 'name_en' => 'One Month — Equipment Only', 'duration_value' => 1, 'duration_unit' => 'month', 'price' => '15.000', 'type' => 'gym', 'category' => 'regular', 'features' => ['الأجهزة فقط دون حصص'], 'features_en' => ['Equipment only, no classes'], 'sort' => 50],
-        ['name' => 'الفيروزية', 'name_en' => 'Turquoise', 'duration_value' => 3, 'duration_unit' => 'month', 'price' => '60.000', 'type' => 'combo', 'category' => 'offer', 'features' => [], 'features_en' => [], 'sort' => 60],
-        ['name' => 'الزمردية', 'name_en' => 'Emerald', 'duration_value' => 6, 'duration_unit' => 'month', 'price' => '110.000', 'type' => 'combo', 'category' => 'offer', 'features' => [], 'features_en' => [], 'sort' => 70],
-        ['name' => 'الماسية', 'name_en' => 'Diamond', 'duration_value' => 12, 'duration_unit' => 'month', 'price' => '180.000', 'type' => 'combo', 'category' => 'offer', 'features' => [], 'features_en' => [], 'sort' => 80],
+        ['name' => 'اشتراك الساعة', 'name_en' => 'Hourly Pass', 'duration_value' => 1, 'duration_unit' => 'hour', 'price' => '2.000', 'type' => 'gym', 'category' => 'regular', 'features' => [], 'features_en' => [], 'freeze_allowed' => false, 'sort' => 10],
+        ['name' => 'اشتراك اليوم', 'name_en' => 'Daily Pass', 'duration_value' => 1, 'duration_unit' => 'day', 'price' => '5.000', 'type' => 'combo', 'category' => 'regular', ...self::ALL_IN, 'freeze_allowed' => false, 'sort' => 20],
+        ['name' => 'اشتراك الأسبوع', 'name_en' => 'Weekly Pass', 'duration_value' => 1, 'duration_unit' => 'week', 'price' => '10.000', 'type' => 'combo', 'category' => 'regular', ...self::ALL_IN, 'freeze_allowed' => false, 'sort' => 30],
+        ['name' => 'الاشتراك الشهري الشامل', 'name_en' => 'Monthly Full Access', 'duration_value' => 1, 'duration_unit' => 'month', 'price' => '25.000', 'type' => 'combo', 'category' => 'regular', ...self::ALL_IN, 'sort' => 40],
+        ['name' => 'اشتراك الأجهزة الشهري', 'name_en' => 'Monthly Gym Access', 'duration_value' => 1, 'duration_unit' => 'month', 'price' => '15.000', 'type' => 'gym', 'category' => 'regular', 'features' => ['الأجهزة فقط دون حصص'], 'features_en' => ['Equipment only, without classes'], 'sort' => 50],
+        ['name' => 'الفيروزية', 'name_en' => 'Turquoise Package', 'duration_value' => 3, 'duration_unit' => 'month', 'price' => '60.000', 'type' => 'combo', 'category' => 'offer', 'features' => [], 'features_en' => [], 'sort' => 60],
+        ['name' => 'الزمردية', 'name_en' => 'Emerald Package', 'duration_value' => 6, 'duration_unit' => 'month', 'price' => '110.000', 'type' => 'combo', 'category' => 'offer', 'features' => [], 'features_en' => [], 'sort' => 70],
+        ['name' => 'الماسية', 'name_en' => 'Diamond Package', 'duration_value' => 12, 'duration_unit' => 'month', 'price' => '180.000', 'type' => 'combo', 'category' => 'offer', 'features' => [], 'features_en' => [], 'sort' => 80],
     ];
 
     /**
@@ -58,7 +58,7 @@ final class ClientCatalogue
      */
     public const PACKAGES = [
         [
-            'name' => 'التدريب الشخصي', 'name_en' => 'Private Training', 'service' => 'training',
+            'name' => 'باقة التدريب الشخصي', 'name_en' => 'Private Training Package', 'service' => 'training',
             'sessions_count' => 12, 'price' => '100.000', 'validity_days' => null, 'validity_months' => null, 'whatsapp_group' => false, 'sort' => 10,
             'features' => [], 'features_en' => [],
         ],
@@ -165,7 +165,7 @@ final class ClientCatalogue
         'زومبا' => ['Zumba', '#db2777'],
         'ملاكمة' => ['Boxing', '#b91c1c'],
         'أيروبيك' => ['Aerobic', '#ea580c'],
-        'بيلي دانس' => ['Belly Dance', '#7c3aed'],
+        'رقص شرقي' => ['Belly Dance', '#7c3aed'],
         'كارديو' => ['Cardio', '#2563eb'],
     ];
 
@@ -175,8 +175,8 @@ final class ClientCatalogue
     public const TIMETABLE = [
         0 => [['09:00', 'ستيب'], ['10:00', 'زومبا'], ['11:00', 'ملاكمة'], ['16:15', 'ستيب'], ['18:00', 'زومبا']],
         2 => [['09:00', 'ستيب'], ['10:00', 'زومبا'], ['11:00', 'ملاكمة'], ['16:15', 'ستيب'], ['18:00', 'زومبا']],
-        1 => [['09:00', 'أيروبيك'], ['10:00', 'بيلي دانس'], ['11:00', 'كارديو'], ['16:15', 'بيلي دانس'], ['18:00', 'كارديو']],
-        3 => [['09:00', 'أيروبيك'], ['10:00', 'بيلي دانس'], ['11:00', 'كارديو'], ['16:15', 'بيلي دانس'], ['18:00', 'كارديو']],
+        1 => [['09:00', 'أيروبيك'], ['10:00', 'رقص شرقي'], ['11:00', 'كارديو'], ['16:15', 'رقص شرقي'], ['18:00', 'كارديو']],
+        3 => [['09:00', 'أيروبيك'], ['10:00', 'رقص شرقي'], ['11:00', 'كارديو'], ['16:15', 'رقص شرقي'], ['18:00', 'كارديو']],
         4 => [['09:00', 'ملاكمة'], ['10:00', 'أيروبيك'], ['11:00', 'زومبا'], ['16:15', 'أيروبيك'], ['18:00', 'ملاكمة']],
     ];
 
@@ -193,7 +193,7 @@ final class ClientCatalogue
     /** What was chosen without the client's word, printed after every run for her to confirm. */
     public const PENDING = [
         'ساعات يوم الجمعة: غير مذكورة، فلم تُضف إلى الموقع.',
-        'اشتراك الساعة الواحدة: أُدخل «دخول النادي والأجهزة» فقط، والساعة تبدأ من أول دخول في يومها.',
+        'اشتراك الساعة: لم تُحدَّد خدماته، فأُدخل بأقل صلاحية (دخول النادي دون الحصص)، والساعة تبدأ من أول دخول في يومها؛ تغيّره الإدارة من «الباقات».',
         'عروض الافتتاح (الفيروزية والزمردية والماسية): أُدخلت «شاملة» (الحصص والأجهزة) دون قائمة خدمات، ودون تاريخ بداية أو نهاية للعرض.',
         'السعة الاستيعابية للحصص: غير محددة، فأُضيف الجدول متوقفًا (25 حصة) ولا تُنشأ حصص حتى تُدخل السعة ويُفعَّل من «الجدول».',
         'المدربة لكل حصة: غير محددة، فالحصص بلا مدربة.',
