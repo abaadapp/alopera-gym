@@ -7,6 +7,7 @@ use App\Core\Backup\BackupHealth;
 use App\Core\Branding\OfficialLogo;
 use App\Core\Support\Images\SpacesOriginals;
 use App\Core\Support\ImageStore;
+use App\Core\Support\SiteLanguage;
 use App\Core\Tenancy\BranchContext;
 use App\Core\Tenancy\SiteDomains;
 use App\Core\Tenancy\TenantContext;
@@ -58,7 +59,7 @@ class HandleInertiaRequests extends Middleware
             'staffLoginUrl' => fn () => app(SiteDomains::class)->adminRoot().'/login',
             // Read when the page is made: the draft preview switches to English inside its controller.
             'locale' => fn () => app()->getLocale(),
-            'dir' => fn () => app()->getLocale() === 'ar' ? 'rtl' : 'ltr',
+            'dir' => fn () => SiteLanguage::dir(app()->getLocale()),
             'auth' => fn () => $this->staff($request),
             'tenant' => fn () => $this->tenant(),
             'modules' => ['sales' => PermissionRegistry::moduleEnabled('sales'), 'inventory' => PermissionRegistry::moduleEnabled('inventory')],

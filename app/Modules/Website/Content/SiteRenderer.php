@@ -261,7 +261,7 @@ final class SiteRenderer
             case 'hero':
                 return ['next_class' => ($data['show_next_class'] ?? false) ? $this->nextClass() : null];
             case 'programs':
-                return ['programs' => Program::listed()->orderBy('sort')->limit($limit(6))->get()->map(fn (Program $p) => ['name' => SiteLanguage::pick($p->name, $p->name_en), 'description' => SiteLanguage::pick($p->description, $p->description_en)] + $p->only('id', 'category', 'level', 'duration_minutes') + ['image_url' => $p->imageUrl()])->all(), 'all_url' => route('site.programs')];
+                return ['programs' => Program::listed()->orderBy('sort')->limit($limit(6))->get()->map(fn (Program $p) => ['name' => SiteLanguage::pick($p->name, $p->name_en, $p->name_ur), 'description' => SiteLanguage::pick($p->description, $p->description_en, $p->description_ur)] + $p->only('id', 'category', 'level', 'duration_minutes') + ['image_url' => $p->imageUrl()])->all(), 'all_url' => route('site.programs')];
             case 'trainers':
                 // The limit is per group, so a long list of trainers never pushes the nutritionists off the section.
                 $groups = self::teamGroups($limit(4), self::teamLabels($data));
@@ -284,7 +284,7 @@ final class SiteRenderer
                 $kind = $data['kind'] ?? 'all';
 
                 return ['posts' => SitePost::visible()->when($kind !== 'all', fn ($q) => $q->where('type', $kind))->latest('published_at')->limit(max(1, min(9, (int) ($data['limit'] ?? 3))))->get()
-                    ->map(fn (SitePost $p) => ['id' => $p->id, 'type' => $p->type, 'title' => SiteLanguage::pick($p->title, $p->title_en), 'excerpt' => SiteLanguage::pick($p->excerpt, $p->excerpt_en), 'image_url' => $p->image_path ? Storage::disk('public')->url($p->image_path) : null, 'published_at' => $p->published_at?->toDateString(), 'ends_on' => $p->ends_on?->toDateString(), 'url' => route('site.post', ['slug' => $p->slug])])->all(),
+                    ->map(fn (SitePost $p) => ['id' => $p->id, 'type' => $p->type, 'title' => SiteLanguage::pick($p->title, $p->title_en, $p->title_ur), 'excerpt' => SiteLanguage::pick($p->excerpt, $p->excerpt_en, $p->excerpt_ur), 'image_url' => $p->image_path ? Storage::disk('public')->url($p->image_path) : null, 'published_at' => $p->published_at?->toDateString(), 'ends_on' => $p->ends_on?->toDateString(), 'url' => route('site.post', ['slug' => $p->slug])])->all(),
                     'all_url' => route('site.news')];
             case 'contact':
                 return ['send_url' => route('site.contact.send')];
@@ -355,10 +355,10 @@ final class SiteRenderer
         return [
             'id' => $t->id,
             'role' => $t->roleKey(),
-            'name' => SiteLanguage::pick($t->name, $t->name_en),
-            'title' => SiteLanguage::pick($t->title, $t->title_en),
-            'bio' => SiteLanguage::pick($t->bio, $t->bio_en),
-            'specialties' => SiteLanguage::pickList($t->specialties, $t->specialties_en),
+            'name' => SiteLanguage::pick($t->name, $t->name_en, $t->name_ur),
+            'title' => SiteLanguage::pick($t->title, $t->title_en, $t->title_ur),
+            'bio' => SiteLanguage::pick($t->bio, $t->bio_en, $t->bio_ur),
+            'specialties' => SiteLanguage::pickList($t->specialties, $t->specialties_en, $t->specialties_ur),
             'color' => $t->color,
             'photo_url' => $t->photoUrl(),
         ];
@@ -387,9 +387,9 @@ final class SiteRenderer
         $giftsOnline = $gifts->siteSells();
 
         return MembershipPlan::public()->orderByDesc('is_featured')->orderBy('sort')->limit($limit)->get()->map(fn (MembershipPlan $p) => [
-            'id' => $p->id, 'name' => SiteLanguage::pick($p->name, $p->name_en), 'description' => SiteLanguage::pick($p->description, $p->description_en), 'price' => (string) $p->price,
+            'id' => $p->id, 'name' => SiteLanguage::pick($p->name, $p->name_en, $p->name_ur), 'description' => SiteLanguage::pick($p->description, $p->description_en, $p->description_ur), 'price' => (string) $p->price,
             'signup_fee' => $p->signup_fee !== null ? (string) $p->signup_fee : null, 'duration_label' => $p->siteDurationLabel(),
-            'type_label' => SiteLanguage::word(MembershipPlan::TYPES[$p->type] ?? $p->type), 'features' => SiteLanguage::pickList($p->features, $p->features_en), 'is_featured' => (bool) $p->is_featured,
+            'type_label' => SiteLanguage::word(MembershipPlan::TYPES[$p->type] ?? $p->type), 'features' => SiteLanguage::pickList($p->features, $p->features_en, $p->features_ur), 'is_featured' => (bool) $p->is_featured,
             'allows_gym' => $p->allowsGym(), 'allows_classes' => $p->allowsClasses(), 'sessions_limit' => $p->sessions_limit,
             'join_url' => route('site.join', ['plan' => $p->id]),
             'gift_url' => $gifts->buy($p, $giftsOnline),
@@ -402,7 +402,7 @@ final class SiteRenderer
         return Product::onWebsite()->with('category:id,name,name_en')->orderBy('name')->limit($limit)->get()->map(function (Product $p) {
             $available = $p->available();
 
-            return ['id' => $p->id, 'name' => SiteLanguage::pick($p->name, $p->name_en), 'price' => (string) $p->price, 'category' => SiteLanguage::pick($p->category?->name, $p->category?->name_en), 'image_url' => $p->imageUrl(), 'thumb_url' => $p->thumbUrl(),
+            return ['id' => $p->id, 'name' => SiteLanguage::pick($p->name, $p->name_en, $p->name_ur), 'price' => (string) $p->price, 'category' => SiteLanguage::pick($p->category?->name, $p->category?->name_en, $p->category?->name_ur), 'image_url' => $p->imageUrl(), 'thumb_url' => $p->thumbUrl(),
                 'in_stock' => $available === null || $available >= 1, 'url' => route('site.shop.product', ['product' => $p->id])];
         })->all();
     }
@@ -426,8 +426,8 @@ final class SiteRenderer
                 'label' => $this->dayLabel($date),
                 'sessions' => ($byDay[$date->toDateString()] ?? collect())->map(fn (ClassSession $s) => [
                     'id' => $s->id,
-                    'program' => SiteLanguage::pick($s->program?->name, $s->program?->name_en),
-                    'trainer' => $showTrainer ? SiteLanguage::pick($s->trainer?->name, $s->trainer?->name_en) : null,
+                    'program' => SiteLanguage::pick($s->program?->name, $s->program?->name_en, $s->program?->name_ur),
+                    'trainer' => $showTrainer ? SiteLanguage::pick($s->trainer?->name, $s->trainer?->name_en, $s->trainer?->name_ur) : null,
                     'date' => $s->starts_at->toDateString(),
                     'time' => $s->starts_at->format('H:i'),
                     'end_time' => $s->ends_at->format('H:i'),
@@ -448,13 +448,13 @@ final class SiteRenderer
             ->whereHas('program', fn ($q) => $q->where('is_public', true)->where('is_active', true))
             ->where('starts_at', '>', now())->where('starts_at', '<', now()->addDays(7))->orderBy('starts_at')->first();
 
-        return $s ? ['name' => (string) SiteLanguage::pick($s->program?->name, $s->program?->name_en), 'date' => $s->starts_at->toDateString(), 'time' => $s->starts_at->format('H:i'), 'day_label' => $this->dayLabel(CarbonImmutable::parse($s->starts_at))] : null;
+        return $s ? ['name' => (string) SiteLanguage::pick($s->program?->name, $s->program?->name_en, $s->program?->name_ur), 'date' => $s->starts_at->toDateString(), 'time' => $s->starts_at->format('H:i'), 'day_label' => $this->dayLabel(CarbonImmutable::parse($s->starts_at))] : null;
     }
 
     private function dayLabel(CarbonImmutable $date): string
     {
-        if (SiteLanguage::isEnglish()) {
-            return $date->locale('en')->translatedFormat('l j F');
+        if (SiteLanguage::isPrefixed()) {
+            return $date->locale(SiteLanguage::current())->translatedFormat('l j F');
         }
 
         return self::WEEKDAYS[$date->dayOfWeek].' '.$date->day.' '.self::MONTHS[$date->month - 1];

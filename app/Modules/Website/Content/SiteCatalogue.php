@@ -70,7 +70,7 @@ final class SiteCatalogue
             // The last day of an offer, when it has one (the card says until when).
             'offer_ends_on' => $p->offer_ends_on?->toDateString(),
             // A plan without classes lists no programs, even one linked before its classes were taken off.
-            'programs' => $programs && $p->allowsClasses() ? $p->programs->map(fn ($g) => SiteLanguage::pick($g->name, $g->name_en))->values()->all() : [],
+            'programs' => $programs && $p->allowsClasses() ? $p->programs->map(fn ($g) => SiteLanguage::pick($g->name, $g->name_en, $g->name_ur))->values()->all() : [],
         ];
     }
 
@@ -80,9 +80,9 @@ final class SiteCatalogue
         return [
             'id' => $p->id,
             'service' => $p->service === 'nutrition' ? 'nutrition' : 'training',
-            'name' => SiteLanguage::pick($p->name, $p->name_en),
-            'description' => SiteLanguage::pick($p->description, $p->description_en),
-            'features' => SiteLanguage::pickList($p->features, $p->features_en) ?? [],
+            'name' => SiteLanguage::pick($p->name, $p->name_en, $p->name_ur),
+            'description' => SiteLanguage::pick($p->description, $p->description_en, $p->description_ur),
+            'features' => SiteLanguage::pickList($p->features, $p->features_en, $p->features_ur) ?? [],
             'price' => (string) $p->price,
             'sessions_count' => (int) $p->sessions_count,
             'session_minutes' => (int) $p->session_minutes,
@@ -99,32 +99,25 @@ final class SiteCatalogue
     /** A package's length in the page's language, or null when it does not expire. */
     public static function packageDuration(PtPackage $p): ?string
     {
-        $english = SiteLanguage::isEnglish();
         if ($p->validity_months) {
             $n = (int) $p->validity_months;
-            if ($english) {
-                return $n.' month'.($n === 1 ? '' : 's');
-            }
 
-            return match (true) {
+            return SiteLanguage::count($n, 'month', match (true) {
                 $n === 1 => 'شهر',
                 $n === 2 => 'شهران',
                 $n <= 10 => $n.' أشهر',
                 default => $n.' شهرًا',
-            };
+            });
         }
         if ($p->validity_days) {
             $n = (int) $p->validity_days;
-            if ($english) {
-                return $n.' day'.($n === 1 ? '' : 's');
-            }
 
-            return match (true) {
+            return SiteLanguage::count($n, 'day', match (true) {
                 $n === 1 => 'يوم',
                 $n === 2 => 'يومان',
                 $n <= 10 => $n.' أيام',
                 default => $n.' يومًا',
-            };
+            });
         }
 
         return null;

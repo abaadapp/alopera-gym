@@ -35,7 +35,7 @@ class PtPackage extends Model
     {
         return [
             'price' => 'decimal:3', 'is_public' => 'boolean', 'is_active' => 'boolean', 'whatsapp_group' => 'boolean', 'giftable' => 'boolean',
-            'features' => 'array', 'features_en' => 'array', 'validity_months' => 'integer', 'validity_days' => 'integer',
+            'features' => 'array', 'features_en' => 'array', 'features_ur' => 'array', 'validity_months' => 'integer', 'validity_days' => 'integer',
         ];
     }
 

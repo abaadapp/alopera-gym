@@ -165,7 +165,7 @@ class AppServiceProvider extends ServiceProvider
                 $path = $domains->cleanPath($path) ?? $path;
             }
 
-            // A page served in English links to English pages (/en/plans): SiteLocale.
+            // A page served in English or Urdu links to pages in its language (/en/plans, /ur/plans): SiteLocale.
             return SiteLanguage::path($path, SiteLanguage::current());
         });
     }
