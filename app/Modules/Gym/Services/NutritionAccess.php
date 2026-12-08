@@ -43,16 +43,24 @@ final class NutritionAccess
 
     /**
      * Whether she may record the visit of this follow-up and close it: a nutrition session of a member whose file she
-     * writes, and — as PtController::close — her own session unless she schedules sessions or sees every file.
+     * writes, and — as PtController::close — her own session unless she schedules sessions or sees every file. Her own
+     * follow-up still open stays hers to record after its package ended (expired overnight after a session on its last
+     * day): the session was held while the package was current. Not once the package was cancelled.
      */
     public static function canRunSession(User $user, PtSession $session): bool
     {
-        $nutrition = PtSubscription::whereKey($session->pt_subscription_id)
-            ->whereHas('package', fn ($q) => $q->withTrashed()->where('service', 'nutrition'))->exists();
-        if (! $nutrition || self::level($user, $session->member_id) !== self::WRITE) {
+        $subscription = PtSubscription::whereKey($session->pt_subscription_id)
+            ->whereHas('package', fn ($q) => $q->where('service', 'nutrition'))->first(['id', 'status']);
+        if (! $subscription) {
             return false;
         }
 
-        return $user->can('pt.schedule') || $user->can('nutrition.view_all') || ($user->trainer && $session->trainer_id === $user->trainer->id);
+        $own = $user->trainer && $session->trainer_id === $user->trainer->id;
+        if ($own && $session->status === PtSession::SCHEDULED && $subscription->status !== PtSubscription::CANCELLED) {
+            return true;
+        }
+
+        return self::level($user, $session->member_id) === self::WRITE
+            && ($user->can('pt.schedule') || $user->can('nutrition.view_all') || $own);
     }
 }

@@ -110,7 +110,15 @@ final class NutritionService
             }
             $member = Member::findOrFail($session->member_id);
 
-            $measurement = $this->hasMeasurementValues($data['measurement'] ?? []) ? $this->addMeasurement($member, $data['measurement']) : null;
+            $values = $data['measurement'] ?? [];
+            if (! $this->hasMeasurementValues($values) && filled($values['note'] ?? null)) {
+                // A note on a measurement with nothing measured would be lost: said, not dropped.
+                throw new BusinessRuleException('nutrition.note_without_measurement', 'اكتبي قياسًا مع ملاحظة القياس، أو انقلي الملاحظة إلى ملاحظات الجلسة.', 'measurement.weight_kg');
+            }
+            // Measured at the session, even when it is written down later.
+            $measurement = $this->hasMeasurementValues($values)
+                ? $this->addMeasurement($member, ['measured_on' => $session->starts_at->toDateString()] + array_filter($values, fn ($v) => $v !== null && $v !== ''))
+                : null;
             $plan = ! empty($data['plan']) ? $this->newPlan($member, $data['plan']) : null;
 
             $visit = NutritionVisit::create([

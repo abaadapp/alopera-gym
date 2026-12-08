@@ -201,4 +201,58 @@ class NutritionVisitTest extends TestCase
         $this->asTenant($club, fn () => $this->assertSame(PtSession::NO_SHOW, $session->fresh()->status));
         $this->asTenant($club, fn () => $this->assertSame(0, NutritionVisit::count()));
     }
+
+    public function test_a_deleted_package_keeps_her_files(): void
+    {
+        $club = $this->club();
+        [$user, $mine] = $this->nutritionist($club);
+        $sub = $this->nutritionSubscription($club, $this->member($club), $mine);
+        $session = $this->followUp($club, $sub, CarbonImmutable::now()->addHour());
+        // The owner takes the package off sale (soft delete) while she still has subscribers on it.
+        $this->asTenant($club, fn () => $sub->package()->first()->delete());
+
+        $this->travel(70)->minutes();
+        $this->actingAs($user)->get(route('club.nutrition.index'))->assertOk()->assertInertia(fn (Assert $page) => $page->has('subscriptions.data', 1)->has('appointments', 1));
+        $this->actingAs($user)->get(route('club.nutrition.show', $sub->id))->assertOk();
+        $this->actingAs($user)->get(route('club.nutrition.visit.create', $session))->assertOk();
+    }
+
+    public function test_the_last_session_still_records_after_the_package_expired_overnight(): void
+    {
+        $club = $this->club();
+        [$user, $mine] = $this->nutritionist($club);
+        $sub = $this->nutritionSubscription($club, $this->member($club), $mine);
+        $session = $this->followUp($club, $sub, CarbonImmutable::now()->addHour());
+
+        // Her session on the last day; the nightly run expires the package before she records it the next morning.
+        $this->travel(1)->day();
+        $this->asTenant($club, fn () => $sub->forceFill(['status' => PtSubscription::EXPIRED])->save());
+
+        $this->actingAs($user)->get(route('club.nutrition.visit.create', $session))->assertOk();
+        $this->actingAs($user)->post(route('club.nutrition.visit.store', $session), $this->visitForm(['plan' => null]))->assertSessionHasNoErrors();
+
+        $this->asTenant($club, function () use ($session) {
+            $this->assertSame(PtSession::COMPLETED, $session->fresh()->status);
+            // Measured at the session, not on the morning it was written down.
+            $this->assertSame($session->starts_at->toDateString(), NutritionVisit::sole()->measurement->measured_on->toDateString());
+        });
+        // The file itself is hers to read only now.
+        $this->actingAs($user)->post(route('club.nutrition.measurements.store', $sub->member_id), ['weight_kg' => 70])->assertForbidden();
+    }
+
+    public function test_a_measurement_note_alone_is_not_dropped_silently(): void
+    {
+        $club = $this->club();
+        [$user, $mine] = $this->nutritionist($club);
+        $session = $this->followUp($club, $this->nutritionSubscription($club, $this->member($club), $mine), CarbonImmutable::now()->addHour());
+
+        $this->travel(70)->minutes();
+        $this->actingAs($user)->post(route('club.nutrition.visit.store', $session), $this->visitForm(['measurement' => ['weight_kg' => '', 'note' => 'انتفاخ بعد الأكل'], 'plan' => null]))
+            ->assertSessionHasErrors('measurement.weight_kg');
+
+        $this->asTenant($club, function () use ($session) {
+            $this->assertSame(0, NutritionVisit::count());
+            $this->assertSame(PtSession::SCHEDULED, $session->fresh()->status);
+        });
+    }
 }

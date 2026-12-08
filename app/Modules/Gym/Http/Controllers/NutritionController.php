@@ -105,7 +105,8 @@ class NutritionController extends Controller
             // «تمت / غاب» on her own follow-ups (PtController::close checks it again).
             'can_close' => $user->can('pt.schedule') || $own,
             // «ابدئي الجلسة»: recording the visit (NutritionAccess::canRunSession, checked again on the page).
-            'can_run' => $write && ($user->can('pt.schedule') || $user->can('nutrition.view_all') || $own),
+            // Her own follow-ups still open stay hers to record once the package ended (NutritionAccess::canRunSession).
+            'can_run' => ($write && ($user->can('pt.schedule') || $user->can('nutrition.view_all') || $own)) || ($own && $sub->status !== PtSubscription::CANCELLED),
             'can_book' => $write && $sub->status === PtSubscription::ACTIVE && $booked < (int) $sub->sessions_total,
             'today' => CarbonImmutable::today()->toDateString(),
         ]);
