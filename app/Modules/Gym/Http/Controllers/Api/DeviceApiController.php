@@ -8,6 +8,7 @@ use App\Modules\Gym\Access\AccessControlService;
 use App\Modules\Gym\Access\Drivers\DeviceDrivers;
 use App\Modules\Gym\Models\AccessDevice;
 use App\Modules\Gym\Models\Member;
+use App\Modules\Payroll\Models\Employee;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -39,13 +40,13 @@ class DeviceApiController extends Controller
         $hint = AccessControlService::mask($data['credential']);
 
         // A staff credential on a door that admits staff: record attendance and open.
-        if ($holder instanceof User) {
+        if ($holder instanceof Employee || $holder instanceof User) {
             if (! $device->acceptsStaff()) {
                 return response()->json(['allowed' => false, 'reason' => 'device_not_for_staff', 'message' => 'الجهاز غير مخصص للموظفين'], 200);
             }
             $record = $access->staffPunch($holder, $device, $data['credential_type']);
 
-            return response()->json(['allowed' => true, 'reason' => 'staff', 'message' => $record->clock_out_at ? 'انصراف' : 'حضور', 'staff' => ['id' => $holder->id, 'name' => $holder->staffName()]]);
+            return response()->json(['allowed' => true, 'reason' => 'staff', 'message' => $record->clock_out_at ? 'انصراف' : 'حضور', 'staff' => ['id' => $holder->id, 'name' => $holder instanceof Employee ? $holder->name : $holder->staffName()]]);
         }
 
         $decision = $access->checkIn($holder instanceof Member ? $holder : null, $data['credential_type'], $device, $hint);
@@ -61,12 +62,12 @@ class DeviceApiController extends Controller
         $data = ['credential_type' => $reading['type'], 'credential' => $reading['value']];
 
         $holder = $access->resolve($data['credential_type'], $data['credential']);
-        if (! $holder instanceof User || ! $device->acceptsStaff()) {
+        if (! ($holder instanceof Employee || $holder instanceof User) || ! $device->acceptsStaff()) {
             return response()->json(['ok' => false, 'reason' => 'unknown_staff'], 404);
         }
 
         $record = $access->staffPunch($holder, $device, $data['credential_type']);
 
-        return response()->json(['ok' => true, 'type' => $record->clock_out_at ? 'out' : 'in', 'name' => $holder->staffName(), 'at' => now()->toIso8601String()]);
+        return response()->json(['ok' => true, 'type' => $record->clock_out_at ? 'out' : 'in', 'name' => $holder instanceof Employee ? $holder->name : $holder->staffName(), 'at' => now()->toIso8601String()]);
     }
 }

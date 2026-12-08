@@ -7,6 +7,7 @@ use App\Modules\Gym\Access\AccessControlService;
 use App\Modules\Gym\Models\AccessDevice;
 use App\Modules\Gym\Models\DevicePunch;
 use App\Modules\Gym\Models\Member;
+use App\Modules\Payroll\Models\Employee;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -87,13 +88,14 @@ final class ZkPushAttendance
         }
 
         $holder = $this->holder($pin);
-        if ($holder instanceof User) {
+        if ($holder instanceof Employee || $holder instanceof User) {
+            $type = $holder instanceof Employee ? 'employee' : 'user';
             if (! $device->acceptsStaff()) {
-                return ['outcome' => 'not_for_staff', 'holder_type' => 'user', 'holder_id' => $holder->id];
+                return ['outcome' => 'not_for_staff', 'holder_type' => $type, 'holder_id' => $holder->id];
             }
             $punch = $this->access->staffPunch($holder, $device, $method, $at);
 
-            return ['outcome' => 'staff', 'holder_type' => 'user', 'holder_id' => $holder->id, 'staff_attendance_id' => $punch->id];
+            return ['outcome' => 'staff', 'holder_type' => $type, 'holder_id' => $holder->id, 'staff_attendance_id' => $punch->id];
         }
         if ($holder instanceof Member) {
             [, $checkIn] = $this->access->recordEntry($holder, $method, $device, AccessControlService::mask($pin), $at);
@@ -105,7 +107,7 @@ final class ZkPushAttendance
     }
 
     /** The person whose number on the device this is: a fingerprint id in the credentials, as any reader's. */
-    private function holder(string $pin): Member|User|null
+    private function holder(string $pin): Member|User|Employee|null
     {
         return $this->access->resolve(self::CREDENTIAL, $pin);
     }
