@@ -18,6 +18,19 @@ class StaffAttendance extends Model implements BranchOwned
 
     protected $guarded = ['id', 'tenant_id'];
 
+    /**
+     * A row written with only the account (older code, imports, the demo) is given the account's employee file, so
+     * whatever reads by file (2026-12-08) still sees it.
+     */
+    protected static function booted(): void
+    {
+        static::creating(function (self $row) {
+            if ($row->employee_id === null && $row->user_id !== null) {
+                $row->employee_id = \App\Modules\Payroll\Models\Employee::where('user_id', $row->user_id)->value('id');
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return ['clock_in_at' => 'datetime', 'clock_out_at' => 'datetime'];

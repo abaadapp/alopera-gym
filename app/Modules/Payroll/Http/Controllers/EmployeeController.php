@@ -118,10 +118,11 @@ class EmployeeController extends Controller
         $account = $employee->user && $employee->user->tenant_id === $this->tenants->id() ? $employee->user : null;
         $month = CarbonImmutable::now()->startOfMonth();
 
-        $attendance = $account && $user->hasPermission('staff_attendance.view')
-            ? StaffAttendance::where('user_id', $account->id)->latest('clock_in_at')->limit(40)->get()
+        // Her attendance is her file's (2026-12-08), with or without a sign-in account.
+        $attendance = $user->hasPermission('staff_attendance.view')
+            ? StaffAttendance::where('employee_id', $employee->id)->latest('clock_in_at')->limit(40)->get()
             : collect();
-        $monthRows = $account ? StaffAttendance::where('user_id', $account->id)->where('clock_in_at', '>=', $month)->get(['clock_in_at', 'clock_out_at']) : collect();
+        $monthRows = StaffAttendance::where('employee_id', $employee->id)->where('clock_in_at', '>=', $month)->get(['clock_in_at', 'clock_out_at']);
 
         $payslips = $user->hasPermission('payroll.payslips')
             ? PayrollItem::with(['run:id,number,period,status', 'payout:id,number,paid_on'])->where('employee_id', $employee->id)->latest('id')->limit(24)->get()
@@ -306,10 +307,9 @@ class EmployeeController extends Controller
         return back()->with('success', 'أُنشئت كلمة مرور مؤقتة.')->with('password', $password);
     }
 
-    /** A manual attendance entry or correction for the employee's account (staff_attendance.manage). */
+    /** A manual attendance entry or correction on the employee's file, with or without an account (staff_attendance.manage). */
     public function attendance(Request $request, Employee $employee, AuditLogger $audit): RedirectResponse
     {
-        $account = $this->accountOf($employee);
         $data = $request->validate([
             'date' => ['required', 'date', 'before_or_equal:today'],
             'in' => ['required', 'date_format:H:i'],
@@ -327,9 +327,9 @@ class EmployeeController extends Controller
 
         // A day left open (the checkout never punched) is closed by the correction rather than refused as overlapping:
         // the punch stays as it was, and the checkout is the one given.
-        $open = $out ? StaffAttendance::where('user_id', $account->id)->whereNull('clock_out_at')
+        $open = $out ? StaffAttendance::where('employee_id', $employee->id)->whereNull('clock_out_at')
             ->where('clock_in_at', '>=', $in->startOfDay())->where('clock_in_at', '<', $out)->latest('clock_in_at')->first() : null;
-        $overlap = StaffAttendance::where('user_id', $account->id)->when($open, fn ($q) => $q->whereKeyNot($open->id))
+        $overlap = StaffAttendance::where('employee_id', $employee->id)->when($open, fn ($q) => $q->whereKeyNot($open->id))
             ->where('clock_in_at', '<', $out ?? $in->addMinute())
             ->where(fn ($q) => $q->whereNull('clock_out_at')->where('clock_in_at', '>=', $in->startOfDay())->orWhere('clock_out_at', '>', $open ? min($in, $open->clock_in_at) : $in))->exists();
         if ($overlap) {
@@ -342,7 +342,7 @@ class EmployeeController extends Controller
             return back()->with('success', 'سُجّل الانصراف للحضور المفتوح.');
         }
         $row = StaffAttendance::create([
-            'user_id' => $account->id, 'branch_id' => $employee->branch_id, 'clock_in_at' => $in, 'clock_out_at' => $out,
+            'employee_id' => $employee->id, 'user_id' => $employee->user_id, 'branch_id' => $employee->branch_id, 'clock_in_at' => $in, 'clock_out_at' => $out,
             'method' => 'correction', 'notes' => $data['notes'],
         ]);
         $audit->log('staff_attendance.corrected', $row, ['employee' => $employee->name, 'date' => $data['date']]);

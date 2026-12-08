@@ -23,6 +23,7 @@ use App\Modules\Gym\Models\DevicePunch;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\StaffAttendance;
 use App\Modules\Integrations\Services\IntegrationHub;
+use App\Modules\Payroll\Models\Employee;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Database\Query\Builder as BuilderContract;
 use Illuminate\Database\Eloquent\Builder;
@@ -123,6 +124,7 @@ class DeviceController extends Controller
         $punches = DevicePunch::with(['checkIn:id,result,reason'])->where('access_device_id', $device->id)->latest('punched_at')->limit(15)->get();
         $members = Member::withTrashed()->whereIn('id', $punches->where('holder_type', 'member')->pluck('holder_id'))->pluck('full_name', 'id');
         $users = User::whereIn('id', $punches->where('holder_type', 'user')->pluck('holder_id'))->pluck('name', 'id');
+        $employees = Employee::whereIn('id', $punches->where('holder_type', 'employee')->pluck('holder_id'))->pluck('name', 'id');
 
         return $punches->map(fn (DevicePunch $p) => [
             'id' => $p->id,
@@ -133,6 +135,7 @@ class DeviceController extends Controller
             'who' => match ($p->holder_type) {
                 'member' => $members[$p->holder_id] ?? null,
                 'user' => $users[$p->holder_id] ?? null,
+                'employee' => $employees[$p->holder_id] ?? null,
                 default => null,
             },
             'outcome' => $p->outcome,
@@ -288,9 +291,9 @@ class DeviceController extends Controller
                 'kind' => 'member', 'result' => $c->result, 'reason' => AccessDecision::REASONS[$c->reason] ?? $c->reason,
                 'method' => $c->method, 'hint' => $c->credential_hint,
             ]);
-        $punches = StaffAttendance::with(['user:id,name', 'device:id,name'])->whereIn('access_device_id', $devices)->latest('clock_in_at')->limit(20)->get()
+        $punches = StaffAttendance::with(['employee:id,name', 'user:id,name', 'user.employee:id,user_id,name', 'device:id,name'])->whereIn('access_device_id', $devices)->latest('clock_in_at')->limit(20)->get()
             ->map(fn (StaffAttendance $a) => [
-                'key' => 's'.$a->id, 'at' => $a->clock_out_at ?? $a->clock_in_at, 'device' => $a->device?->name, 'who' => $a->user?->name,
+                'key' => 's'.$a->id, 'at' => $a->clock_out_at ?? $a->clock_in_at, 'device' => $a->device?->name, 'who' => $a->personName(),
                 'kind' => 'staff', 'result' => 'allowed', 'reason' => $a->clock_out_at ? 'انصراف موظف' : 'حضور موظف',
                 'method' => $a->method, 'hint' => null,
             ]);
