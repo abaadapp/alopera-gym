@@ -17,6 +17,8 @@ use App\Models\Branch;
 use App\Models\StaffNotification;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Modules\Gym\Models\NutritionMeasurement;
+use App\Modules\Gym\Models\NutritionPlan;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Inertia\Middleware;
@@ -80,13 +82,15 @@ class HandleInertiaRequests extends Middleware
             'flash' => fn () => [
                 'success' => $request->session()->get('success'),
                 'error' => $request->session()->get('error'),
+                // Done, but with something left undone (#290: the visit saved, the next appointment refused).
+                'warning' => $request->session()->get('warning'),
                 'token' => $request->session()->get('device_token'),
                 // The 360dialog webhook token just made: shown once, stored encrypted.
                 'webhook_token' => $request->session()->get('webhook_token'),
                 // A temporary password just issued for a staff account: shown once, never stored readable.
                 'password' => $request->session()->get('password'),
                 // Unique per response that carries a message, so the same text twice still shows twice.
-                'id' => $request->session()->hasAny(['success', 'error']) ? (string) Str::ulid() : null,
+                'id' => $request->session()->hasAny(['success', 'error', 'warning']) ? (string) Str::ulid() : null,
             ],
         ];
     }
@@ -190,6 +194,9 @@ class HandleInertiaRequests extends Middleware
 
         $member = auth('member')->user();
 
-        return $member ? ['id' => $member->id, 'name' => $member->full_name, 'member_no' => $member->member_no] : null;
+        return $member ? ['id' => $member->id, 'name' => $member->full_name, 'member_no' => $member->member_no,
+            // «تغذيتي» in her portal, once her nutritionist has written her a plan or a measurement (#290).
+            'nutrition' => NutritionPlan::where('member_id', $member->id)->exists() || NutritionMeasurement::where('member_id', $member->id)->exists(),
+        ] : null;
     }
 }
