@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Core\Audit\AuditLogger;
 use App\Core\Auth\QuickLogin;
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -36,8 +37,21 @@ class QuickLoginController extends Controller
     public function login(Request $request, int $user, AuditLogger $audit): RedirectResponse
     {
         $owner = QuickLogin::owner($request);
-        $account = $owner ? QuickLogin::account($owner, $user) : null;
-        if (! $account) {
+
+        return $this->signIn($request, $owner, $owner ? QuickLogin::account($owner, $user) : null, $audit);
+    }
+
+    /** «معاينة: <role>»: in as that role's preview account, made on first tap (#288). */
+    public function loginAsRole(Request $request, int $role, AuditLogger $audit): RedirectResponse
+    {
+        $owner = QuickLogin::owner($request);
+
+        return $this->signIn($request, $owner, $owner ? QuickLogin::previewAccount($owner, $role) : null, $audit);
+    }
+
+    private function signIn(Request $request, ?User $owner, ?User $account, AuditLogger $audit): RedirectResponse
+    {
+        if (! $owner || ! $account) {
             return redirect()->route('login')->withCookie(QuickLogin::lock())->with('error', 'الدخول السريع غير متاح على هذا المتصفح.');
         }
 

@@ -3,9 +3,13 @@
 namespace App\Core\Auth;
 
 use App\Core\Tenancy\HomeGym;
+use App\Core\Tenancy\TenantContext;
+use App\Models\Role;
+use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cookie;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Cookie as CookieValue;
 
 /**
@@ -25,6 +29,9 @@ final class QuickLogin
     public const COOKIE = 'quick_login';
 
     public const DAYS = 30;
+
+    /** Preview accounts' addresses: a domain that receives no mail (#288). */
+    public const PREVIEW_DOMAIN = 'quick-preview.internal';
 
     public static function enabled(): bool
     {
@@ -76,10 +83,60 @@ final class QuickLogin
     public static function accounts(User $owner): array
     {
         return User::with('role')->where('tenant_id', $owner->tenant_id)->where('is_active', true)->limit(60)->get()
-            ->reject(fn (User $u) => DemoAccounts::blocked($u->email))
+            // Preview accounts have their own buttons, by role (rolesWithoutAccounts).
+            ->reject(fn (User $u) => DemoAccounts::blocked($u->email) || str_ends_with($u->email, '@'.self::PREVIEW_DOMAIN))
             ->sortBy(fn (User $u) => [$u->id === $owner->id ? 0 : 1, (string) $u->role?->name, $u->name])
             ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name, 'role' => $u->role?->name])
             ->values()->all();
+    }
+
+    /**
+     * The club's roles (the owner's aside) that no active account holds yet: a button each, «معاينة: <role>», signing in
+     * as that role's preview account (made on first tap). So the owner sees every kind of staff screen before her staff
+     * have accounts (#288).
+     *
+     * @return list<array{id: int, role: string}>
+     */
+    public static function rolesWithoutAccounts(User $owner): array
+    {
+        $tenant = Tenant::find($owner->tenant_id);
+        if (! $tenant) {
+            return [];
+        }
+
+        return app(TenantContext::class)->run($tenant, fn () => Role::query()
+            ->where('key', '!=', SystemRoles::OWNER)
+            ->whereDoesntHave('users', fn ($q) => $q->where('is_active', true)->where('email', 'not like', '%@'.self::PREVIEW_DOMAIN))
+            ->orderBy('id')->get(['id', 'name'])
+            ->map(fn (Role $r) => ['id' => $r->id, 'role' => $r->name])->values()->all());
+    }
+
+    /**
+     * The preview account of one of the club's roles, made the first time: «معاينة — <role>», an address on a domain
+     * that receives no mail and a random password nobody knows, so it is reached only through these buttons. Removed
+     * with this feature.
+     */
+    public static function previewAccount(User $owner, int $roleId): ?User
+    {
+        $tenant = Tenant::find($owner->tenant_id);
+        $role = $tenant ? app(TenantContext::class)->run($tenant, fn () => Role::find($roleId)) : null;
+        if (! $role || $role->key === SystemRoles::OWNER) {
+            return null;
+        }
+        $email = 'preview-'.$tenant->id.'-'.$role->id.'@'.self::PREVIEW_DOMAIN;
+        $user = User::where('email', $email)->first() ?? new User(['email' => $email]);
+        $user->forceFill([
+            'name' => 'معاينة — '.$role->name,
+            'tenant_id' => $tenant->id,
+            'role_id' => $role->id,
+            'is_active' => true,
+        ]);
+        if (! $user->exists) {
+            $user->password = Str::random(48);
+        }
+        $user->save();
+
+        return $user->fresh('role');
     }
 
     /** A staff account the unlocking owner may sign in as: of her club, active, not a reserved demo address. */

@@ -24,6 +24,8 @@ class LoginController extends Controller
         return Inertia::render('Auth/Login', [
             // TEMPORARY (#282): the one-tap buttons, only in a browser the owner unlocked; null for everyone else.
             'quick' => $owner ? QuickLogin::accounts($owner) : null,
+            // …and a button for each kind of staff that has no account yet (#288).
+            'quickRoles' => $owner ? QuickLogin::rolesWithoutAccounts($owner) : null,
         ]);
     }
 
