@@ -8,7 +8,7 @@
     $staffApp = str_starts_with((string) ($page['component'] ?? ''), 'Auth/') || request()->is('app', 'app/*');
 @endphp
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" dir="{{ app()->getLocale() === 'ar' ? 'rtl' : 'ltr' }}">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" dir="{{ \App\Core\Support\SiteLanguage::dir(app()->getLocale()) }}">
 <head>
     <meta charset="utf-8">
     @if ($staffApp)
@@ -39,8 +39,11 @@
             <link rel="alternate" hreflang="{{ $hreflang }}" href="{{ $href }}">
         @endforeach
         @if (! empty($seo['alternates']['ar']))<link rel="alternate" hreflang="x-default" href="{{ $seo['alternates']['ar'] }}">@endif
-        <meta property="og:locale" content="{{ ($seo['locale'] ?? 'ar') === 'en' ? 'en_US' : 'ar_OM' }}">
-        @if (! empty($seo['alternates']))<meta property="og:locale:alternate" content="{{ ($seo['locale'] ?? 'ar') === 'en' ? 'ar_OM' : 'en_US' }}">@endif
+        @php($ogLocales = ['ar' => 'ar_OM', 'en' => 'en_US', 'ur' => 'ur_PK'])
+        <meta property="og:locale" content="{{ $ogLocales[$seo['locale'] ?? 'ar'] ?? 'ar_OM' }}">
+        @foreach (array_keys($seo['alternates'] ?? []) as $other)
+            @if ($other !== ($seo['locale'] ?? 'ar') && isset($ogLocales[$other]))<meta property="og:locale:alternate" content="{{ $ogLocales[$other] }}">@endif
+        @endforeach
         <meta name="twitter:card" content="summary_large_image">
         @if (! empty($seo['jsonld']))<script type="application/ld+json">{!! json_encode($seo['jsonld'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) !!}</script>@endif
     @else

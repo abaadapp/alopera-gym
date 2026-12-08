@@ -12,12 +12,12 @@ class ZiggyMergeScript extends MergeScript
     public function __toString(): string
     {
         $domains = app(SiteDomains::class);
-        if (! $domains->enabled() && ! SiteLanguage::isEnglish()) {
+        if (! $domains->enabled() && ! SiteLanguage::isPrefixed()) {
             return parent::__toString();
         }
         $routes = $this->ziggy->toArray()['routes'];
         $routes = $domains->enabled() ? ZiggyScript::addresses($routes, $domains) : $routes;
-        $routes = json_encode(SiteLanguage::isEnglish() ? ZiggyScript::inLanguage($routes, SiteLanguage::current()) : $routes);
+        $routes = json_encode(SiteLanguage::isPrefixed() ? ZiggyScript::inLanguage($routes, SiteLanguage::current()) : $routes);
 
         return <<<HTML
         <script type="text/javascript"{$this->nonce}>Object.assign(Ziggy.routes,{$routes});</script>

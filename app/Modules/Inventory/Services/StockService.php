@@ -63,7 +63,7 @@ final class StockService
             $balance = round($current + $quantity, 3);
             if ($product->track_stock && $balance < 0 && ! $allowNegative) {
                 // In the page's language on the English website shop (the panel is Arabic): lang/en.json.
-                $words = ['product' => SiteLanguage::pick($product->name, $product->name_en), 'current' => $current];
+                $words = ['product' => SiteLanguage::pick($product->name, $product->name_en, $product->name_ur), 'current' => $current];
                 throw new BusinessRuleException('stock.insufficient', Branch::count() > 1
                     ? __('الكمية المتوفرة من «:product» في «:branch» غير كافية (:current).', $words + ['branch' => Branch::whereKey($branch)->value('name')])
                     : __('الكمية المتوفرة من «:product» غير كافية (:current).', $words), 'items');

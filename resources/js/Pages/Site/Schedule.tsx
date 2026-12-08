@@ -40,7 +40,8 @@ export function groupByDay<T extends { date: string }>(sessions: T[]): [string, 
 }
 
 export function DayChips({ days, value, onChange }: { days: string[]; value: string; onChange: (d: string) => void }) {
-    const en = useLocale() === 'en';
+    const locale = useLocale();
+    const en = locale === 'en';
     return (
         <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
             {days.map((d) => {
@@ -55,7 +56,7 @@ export function DayChips({ days, value, onChange }: { days: string[]; value: str
                             value === d ? 'border-brand bg-brand text-white shadow-md shadow-brand/25' : 'border-line bg-white text-ink hover:border-brand-200',
                         )}
                     >
-                        <span className="text-xs opacity-80">{new Intl.DateTimeFormat(en ? 'en-GB' : 'ar-OM', { weekday: 'short' }).format(dt)}</span>
+                        <span className="text-xs opacity-80">{new Intl.DateTimeFormat(locale === 'ur' ? 'ur-PK' : en ? 'en-GB' : 'ar-OM', { weekday: 'short' }).format(dt)}</span>
                         <span className="mt-0.5 font-display text-lg font-semibold num">{dt.getDate()}</span>
                     </button>
                 );

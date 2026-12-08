@@ -10,9 +10,15 @@ use App\Core\Support\SiteLanguage;
  * English yet shows the site's own English for a standard phrase (a default heading, a button: lang/en.json), else
  * its Arabic, so no part of the page is left empty. A field empty in Arabic is empty in English too. The Arabic site
  * is the document as it is.
+ *
+ * The Urdu site (#280) takes the document's `ur` part first, then its `en` part, then the standard phrase in Urdu
+ * (lang/ur.json) or English, then the Arabic.
  */
 final class SiteTranslation
 {
+    /** The parts of the document holding a language's words, the first that has a field winning. */
+    private const WORDS = ['en' => ['en'], 'ur' => ['ur', 'en']];
+
     /**
      * @param  array<string, mixed>  $doc
      * @return array<string, mixed>
@@ -22,18 +28,18 @@ final class SiteTranslation
         if ($locale === SiteLanguage::DEFAULT) {
             return $doc;
         }
-        $words = is_array($doc['en'] ?? null) ? $doc['en'] : [];
+        $sets = array_map(fn (string $part) => is_array($doc[$part] ?? null) ? $doc[$part] : [], self::WORDS[$locale] ?? ['en']);
         $doc['pages'] = SitePages::of($doc);
         foreach (SiteDocument::chromeFields() as $part => $fields) {
             if (is_array($doc[$part] ?? null)) {
-                $doc[$part] = self::merge($fields, $doc[$part], $words[$part] ?? [], $locale);
+                $doc[$part] = self::merge($fields, $doc[$part], array_map(fn ($w) => $w[$part] ?? [], $sets), $locale);
             }
         }
-        $doc['announcement'] = self::pick((string) ($doc['announcement'] ?? ''), $words['announcement'] ?? null, $locale);
+        $doc['announcement'] = self::pick((string) ($doc['announcement'] ?? ''), array_map(fn ($w) => $w['announcement'] ?? null, $sets), $locale);
         foreach ($doc['sections'] ?? [] as $i => $section) {
             $schema = SectionTypes::get((string) ($section['type'] ?? ''));
             if ($schema && is_array($section['data'] ?? null)) {
-                $doc['sections'][$i]['data'] = self::merge($schema['fields'], $section['data'], $words['sections'][$section['id'] ?? ''] ?? [], $locale);
+                $doc['sections'][$i]['data'] = self::merge($schema['fields'], $section['data'], array_map(fn ($w) => $w['sections'][$section['id'] ?? ''] ?? [], $sets), $locale);
             }
         }
 
@@ -43,23 +49,24 @@ final class SiteTranslation
     /**
      * @param  list<array<string, mixed>>  $fields
      * @param  array<string, mixed>  $base
+     * @param  list<mixed>  $sets  the words for this part in each language part, the first winning
      * @return array<string, mixed>
      */
-    private static function merge(array $fields, array $base, mixed $words, string $locale): array
+    private static function merge(array $fields, array $base, array $sets, string $locale): array
     {
-        $words = is_array($words) ? $words : [];
+        $sets = array_map(fn ($w) => is_array($w) ? $w : [], $sets);
         foreach ($fields as $field) {
             $key = $field['key'];
             if (! array_key_exists($key, $base)) {
                 continue;
             }
             $value = $base[$key];
-            $mine = $words[$key] ?? null;
+            $mine = array_map(fn ($w) => $w[$key] ?? null, $sets);
             $base[$key] = match ($field['type']) {
                 'text', 'textarea' => self::pick((string) $value, $mine, $locale),
-                'link' => is_array($value) ? ['label' => self::pick((string) ($value['label'] ?? ''), is_array($mine) ? ($mine['label'] ?? null) : null, $locale)] + $value : $value,
+                'link' => is_array($value) ? ['label' => self::pick((string) ($value['label'] ?? ''), array_map(fn ($m) => is_array($m) ? ($m['label'] ?? null) : null, $mine), $locale)] + $value : $value,
                 'group' => is_array($value) ? self::merge($field['fields'], $value, $mine, $locale) : $value,
-                'list' => is_array($value) ? array_map(fn ($item) => is_array($item) ? self::merge($field['fields'], $item, is_array($mine) ? ($mine[$item['id'] ?? ''] ?? []) : [], $locale) : $item, $value) : $value,
+                'list' => is_array($value) ? array_map(fn ($item) => is_array($item) ? self::merge($field['fields'], $item, array_map(fn ($m) => is_array($m) ? ($m[$item['id'] ?? ''] ?? []) : [], $mine), $locale) : $item, $value) : $value,
                 default => $value,
             };
         }
@@ -67,16 +74,22 @@ final class SiteTranslation
         return $base;
     }
 
-    /** The Arabic decides whether a text is there at all (an emptied button label hides the button in both languages). */
-    private static function pick(string $arabic, mixed $mine, string $locale): string
+    /**
+     * The Arabic decides whether a text is there at all (an emptied button label hides the button in every language).
+     *
+     * @param  list<mixed>  $mine  the owner's words in each language part, the first winning
+     */
+    private static function pick(string $arabic, array $mine, string $locale): string
     {
         if ($arabic === '') {
             return '';
         }
-        if (is_string($mine) && trim($mine) !== '') {
-            return $mine;
+        foreach ($mine as $words) {
+            if (is_string($words) && trim($words) !== '') {
+                return $words;
+            }
         }
 
-        return (string) __($arabic, [], $locale);
+        return SiteLanguage::in($locale, fn () => SiteLanguage::word($arabic));
     }
 }

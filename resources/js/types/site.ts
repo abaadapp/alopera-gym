@@ -79,6 +79,8 @@ export interface SiteDoc {
      * written in English shows the site's own English for a standard phrase, else the Arabic.
      */
     en?: Record<string, unknown>;
+    /** The Urdu words (#280), written once for the owner; kept as they come back. */
+    ur?: Record<string, unknown>;
 }
 
 /* ---------- Schema (sent by the server to the editor) ---------- */
