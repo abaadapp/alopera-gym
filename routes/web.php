@@ -30,6 +30,7 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:login')->name('login.store');
     // TEMPORARY (#282): one-tap sign-in, only in a browser the owner unlocked (App\Core\Auth\QuickLogin).
     Route::post('/login/quick/{user}', [QuickLoginController::class, 'login'])->whereNumber('user')->middleware('throttle:login')->name('login.quick');
+    Route::post('/login/quick/role/{role}', [QuickLoginController::class, 'loginAsRole'])->whereNumber('role')->middleware('throttle:login')->name('login.quick.role');
     Route::get('/forgot-password', [PasswordResetController::class, 'request'])->name('password.request');
     Route::post('/forgot-password', [PasswordResetController::class, 'email'])->middleware('throttle:public-forms')->name('password.email');
     Route::get('/reset-password/{token}', [PasswordResetController::class, 'reset'])->name('password.reset');

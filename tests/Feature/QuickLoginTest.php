@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Core\Auth\QuickLogin;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -94,6 +95,52 @@ class QuickLoginTest extends TestCase
         $this->withCookie(QuickLogin::COOKIE, $value)->get(route('login'))->assertInertia(fn (Assert $p) => $p->where('quick', null));
         $this->withCookie(QuickLogin::COOKIE, $value)->post(route('login.quick', $trainer->id))->assertRedirect(route('login'));
         $this->assertGuest();
+    }
+
+    public function test_every_kind_of_staff_without_an_account_gets_a_preview_button_made_on_first_tap(): void
+    {
+        $club = $this->club();
+        $owner = $this->owner($club);
+        $this->staff($club, 'reception'); // a real account: reception has no preview button
+        $value = $this->unlock($owner);
+
+        $roles = null;
+        $this->withCookie(QuickLogin::COOKIE, $value)->get(route('login'))->assertOk()->assertInertia(function (Assert $p) use (&$roles) {
+            $roles = collect($p->toArray()['props']['quickRoles']);
+        });
+        $keys = $this->asTenant($club, fn () => Role::whereIn('id', $roles->pluck('id'))->pluck('key')->all());
+        $this->assertContains('trainer', $keys);
+        $this->assertContains('nutritionist', $keys);
+        $this->assertNotContains('reception', $keys);
+        $this->assertNotContains('owner', $keys);
+
+        $trainerRole = $this->asTenant($club, fn () => Role::where('key', 'trainer')->value('id'));
+        $this->withCookie(QuickLogin::COOKIE, $value)->post(route('login.quick.role', $trainerRole))->assertRedirect(route('club.trainer'));
+        $preview = auth()->user();
+        $this->assertSame($club->id, $preview->tenant_id);
+        $this->assertSame('trainer', $preview->role->key);
+        $this->assertStringEndsWith('@'.QuickLogin::PREVIEW_DOMAIN, $preview->email);
+        $this->assertDatabaseHas('audit_logs', ['event' => 'auth.quick_login', 'subject_id' => $preview->id]);
+        auth()->logout();
+
+        // Tapped again: the same account, and the role keeps its preview button (not listed as a real account).
+        $this->withCookie(QuickLogin::COOKIE, $value)->post(route('login.quick.role', $trainerRole));
+        $this->assertSame($preview->id, auth()->id());
+        $this->assertSame(1, User::where('email', $preview->email)->count());
+        auth()->logout();
+        $this->withCookie(QuickLogin::COOKIE, $value)->get(route('login'))->assertInertia(fn (Assert $p) => $p
+            ->where('quick', fn ($rows) => collect($rows)->doesntContain('id', $preview->id))
+            ->where('quickRoles', fn ($rows) => collect($rows)->contains('id', $trainerRole)));
+
+        // Nothing for a visitor (no unlock cookie), nor for the owner role, nor another club's role.
+        $this->defaultCookies = [];
+        $this->post(route('login.quick.role', $trainerRole))->assertRedirect(route('login'));
+        $ownerRole = $this->asTenant($club, fn () => Role::where('key', 'owner')->value('id'));
+        $otherRole = ($other = $this->club('Other')) ? $this->asTenant($other, fn () => Role::where('key', 'trainer')->value('id')) : null;
+        foreach ([$ownerRole, $otherRole] as $role) {
+            $this->withCookie(QuickLogin::COOKIE, $value)->post(route('login.quick.role', $role))->assertRedirect(route('login'));
+            $this->assertGuest();
+        }
     }
 
     public function test_the_owners_menu_knows_whether_this_browser_is_unlocked_and_can_hide_it(): void

@@ -9,9 +9,10 @@ import { AdminScope, Button, Checkbox, Field, Flash, Input } from '@/Components/
  * (true or false) to Laravel's own remember-me; nothing typed here is kept in the browser.
  */
 type QuickAccount = { id: number; name: string; role: string | null };
+type QuickRole = { id: number; role: string };
 
 export default function Login() {
-    const { logo, quick } = usePage<{ logo: string; quick: QuickAccount[] | null }>().props;
+    const { logo, quick, quickRoles } = usePage<{ logo: string; quick: QuickAccount[] | null; quickRoles: QuickRole[] | null }>().props;
     const form = useForm({ email: '', password: '', remember: false });
 
     const submit = (e: FormEvent) => {
@@ -37,7 +38,7 @@ export default function Login() {
                         <Checkbox label="تذكرني" name="remember" checked={form.data.remember} onChange={(e) => form.setData('remember', e.target.checked)} />
                         <Button type="submit" className="w-full" loading={form.processing}>دخول</Button>
                     </form>
-                    {quick && quick.length > 0 && <QuickButtons accounts={quick} />}
+                    {quick && <QuickButtons accounts={quick} roles={quickRoles ?? []} />}
                 </main>
             </AdminScope>
             <Flash />
@@ -49,8 +50,10 @@ export default function Login() {
  * TEMPORARY (#282): one tap in as a staff member, to compare their screens. Sent by the server only to a browser the
  * owner unlocked from her account menu; no password is in the page (the server checks the unlock again on each tap).
  */
-function QuickButtons({ accounts }: { accounts: QuickAccount[] }) {
-    const [busy, setBusy] = useState<number | null>(null);
+function QuickButtons({ accounts, roles }: { accounts: QuickAccount[]; roles: QuickRole[] }) {
+    const [busy, setBusy] = useState<string | null>(null);
+    const go = (key: string, url: string) => { setBusy(key); router.post(url, {}, { onFinish: () => setBusy(null) }); };
+    const row = 'flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border px-3 py-2 text-start text-sm transition-colors disabled:opacity-60';
 
     return (
         <section className="mt-8 border-t border-[#ececec] pt-6" aria-labelledby="quick-title">
@@ -58,19 +61,29 @@ function QuickButtons({ accounts }: { accounts: QuickAccount[] }) {
             <p className="mt-1 text-xs text-[#6b7280]">مؤقت، ويظهر على هذا المتصفح فقط. يُسجَّل كل دخول في سجل العمليات.</p>
             <ul className="mt-3 grid gap-2">
                 {accounts.map((a) => (
-                    <li key={a.id}>
-                        <button
-                            type="button"
-                            disabled={busy !== null}
-                            onClick={() => { setBusy(a.id); router.post(route('login.quick', a.id), {}, { onFinish: () => setBusy(null) }); }}
-                            className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border border-[#e8e8e8] bg-white px-3 py-2 text-start text-sm transition-colors hover:bg-[#f7f8f9] disabled:opacity-60"
-                        >
+                    <li key={`u${a.id}`}>
+                        <button type="button" disabled={busy !== null} onClick={() => go(`u${a.id}`, route('login.quick', a.id))} className={`${row} border-[#e8e8e8] bg-white hover:bg-[#f7f8f9]`}>
                             <span className="truncate font-medium text-[#111]">{a.name}</span>
-                            <span className="shrink-0 rounded-full bg-[#f3f4f6] px-2 py-0.5 text-xs text-[#4b5563]">{busy === a.id ? '…' : (a.role ?? '—')}</span>
+                            <span className="shrink-0 rounded-full bg-[#f3f4f6] px-2 py-0.5 text-xs text-[#4b5563]">{busy === `u${a.id}` ? '…' : (a.role ?? '—')}</span>
                         </button>
                     </li>
                 ))}
             </ul>
+            {roles.length > 0 && (
+                <>
+                    <p className="mt-4 text-xs text-[#6b7280]">أنواع موظفين بلا حساب بعد: معاينة الشاشة بحساب معاينة لكل نوع.</p>
+                    <ul className="mt-2 grid gap-2">
+                        {roles.map((r) => (
+                            <li key={`r${r.id}`}>
+                                <button type="button" disabled={busy !== null} onClick={() => go(`r${r.id}`, route('login.quick.role', r.id))} className={`${row} border-dashed border-[#d1d5db] bg-[#fafafa] hover:bg-[#f3f4f6]`}>
+                                    <span className="truncate font-medium text-[#111]">{busy === `r${r.id}` ? '…' : r.role}</span>
+                                    <span className="shrink-0 text-[11px] text-[#9ca3af]">معاينة</span>
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                </>
+            )}
         </section>
     );
 }
