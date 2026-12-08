@@ -69,7 +69,8 @@ final class NutritionRules
             $prefix.'carbs_g' => ['nullable', 'integer', 'between:0,1000'],
             $prefix.'fat_g' => ['nullable', 'integer', 'between:0,1000'],
             $prefix.'water_liters' => ['nullable', 'numeric', 'between:0,10'],
-            $prefix.'meals' => ['required', 'array', 'min:1', 'max:10'],
+            // Inside the visit the plan is optional (null when she did not edit it): its meals are needed only with it.
+            $prefix.'meals' => [$prefix === '' ? 'required' : 'required_with:'.rtrim($prefix, '.'), 'array', 'min:1', 'max:10'],
             $prefix.'meals.*.name' => ['nullable', 'string', 'max:60'],
             $prefix.'meals.*.time' => ['nullable', 'date_format:H:i'],
             $prefix.'meals.*.options' => ['nullable', 'array', 'max:10'],

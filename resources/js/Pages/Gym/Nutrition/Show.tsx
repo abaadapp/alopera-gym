@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { router } from '@inertiajs/react';
 import { CalendarClock, CalendarPlus, ClipboardPen, Copy, Phone, Plus, Printer } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
-import MeasurementsTab from '@/Components/Gym/Nutrition/MeasurementsTab';
+import MeasurementsTab, { Signed } from '@/Components/Gym/Nutrition/MeasurementsTab';
 import PlanEditor from '@/Components/Gym/Nutrition/PlanEditor';
 import PlanView from '@/Components/Gym/Nutrition/PlanView';
 import ProfileForm from '@/Components/Gym/Nutrition/ProfileForm';
@@ -113,7 +113,7 @@ function Progress({ label, unit, field, measurements }: { label: string; unit: s
         <StatCard
             label={label}
             value={last !== undefined ? <span className="num">{last} <span className="text-sm font-normal text-muted">{unit}</span></span> : '—'}
-            hint={change !== null ? <span className="num" dir="ltr">{change > 0 ? '+' : ''}{change} {unit} · {values.length}</span> : values.length ? 'أول قياس' : 'لا قياس بعد'}
+            hint={change !== null ? <>منذ أول قياس <Signed value={change} unit={unit} /></> : values.length ? 'أول قياس' : 'لا قياس بعد'}
         />
     );
 }

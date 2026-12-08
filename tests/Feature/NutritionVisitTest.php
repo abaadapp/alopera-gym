@@ -68,6 +68,29 @@ class NutritionVisitTest extends TestCase
         $this->assertStringNotContainsString('التزام جيد', (string) DB::table('gym_nutrition_visits')->value('notes'));
     }
 
+    public function test_a_phone_follow_up_saves_with_no_measurement_and_no_plan(): void
+    {
+        $club = $this->club();
+        [$user, $mine] = $this->nutritionist($club);
+        $sub = $this->nutritionSubscription($club, $this->member($club), $mine);
+        $session = $this->followUp($club, $sub, CarbonImmutable::now()->addHour());
+
+        $this->travel(70)->minutes();
+        // As the page sends it: every measurement field empty, the plan untouched (null), no next appointment.
+        $this->actingAs($user)->post(route('club.nutrition.visit.store', $session), [
+            'measurement' => ['weight_kg' => '', 'body_fat_pct' => '', 'note' => ''],
+            'adherence' => null, 'notes' => 'متابعة بالهاتف', 'plan' => null, 'next_at' => null, 'reason' => null,
+        ])->assertRedirect(route('club.nutrition.show', $sub->id))->assertSessionHasNoErrors();
+
+        $this->asTenant($club, function () use ($session) {
+            $visit = NutritionVisit::sole();
+            $this->assertNull($visit->measurement_id);
+            $this->assertNull($visit->plan_id);
+            $this->assertSame(PtSession::COMPLETED, $session->fresh()->status);
+            $this->assertSame(0, NutritionMeasurement::count());
+        });
+    }
+
     public function test_a_visit_is_all_or_nothing(): void
     {
         $club = $this->club();

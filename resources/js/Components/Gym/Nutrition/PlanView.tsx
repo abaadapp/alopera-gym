@@ -32,7 +32,7 @@ export default function PlanView({ plan }: { plan: Plan }) {
                     <li key={i} className="rounded-[12px] border border-line p-3 break-inside-avoid">
                         <p className="font-medium">
                             {meal.name || `الوجبة ${i + 1}`}
-                            {meal.time && <span className="ms-2 text-sm text-muted num">{time(`2000-01-01 ${meal.time}`)}</span>}
+                            {meal.time && <span className="text-sm font-normal text-muted"> · <bdi className="num">{time(`2000-01-01 ${meal.time}`)}</bdi></span>}
                         </p>
                         {meal.options.length > 0 && (
                             <ul className="mt-1 list-disc space-y-0.5 ps-5 text-sm">

@@ -41,6 +41,7 @@ export default function MeasurementsTab({ memberId, measurements, writable, toda
                             <AreaChart
                                 height={200}
                                 color={current.color}
+                                fit
                                 valueLabel={(v) => String(v)}
                                 data={measurements.filter((m) => m[current.key] !== null).map((m) => ({ label: date(m.measured_on), value: Number(m[current.key]) }))}
                             />
@@ -67,11 +68,7 @@ export default function MeasurementsTab({ memberId, measurements, writable, toda
                                                 return (
                                                     <td key={f.key} className="px-2 py-2">
                                                         <span className="num">{m[f.key] ?? '—'}</span>
-                                                        {change !== null && change !== 0 && (
-                                                            <span className="ms-1 text-xs text-muted num" dir="ltr">
-                                                                {change > 0 ? '+' : ''}{change}
-                                                            </span>
-                                                        )}
+                                                        {change !== null && change !== 0 && <span className="ms-2 inline-block text-xs text-muted"><Signed value={change} /></span>}
                                                     </td>
                                                 );
                                             })}
@@ -88,6 +85,15 @@ export default function MeasurementsTab({ memberId, measurements, writable, toda
 
             {adding && <AddMeasurement memberId={memberId} last={measurements[measurements.length - 1] ?? null} today={today} onClose={() => setAdding(false)} />}
         </div>
+    );
+}
+
+/** A change with its sign, read left to right whatever the page's direction: (−2), (+0.5). */
+export function Signed({ value, unit }: { value: number; unit?: string }) {
+    return (
+        <bdi dir="ltr" className="num">
+            ({value > 0 ? '+' : '−'}{Math.abs(value)}{unit ? ` ${unit}` : ''})
+        </bdi>
     );
 }
 
