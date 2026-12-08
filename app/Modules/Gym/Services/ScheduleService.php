@@ -19,6 +19,33 @@ final class ScheduleService
 {
     public function __construct(private readonly TenantContext $tenants) {}
 
+    /**
+     * Create or edit a timetable slot and rebuild its classes in one transaction: if the classes cannot be built,
+     * the slot is not saved either (a half-saved slot without classes would then block its own trainer).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function save(array $data, ?ClassSchedule $schedule = null): ClassSchedule
+    {
+        return DB::transaction(function () use ($data, $schedule) {
+            $this->assertNoTrainerClash($data, $schedule?->id);
+            $schedule ??= new ClassSchedule;
+            $schedule->fill($data)->save();
+            $this->sync($schedule);
+
+            return $schedule;
+        });
+    }
+
+    /** Stop a slot: its unbooked future classes go, booked ones stay until cancelled by hand. */
+    public function deactivate(ClassSchedule $schedule): void
+    {
+        DB::transaction(function () use ($schedule) {
+            $schedule->update(['is_active' => false]);
+            $this->sync($schedule);
+        });
+    }
+
     /** Refuse a slot that double-books the trainer on the same weekday. */
     public function assertNoTrainerClash(array $data, ?int $ignoreId = null): void
     {
@@ -36,7 +63,7 @@ final class ScheduleService
             ->get()
             ->first(function (ClassSchedule $s) use ($start, $end) {
                 $sStart = CarbonImmutable::parse('2000-01-01 '.$s->starts_at);
-                $sEnd = $sStart->addMinutes($s->duration_minutes);
+                $sEnd = $sStart->addMinutes((int) $s->duration_minutes);
 
                 return $sStart->lt($end) && $sEnd->gt($start);
             });
@@ -135,7 +162,7 @@ final class ScheduleService
                             'branch_id' => $schedule->branch_id,
                             'program_id' => $schedule->program_id,
                             'trainer_id' => $schedule->trainer_id,
-                            'ends_at' => $startsAt->addMinutes($schedule->duration_minutes),
+                            'ends_at' => $startsAt->addMinutes((int) $schedule->duration_minutes),
                             'capacity' => $schedule->capacity,
                             'room' => $schedule->room,
                             'status' => ClassSession::SCHEDULED,
@@ -177,7 +204,7 @@ final class ScheduleService
                 $session->forceFill([
                     'trainer_id' => $schedule->trainer_id,
                     'room' => $schedule->room,
-                    'capacity' => max($schedule->capacity, $session->booked_count),
+                    'capacity' => max((int) $schedule->capacity, (int) $session->booked_count),
                 ])->save();
             }
 
