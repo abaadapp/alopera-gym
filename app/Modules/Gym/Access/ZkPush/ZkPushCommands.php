@@ -129,6 +129,8 @@ final class ZkPushCommands
 
         return DB::transaction(function () use ($device, $holderType, $holderId, $pin, $by, $running, $column, $kinds, $overwrite, $accountId) {
             AccessDevice::whereKey($device->id)->lockForUpdate()->first();
+            // The person's row too, as a removal locks it: an enrollment and a removal never overlap.
+            ($holderType === 'member' ? Member::query() : Employee::query())->whereKey($holderId)->lockForUpdate()->first();
             if (DeviceCommand::where('access_device_id', $device->id)->where($column, $holderId)->whereIn('kind', DeviceCommand::ENROLLMENT)->whereIn('status', DeviceCommand::OPEN)->exists()) {
                 throw new BusinessRuleException('device.enrollment_running', $running);
             }
@@ -448,7 +450,8 @@ final class ZkPushCommands
 
     /**
      * Whether she is on a door device with her face and finger: both taken on one device by the system (prints stay
-     * there between rounds: nothing is ever deleted), or a number the club linked by hand with no enrollment from here.
+     * there between rounds) since her latest «حذف من الجهاز», or a number the club linked by hand with no enrollment
+     * from here.
      */
     public static function staffOnDevice(Employee $employee): bool
     {
@@ -477,15 +480,20 @@ final class ZkPushCommands
         if ($withPin === []) {
             return [];
         }
+        // Only what came after each one's latest «حذف من الجهاز» that every device carried out.
+        $removed = DeviceCommand::whereIn('employee_id', $withPin)->where('kind', DeviceCommand::REMOVE)->whereNotNull('forgotten_at')
+            ->groupBy('employee_id')->selectRaw('employee_id, max(id) as last')->pluck('last', 'employee_id');
+        $since = fn ($row) => (int) $row->id > (int) ($removed[$row->employee_id] ?? 0);
         $taken = DeviceCommand::whereIn('employee_id', $withPin)->where('status', DeviceCommand::DONE)->whereIn('kind', ['enroll_face', 'enroll_finger'])
-            ->selectRaw('employee_id, access_device_id, count(distinct kind) as kinds')->groupBy('employee_id', 'access_device_id')->get()
-            ->filter(fn ($row) => (int) $row->kinds === 2)->pluck('employee_id')->map(fn ($id) => (int) $id)->all();
+            ->get(['id', 'employee_id', 'access_device_id', 'kind'])->filter($since)
+            ->groupBy(fn ($row) => $row->employee_id.'-'.$row->access_device_id)->filter(fn ($round) => $round->pluck('kind')->unique()->count() === 2)
+            ->map(fn ($round) => (int) $round->first()->employee_id)->values()->all();
         // A reset (overwrite) is not an enrollment from here: a number linked by hand stays on the device after one.
         $enrolledFromHere = DeviceCommand::whereIn('employee_id', $withPin)->whereIn('kind', DeviceCommand::ENROLLMENT)->where('overwrite', false)
-            ->distinct()->pluck('employee_id')->map(fn ($id) => (int) $id)->all();
+            ->get(['id', 'employee_id'])->filter($since)->map(fn ($row) => (int) $row->employee_id)->unique()->values()->all();
         $lastAccess = DeviceCommand::whereIn('id', DeviceCommand::selectRaw('max(id)')->whereIn('employee_id', $withPin)
             ->whereIn('kind', DeviceCommand::ACCESS)->where('status', '!=', DeviceCommand::CANCELLED)->groupBy('employee_id'))
-            ->pluck('kind', 'employee_id');
+            ->get(['id', 'employee_id', 'kind'])->filter($since)->pluck('kind', 'employee_id');
 
         $states = [];
         foreach ($withPin as $id) {
@@ -616,8 +624,8 @@ final class ZkPushCommands
         if ($pin === null) {
             throw new BusinessRuleException('device.not_on_device', 'المشترك غير مسجّل على جهاز البوابة.');
         }
-        $given = (string) (self::PIN_BASE + (int) preg_replace('/\D/', '', (string) $member->member_no));
-        self::refuseLinkedByHand($pin, [$given]);
+        $number = (int) preg_replace('/\D/', '', (string) $member->member_no);
+        self::refuseLinkedByHand($pin, $number > 0 ? [(string) (self::PIN_BASE + $number)] : []);
 
         $known = AccessDevice::where('driver', ZkPushDevices::DRIVER)->where('is_active', true)
             ->where(fn ($q) => $q
@@ -680,6 +688,16 @@ final class ZkPushCommands
             DeviceCommand::where($column, $holderId)->whereIn('kind', [...DeviceCommand::ENROLLMENT, ...DeviceCommand::ACCESS])->where('status', DeviceCommand::QUEUED)
                 ->update(['status' => DeviceCommand::CANCELLED, 'finished_at' => now(), 'updated_at' => now()]);
 
+            // Pressed again after a device failed: only where they are still on it. A device that already deleted
+            // them (nothing enrolled there since) is not asked again.
+            $gone = self::latestRemovals($column, $holderId)->where('status', DeviceCommand::DONE)->pluck('access_device_id')->all();
+            $devices = $devices->reject(fn (AccessDevice $device) => in_array($device->id, $gone, true));
+            if ($devices->isEmpty()) {
+                $this->forget($column, $holderId, $pin);
+
+                return collect();
+            }
+
             return $devices->map(fn (AccessDevice $device) => DeviceCommand::create([
                 'access_device_id' => $device->id, $column => $holderId, 'user_id' => $accountId, 'created_by' => $by?->id,
                 'kind' => DeviceCommand::REMOVE, 'pin' => $pin, 'status' => DeviceCommand::QUEUED,
@@ -703,10 +721,40 @@ final class ZkPushCommands
             ->orderBy('id')->get();
     }
 
-    /** The id of the person's latest removal a device said done: what the card shows starts after it. */
+    /**
+     * The id of the person's latest removal that every device carried out (the system then forgot their number): what
+     * the card shows starts after it. A removal only partly done changes nothing: they are still on a device.
+     */
     private static function removedAt(string $column, int $holderId): int
     {
-        return (int) DeviceCommand::where($column, $holderId)->where('kind', DeviceCommand::REMOVE)->where('status', DeviceCommand::DONE)->max('id');
+        return (int) DeviceCommand::where($column, $holderId)->where('kind', DeviceCommand::REMOVE)->whereNotNull('forgotten_at')->max('id');
+    }
+
+    /**
+     * «إلغاء الحذف»: what of a removal still waits for a device (one that has not connected) is not sent. The person
+     * stays on the device as they were: a member suspended, or a staff member whose service ended, is stopped again.
+     */
+    public function cancelRemoval(Member|Employee $person, ?User $by): void
+    {
+        $column = $person instanceof Member ? 'member_id' : 'employee_id';
+        $cancelled = DB::transaction(function () use ($person, $column) {
+            $person::whereKey($person->id)->lockForUpdate()->first();
+
+            return DeviceCommand::where($column, $person->id)->where('kind', DeviceCommand::REMOVE)->where('status', DeviceCommand::QUEUED)
+                ->update(['status' => DeviceCommand::CANCELLED, 'finished_at' => now(), 'updated_at' => now()]);
+        });
+        if ($cancelled === 0) {
+            throw new BusinessRuleException('device.no_removal', 'لا يوجد حذف بالانتظار: ما أُرسل للجهاز ينتظر ردّه.');
+        }
+        if (DeviceCommand::where($column, $person->id)->where('kind', DeviceCommand::REMOVE)->whereIn('status', DeviceCommand::OPEN)->exists()) {
+            return;
+        }
+        $person->refresh();
+        if ($person instanceof Member && $person->isDeviceSuspended() && self::devicePin($person) !== null) {
+            $this->setAccess($person, true, $by);
+        } elseif ($person instanceof Employee && $person->status === 'terminated') {
+            $this->setStaffAccess($person, true, $by);
+        }
     }
 
     /**
@@ -720,20 +768,33 @@ final class ZkPushCommands
             return;
         }
         $column = $command->member_id ? 'member_id' : 'employee_id';
-        if (self::latestRemovals($column, (int) $command->{$column})->contains(fn (DeviceCommand $c) => $c->status !== DeviceCommand::DONE)) {
+        $holderId = (int) $command->{$column};
+        ($column === 'member_id' ? Member::query() : Employee::query())->whereKey($holderId)->lockForUpdate()->first();
+        // This removal must be the person's latest on its device, with nothing enrolled since (an enrollment pressed at
+        // the same moment puts them back), and every device of the round must have said done.
+        $round = self::latestRemovals($column, $holderId);
+        if (! $round->contains('id', $command->id) || $round->contains(fn (DeviceCommand $c) => $c->status !== DeviceCommand::DONE)) {
             return;
         }
+        $this->forget($column, $holderId, $command->pin);
+    }
+
+    /** The system forgets the number it gave the person, and marks the round of removals that did it. */
+    private function forget(string $column, int $holderId, string $pin): void
+    {
+        DeviceCommand::whereIn('id', self::latestRemovals($column, $holderId)->where('status', DeviceCommand::DONE)->pluck('id'))
+            ->whereNull('forgotten_at')->update(['forgotten_at' => now(), 'updated_at' => now()]);
 
         if ($column === 'member_id') {
-            AccessCredential::where('type', 'fingerprint')->where('holder_type', 'member')->where('holder_id', $command->member_id)
-                ->where('identifier', $command->pin)->delete();
-            Member::whereKey($command->member_id)->first()?->forceFill(['device_suspended_at' => null, 'device_suspended_by' => null])->save();
+            AccessCredential::where('type', 'fingerprint')->where('holder_type', 'member')->where('holder_id', $holderId)
+                ->where('identifier', $pin)->delete();
+            Member::whereKey($holderId)->first()?->forceFill(['device_suspended_at' => null, 'device_suspended_by' => null])->save();
 
             return;
         }
-        $account = Employee::whereKey($command->employee_id)->value('user_id');
-        AccessCredential::where('type', 'fingerprint')->where('identifier', $command->pin)
-            ->where(fn ($q) => $q->where(fn ($q) => $q->where('holder_type', 'employee')->where('holder_id', $command->employee_id))
+        $account = Employee::whereKey($holderId)->value('user_id');
+        AccessCredential::where('type', 'fingerprint')->where('identifier', $pin)
+            ->where(fn ($q) => $q->where(fn ($q) => $q->where('holder_type', 'employee')->where('holder_id', $holderId))
                 ->when($account, fn ($q, $account) => $q->orWhere(fn ($q) => $q->where('holder_type', 'user')->where('holder_id', $account))))
             ->delete();
     }

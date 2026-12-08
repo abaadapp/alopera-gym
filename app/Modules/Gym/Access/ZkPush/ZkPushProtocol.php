@@ -172,7 +172,7 @@ final class ZkPushProtocol
     }
 
     /** A user number on the device: digits only, as an attendance terminal keeps it. */
-    public const PIN = '/^[1-9][0-9]{0,8}$/';
+    public const PIN = '/^[1-9][0-9]{0,8}\z/';
 
     /**
      * The device's own commands: CHECK asks it to take the server's settings again (as at its handshake); REBOOT

@@ -57,6 +57,14 @@ class MemberDeviceController extends Controller
         return response()->json($this->state($member->refresh()));
     }
 
+    /** «إلغاء الحذف»: what of the removal still waits for a device is not sent; the member stays as they were. */
+    public function cancelRemove(Request $request, Member $member, ZkPushCommands $commands): JsonResponse
+    {
+        $commands->cancelRemoval($member, $request->user());
+
+        return response()->json($this->state($member->refresh()));
+    }
+
     /** «إيقاف مؤقت» or «إعادة التفعيل» on the door devices. */
     public function access(Request $request, Member $member, ZkPushCommands $commands): JsonResponse
     {

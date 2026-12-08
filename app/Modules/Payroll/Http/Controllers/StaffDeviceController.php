@@ -64,6 +64,14 @@ class StaffDeviceController extends Controller
         return response()->json($this->state($employee));
     }
 
+    /** «إلغاء الحذف»: what of the removal still waits for a device is not sent; an ended service is stopped again. */
+    public function cancelRemove(Request $request, Employee $employee, ZkPushCommands $commands): JsonResponse
+    {
+        $commands->cancelRemoval($employee->refresh(), $request->user());
+
+        return response()->json($this->state($employee));
+    }
+
     /**
      * Send again what the door should do for them now: stop them when their service has ended, let them in otherwise
      * (a suspend or resume that failed, ran out of time, or never reached a device).

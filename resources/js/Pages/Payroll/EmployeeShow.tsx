@@ -498,7 +498,7 @@ function StaffDeviceCard({ employeeId, name }: { employeeId: number; name: strin
                 </div>
             )}
             {state.on_device && !state.ended && <DeviceReset<StaffDeviceState> url={route('club.employees.device-reenroll', employeeId)} devices={state.devices} steps={state.steps} onState={setState} />}
-            <DeviceRemove<StaffDeviceState> url={route('club.employees.device-remove', employeeId)} name={name} onDevice={state.on_device} removal={state.removal} showDevice={state.devices.length > 1} onState={setState} />
+            <DeviceRemove<StaffDeviceState> url={route('club.employees.device-remove', employeeId)} cancelUrl={route('club.employees.device-remove-cancel', employeeId)} name={name} onDevice={state.on_device} removal={state.removal} showDevice={state.devices.length > 1} onState={setState} />
         </Card>
     );
 }

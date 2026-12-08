@@ -103,7 +103,7 @@ class DeviceCommand extends Model
 
     protected function casts(): array
     {
-        return ['sent_at' => 'datetime', 'finished_at' => 'datetime', 'return_code' => 'integer', 'overwrite' => 'boolean'];
+        return ['sent_at' => 'datetime', 'finished_at' => 'datetime', 'forgotten_at' => 'datetime', 'return_code' => 'integer', 'overwrite' => 'boolean'];
     }
 
     public function device(): BelongsTo

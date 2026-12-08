@@ -1413,7 +1413,7 @@ function DeviceAccessCard({ memberId, name }: { memberId: number; name: string }
             )}
             {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
             {state.on_device && <DeviceReset<DeviceAccessState> url={route('club.members.device-reenroll', memberId)} devices={state.devices} steps={state.steps} onState={setState} />}
-            <DeviceRemove<DeviceAccessState> url={route('club.members.device-remove', memberId)} name={name} onDevice={state.on_device} removal={state.removal} showDevice={state.devices.length > 1} onState={setState} />
+            <DeviceRemove<DeviceAccessState> url={route('club.members.device-remove', memberId)} cancelUrl={route('club.members.device-remove-cancel', memberId)} name={name} onDevice={state.on_device} removal={state.removal} showDevice={state.devices.length > 1} onState={setState} />
         </Card>
     );
 }

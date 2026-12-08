@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Trash2, X } from 'lucide-react';
 import { Badge, Button, Modal } from '@/Components/ui';
 import { postJson } from '@/lib/http';
 import type { DeviceResetStep } from '@/Components/Devices/DeviceReset';
@@ -14,10 +14,12 @@ export const removalRunning = (removal: DeviceResetStep[] | undefined) => !!remo
 /**
  * «حذف من الجهاز» (owner's decision, 2026-12-08): after a confirmation, the person is deleted with their face and finger
  * from every door device they are on. Their past entries and attendance stay; once every device says done they are
- * «not on the device» and can be enrolled again. Shows the result device by device.
+ * «not on the device» and can be enrolled again. Shows the result device by device; what still waits for a device that
+ * has not connected can be cancelled («إلغاء الحذف»).
  */
-export default function DeviceRemove<S>({ url, name, onDevice, removal, showDevice, onState }: {
+export default function DeviceRemove<S>({ url, cancelUrl, name, onDevice, removal, showDevice, onState }: {
     url: string;
+    cancelUrl: string;
     name: string;
     onDevice: boolean;
     removal: DeviceResetStep[];
@@ -28,14 +30,15 @@ export default function DeviceRemove<S>({ url, name, onDevice, removal, showDevi
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const running = removalRunning(removal);
-    const failed = removal.some((s) => s.status === 'failed' || s.status === 'expired');
+    const failed = removal.some((s) => s.status === 'failed' || s.status === 'expired' || s.status === 'cancelled');
+    const waiting = removal.some((s) => s.status === 'queued');
 
     if (!onDevice && removal.length === 0) return null;
 
-    const submit = async () => {
+    const send = async (to: string) => {
         setBusy(true);
         setError(null);
-        const res = await postJson(url, {});
+        const res = await postJson(to, {});
         const body = await res.json().catch(() => null);
         if (res.ok) {
             onState(body as S);
@@ -59,10 +62,16 @@ export default function DeviceRemove<S>({ url, name, onDevice, removal, showDevi
                 </ul>
             )}
             {!onDevice && !running && <p className="text-muted">حُذف من الجهاز. سجلّ دخوله وحضوره السابق باقٍ.</p>}
-            {failed && onDevice && !running && <p className="text-amber-700">لم يُحذف من أحد الأجهزة: تأكد أن الجهاز متصل ثم اضغط «حذف من الجهاز» مرة أخرى.</p>}
+            {failed && onDevice && !running && <p className="text-amber-700">لم يُحذف من جهاز أو أكثر: تأكد أن الجهاز متصل ثم اضغط «حذف من الجهاز» مرة أخرى.</p>}
+            {waiting && <p className="text-muted">ينتظر الأمر اتصال الجهاز. يمكنك إلغاؤه ما دام لم يُرسل.</p>}
             {onDevice && (
                 <Button size="sm" variant="outline" className="text-red-600" icon={<Trash2 className="size-4" />} loading={running} disabled={running} onClick={() => { setError(null); setAsking(true); }}>
                     حذف من الجهاز
+                </Button>
+            )}
+            {waiting && (
+                <Button size="sm" variant="ghost" className="ms-2" icon={<X className="size-4" />} loading={busy} onClick={() => void send(cancelUrl)}>
+                    إلغاء الحذف
                 </Button>
             )}
             {error && !asking && <p className="text-xs text-red-600">{error}</p>}
@@ -74,7 +83,7 @@ export default function DeviceRemove<S>({ url, name, onDevice, removal, showDevi
                 footer={
                     <>
                         <Button variant="outline" onClick={() => setAsking(false)}>تراجع</Button>
-                        <Button variant="danger" loading={busy} onClick={() => void submit()}>حذف</Button>
+                        <Button variant="danger" loading={busy} onClick={() => void send(url)}>حذف</Button>
                     </>
                 }
             >

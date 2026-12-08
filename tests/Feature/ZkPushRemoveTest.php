@@ -285,4 +285,132 @@ class ZkPushRemoveTest extends TestCase
         $this->actingAs($owner)->postJson(route('club.employees.device-remove', $file))->assertStatus(422);
         $this->asTenant($club, fn () => $this->assertSame(0, DeviceCommand::count()));
     }
+
+    /** Review I1: an enrollment that slipped in after the removal (pressed at the same moment) keeps the number. */
+    public function test_a_removal_overtaken_by_a_new_enrollment_does_not_forget_the_number(): void
+    {
+        $club = $this->club();
+        $device = $this->pushDevice($club);
+        $owner = $this->owner($club);
+        $member = $this->memberOnDevice($club, $device, $owner);
+        $this->actingAs($owner)->postJson(route('club.members.device-remove', $member))->assertOk();
+        $line = $this->poll();
+        $this->asTenant($club, function () use ($device, $member, $owner) {
+            foreach (DeviceCommand::ENROLLMENT as $kind) {
+                DeviceCommand::create(['access_device_id' => $device->id, 'member_id' => $member->id, 'created_by' => $owner->id, 'kind' => $kind, 'pin' => $this->pinOf($member), 'status' => DeviceCommand::QUEUED]);
+            }
+        });
+
+        $this->report($this->idOf($line));
+
+        $this->actingAs($owner)->getJson(route('club.members.device-enrollment', $member))->assertJsonPath('on_device', true);
+    }
+
+    /** Review I2: enrolled again after a removal, she is on the device only once her face and finger are taken. */
+    public function test_a_staff_member_enrolled_again_is_on_the_device_only_when_her_prints_are_taken(): void
+    {
+        $club = $this->club();
+        $device = $this->pushDevice($club);
+        $owner = $this->owner($club);
+        [, $file] = $this->staffOnDevice($club, $device, false);
+        $this->asTenant($club, fn () => app(ZkPushCommands::class)->setStaffAccess($file, true, null));
+        $this->runAll();
+        $this->actingAs($owner)->postJson(route('club.employees.device-remove', $file))->assertOk();
+        $this->runAll();
+
+        $this->actingAs($owner)->postJson(route('club.employees.device-enrollment.store', $file), ['device_id' => $device->id])->assertOk()
+            ->assertJsonPath('on_device', false)->assertJsonPath('suspended', false)->assertJsonCount(3, 'steps');
+        $this->actingAs($owner)->get(route('club.employees.index'))
+            ->assertInertia(fn ($p) => $p->where('employees', fn ($rows) => collect($rows)->firstWhere('id', $file->id)['on_device'] === false));
+
+        $this->runAll();
+        $this->actingAs($owner)->get(route('club.employees.index'))
+            ->assertInertia(fn ($p) => $p->where('employees', function ($rows) use ($file) {
+                $row = collect($rows)->firstWhere('id', $file->id);
+
+                return $row['on_device'] === true && $row['device_suspended'] === false;
+            }));
+    }
+
+    /** Review I3 and I4: a device that failed keeps her real state there, and pressing again goes only to it. */
+    public function test_a_partly_done_removal_keeps_her_state_and_goes_again_only_where_it_failed(): void
+    {
+        $club = $this->club();
+        $first = $this->pushDevice($club);
+        $second = $this->pushDevice($club, 'SECOND0000001');
+        $owner = $this->owner($club);
+        [, $file] = $this->staffOnDevice($club, $first, false);
+        $this->asTenant($club, fn () => app(ZkPushCommands::class)->enrollStaff($second, $file, null));
+        $this->runAll('SECOND0000001');
+        $this->asTenant($club, function () use ($file) {
+            $file->forceFill(['status' => 'terminated'])->save();
+            app(ZkPushCommands::class)->setStaffAccess($file, true, null);
+        });
+        $this->runAll();
+        $this->runAll('SECOND0000001');
+
+        $this->actingAs($owner)->postJson(route('club.employees.device-remove', $file))->assertOk();
+        $this->report($this->idOf($this->poll()));
+        $this->report($this->idOf($this->poll('SECOND0000001')), -1004, 'SECOND0000001');
+
+        $this->actingAs($owner)->getJson(route('club.employees.device-enrollment', $file))
+            ->assertJsonPath('on_device', true)->assertJsonPath('suspended', true)->assertJsonCount(2, 'access');
+
+        $this->actingAs($owner)->postJson(route('club.employees.device-remove', $file))->assertOk();
+        $this->assertSame('OK', $this->poll());
+        $this->runAll('SECOND0000001');
+        $this->actingAs($owner)->getJson(route('club.employees.device-enrollment', $file))->assertJsonPath('on_device', false);
+        $this->asTenant($club, fn () => $this->assertSame(1, DeviceCommand::where('access_device_id', $first->id)->where('kind', 'remove')->count()));
+    }
+
+    /** Review I5: a removal waiting for a device that does not connect can be cancelled; an ended employee is stopped again. */
+    public function test_a_waiting_removal_can_be_cancelled(): void
+    {
+        $club = $this->club();
+        $device = $this->pushDevice($club);
+        $owner = $this->owner($club);
+        [, $file] = $this->staffOnDevice($club, $device, false);
+        $this->asTenant($club, function () use ($file) {
+            $file->forceFill(['status' => 'terminated'])->save();
+            app(ZkPushCommands::class)->setStaffAccess($file, true, null);
+        });
+        $this->runAll();
+        $this->actingAs($owner)->postJson(route('club.employees.device-remove', $file))->assertOk();
+
+        $this->actingAs($owner)->postJson(route('club.employees.device-remove-cancel', $file))->assertOk()
+            ->assertJsonPath('on_device', true)->assertJsonPath('removal.0.status', 'cancelled');
+
+        // Her service has ended: the suspend is sent again, never the cancelled delete.
+        $line = $this->poll();
+        $this->assertStringContainsString('DATA UPDATE USERINFO', $line);
+        $this->assertStringNotContainsString('DELETE', $line);
+    }
+
+    public function test_a_member_cancels_a_waiting_removal_and_can_be_suspended_again(): void
+    {
+        $club = $this->club();
+        $device = $this->pushDevice($club);
+        $owner = $this->owner($club);
+        $member = $this->memberOnDevice($club, $device, $owner);
+        $this->actingAs($owner)->postJson(route('club.members.device-remove', $member))->assertOk();
+
+        $this->actingAs($owner)->postJson(route('club.members.device-remove-cancel', $member))->assertOk()->assertJsonPath('on_device', true);
+        $this->actingAs($owner)->postJson(route('club.members.device-access', $member), ['action' => 'suspend'])->assertOk();
+        $this->assertStringContainsString('DATA UPDATE USERINFO', $this->poll());
+    }
+
+    public function test_a_member_number_without_digits_never_counts_as_one_the_system_gave(): void
+    {
+        $club = $this->club();
+        $this->pushDevice($club);
+        $owner = $this->owner($club);
+        $member = $this->member($club);
+        $this->asTenant($club, function () use ($member) {
+            Member::whereKey($member->id)->update(['member_no' => 'VIP']);
+            AccessCredential::create(['holder_type' => 'member', 'holder_id' => $member->id, 'type' => 'fingerprint', 'identifier' => '100000']);
+        });
+
+        $this->actingAs($owner)->postJson(route('club.members.device-remove', $member))->assertStatus(422);
+        $this->asTenant($club, fn () => $this->assertSame(0, DeviceCommand::count()));
+    }
 }
