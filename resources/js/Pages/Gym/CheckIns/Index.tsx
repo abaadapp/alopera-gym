@@ -56,7 +56,7 @@ export default function CheckInsIndex({ checkins, filters, period }: { checkins:
                 ) : (
                     <div className="overflow-x-auto">
                         <table className="table-base">
-                            <thead><tr><th>الوقت</th><th>العضو</th><th>الطريقة</th><th>الجهاز / الموظف</th><th>النتيجة</th></tr></thead>
+                            <thead><tr><th>الوقت</th><th>المشترك</th><th>الطريقة</th><th>الجهاز / الموظف</th><th>النتيجة</th></tr></thead>
                             <tbody>
                                 {checkins.data.map((c) => (
                                     <tr key={c.id}>

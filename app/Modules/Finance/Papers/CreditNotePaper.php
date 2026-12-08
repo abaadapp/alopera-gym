@@ -91,7 +91,7 @@ final class CreditNotePaper extends PaperBuilder
             'title' => 'إشعار دائن',
             'number' => 'CN-000014',
             'status' => '',
-            'parties' => [['caption' => 'العميل', 'lines' => ['عضو تجريبي', '91234567']]],
+            'parties' => [['caption' => 'العميل', 'lines' => ['مشترك تجريبي', '91234567']]],
             'meta' => self::fields([
                 ['label' => 'رقم الإشعار', 'value' => 'CN-000014', 'ltr' => true],
                 ['label' => 'التاريخ', 'value' => today()->format('Y-m-d'), 'ltr' => true],

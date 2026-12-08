@@ -61,7 +61,7 @@ export default function MembershipsIndex({ memberships, counts, plans, filters }
         : null);
 
     const columns: Column<Row>[] = [
-        { key: 'member', header: 'العضو', cell: (m) => <Member m={m} /> },
+        { key: 'member', header: 'المشترك', cell: (m) => <Member m={m} /> },
         { key: 'plan', header: 'الباقة', cell: (m) => m.plan },
         { key: 'kind', header: 'النوع', cell: (m) => <span className="text-xs text-muted">{membershipKind[m.kind] ?? m.kind}</span> },
         { key: 'ends_on', header: 'الفترة', cell: (m) => <span className="whitespace-nowrap text-xs">{date(m.starts_on)} ← {date(m.ends_on)}</span> },
@@ -93,7 +93,7 @@ export default function MembershipsIndex({ memberships, counts, plans, filters }
                 rowKey={(m) => m.id}
                 params={filters}
                 pagination={memberships as unknown as PageMeta}
-                search={{ placeholder: 'اسم العضو أو رقمه أو هاتفه' }}
+                search={{ placeholder: 'اسم المشترك أو رقمه أو هاتفه' }}
                 filters={tableFilters}
                 sorts={[{ key: 'ends_on', label: 'تاريخ الانتهاء' }, { key: 'starts_on', label: 'تاريخ البدء' }, { key: 'total', label: 'الإجمالي' }]}
                 empty="لا توجد عضويات"

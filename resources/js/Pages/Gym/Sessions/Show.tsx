@@ -87,7 +87,7 @@ export default function SessionShow({ session, bookings, trainers }: { session: 
                                 url={route('club.sessions.cancel', session.id)}
                                 title="إلغاء الحصة"
                                 message={`سيُلغى ${live.length} حجز وتُستعاد حصصهم ويُبلَّغون عبر واتساب.`}
-                                reason="سبب الإلغاء (يصل للأعضاء)"
+                                reason="سبب الإلغاء (يصل للمشتركين)"
                                 confirmLabel="إلغاء الحصة"
                                 size="md"
                                 icon={<Ban className="size-4" />}
@@ -129,7 +129,7 @@ export default function SessionShow({ session, bookings, trainers }: { session: 
 
                     {can('bookings.manage') && scheduled && upcoming && (
                         <Card>
-                            <CardHeader title="حجز لعضو" subtitle="يُتحقق من العضوية والسعة تلقائيًا" />
+                            <CardHeader title="حجز لمشترك" subtitle="يُتحقق من العضوية والسعة تلقائيًا" />
                             {session.is_full ? (
                                 <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">اكتملت المقاعد — لا يمكن إضافة حجوزات.</p>
                             ) : (
@@ -174,7 +174,7 @@ export default function SessionShow({ session, bookings, trainers }: { session: 
                                                 </>
                                             )}
                                             {can('bookings.manage') && b.status === 'booked' && upcoming && (
-                                                <ConfirmAction url={route('club.bookings.cancel', b.id)} title="إلغاء الحجز" message="ستُستعاد الحصة لرصيد العضو ويُبلَّغ." reason="السبب" confirmLabel="إلغاء الحجز" variant="ghost" icon={<X className="size-3.5" />}>
+                                                <ConfirmAction url={route('club.bookings.cancel', b.id)} title="إلغاء الحجز" message="ستُستعاد الحصة لرصيد المشترك ويُبلَّغ." reason="السبب" confirmLabel="إلغاء الحجز" variant="ghost" icon={<X className="size-3.5" />}>
                                                     إلغاء
                                                 </ConfirmAction>
                                             )}

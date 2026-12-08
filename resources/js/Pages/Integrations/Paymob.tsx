@@ -253,7 +253,7 @@ export default function PaymobIntegration({ integration, status, warning, review
                         {usage.some((u) => u.on) && status.state !== 'connected' && (
                             <p className="mt-3 flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-xs leading-6 text-amber-800">
                                 <AlertTriangle className="mt-1 size-3.5 shrink-0" />
-                                الدفع الإلكتروني معروض للأعضاء في هذه الأماكن بينما لم تُقبل المفاتيح بعد. أوقف «تفعيل» حتى ينجح «اختبار الاتصال».
+                                الدفع الإلكتروني معروض للمشتركين في هذه الأماكن بينما لم تُقبل المفاتيح بعد. أوقف «تفعيل» حتى ينجح «اختبار الاتصال».
                             </p>
                         )}
                     </Card>
@@ -282,7 +282,7 @@ export default function PaymobIntegration({ integration, status, warning, review
                 <Card padded={false}>
                     <div className="p-5 pb-0"><CardHeader title="آخر عمليات الدفع الإلكتروني" /></div>
                     {intents.length === 0 ? (
-                        <EmptyState title="لا توجد عمليات بعد" description="تظهر هنا كل صفحة دفع فُتحت لعضو أو لطلب من المتجر." />
+                        <EmptyState title="لا توجد عمليات بعد" description="تظهر هنا كل صفحة دفع فُتحت لمشترك أو لطلب من المتجر." />
                     ) : (
                         <div className="overflow-x-auto">
                             <table className="table-base">

@@ -23,7 +23,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Support\Str;
 
 /**
- * A club member (عضو). Also the authenticatable model of the `member`
+ * A club member (مشترك). Also the authenticatable model of the `member`
  * guard used by the member portal.
  */
 #[UseFactory(MemberFactory::class)]
@@ -154,6 +154,22 @@ class Member extends Authenticatable implements Billable
     public function documents(): HasMany
     {
         return $this->hasMany(MemberDocument::class);
+    }
+
+    /** The nutrition file (#290): her assessment, measurements and plan versions. */
+    public function nutritionProfile(): HasOne
+    {
+        return $this->hasOne(NutritionProfile::class);
+    }
+
+    public function nutritionMeasurements(): HasMany
+    {
+        return $this->hasMany(NutritionMeasurement::class);
+    }
+
+    public function nutritionPlans(): HasMany
+    {
+        return $this->hasMany(NutritionPlan::class);
     }
 
     public function notesLog(): HasMany

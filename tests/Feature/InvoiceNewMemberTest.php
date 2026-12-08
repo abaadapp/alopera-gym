@@ -174,7 +174,7 @@ class InvoiceNewMemberTest extends TestCase
             ->assertSessionHasErrors(['customer_phone', 'existing_member_id' => (string) $existing->id]);
         $this->assertSame([1, 0, 0, 0], $this->counts($club));
 
-        // Without «عرض الأعضاء»: refused all the same, the member not named.
+        // Without «عرض المشتركين»: refused all the same, the member not named.
         $clerk = $this->holding($club, ['invoices.view', 'invoices.manage', 'payments.record', 'memberships.sell', 'members.manage']);
         $this->issue($clerk, [$this->planLine($c['plan'])])->assertSessionHasErrors('customer_phone')->assertSessionDoesntHaveErrors('existing_member_id');
         $this->assertSame([1, 0, 0, 0], $this->counts($club));

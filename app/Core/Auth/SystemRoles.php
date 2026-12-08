@@ -62,7 +62,7 @@ final class SystemRoles
             ],
             self::RECEPTION => [
                 'name' => 'الاستقبال',
-                'description' => 'العمل اليومي: الأعضاء والعضويات والحجوزات والدخول، بيع التدريب الشخصي والتغذية والمنتجات والهدايا، الفواتير والتحصيل والطباعة. دون لوحة التحكم والأرقام المالية والرواتب والإعدادات.',
+                'description' => 'العمل اليومي: المشتركين والعضويات والحجوزات والدخول، بيع التدريب الشخصي والتغذية والمنتجات والهدايا، الفواتير والتحصيل والطباعة. دون لوحة التحكم والأرقام المالية والرواتب والإعدادات.',
                 // Never: dashboard.view, reports.financial, accounting.*, expenses, payroll.*, users/roles, settings, and
                 // undoing money (void, credit, refund, cancel) — SystemRoleSync::NEVER keeps them off the stored role.
                 'permissions' => [
@@ -98,7 +98,7 @@ final class SystemRoles
             ],
             self::TRAINER => [
                 'name' => 'المدرب',
-                'description' => 'عرض فقط: الأعضاء والعضويات والباقات والحصص وجداولها، وجلساته واشتراكاته في التدريب الشخصي، وتسجيل حضور أعضائه.',
+                'description' => 'عرض فقط: المشتركين والعضويات والباقات والحصص وجداولها، وجلساته واشتراكاته في التدريب الشخصي، وتسجيل حضور مشتركيه.',
                 'permissions' => ['members.view', 'memberships.view', 'plans.view', 'classes.view', 'pt.view', 'attendance.mark'],
                 'home' => 'club.trainer',
             ],

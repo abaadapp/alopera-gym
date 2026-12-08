@@ -123,7 +123,7 @@ class SessionController extends Controller
         $data = $request->validate(['reason' => ['required', 'string', 'max:255']]);
         $bookings->cancelSession($session, $data['reason']);
 
-        return back()->with('success', 'تم إلغاء الحصة وإبلاغ الأعضاء المحجوزين واستعادة حصصهم.');
+        return back()->with('success', 'تم إلغاء الحصة وإبلاغ المشتركين المحجوزين واستعادة حصصهم.');
     }
 
     /** Change trainer, room, capacity or time of a single session; booked members are notified. */
@@ -194,7 +194,7 @@ class SessionController extends Controller
             ClassSessionChanged::dispatch($session, implode('، ', $changes));
         }
 
-        return back()->with('success', 'تم تعديل الحصة'.($changes ? ' وإبلاغ الأعضاء المحجوزين.' : '.'));
+        return back()->with('success', 'تم تعديل الحصة'.($changes ? ' وإبلاغ المشتركين المحجوزين.' : '.'));
     }
 
     /**

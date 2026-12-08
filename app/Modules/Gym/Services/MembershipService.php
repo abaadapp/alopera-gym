@@ -291,7 +291,7 @@ final class MembershipService
         }
 
         if ($member->status === Member::BLOCKED) {
-            throw new BusinessRuleException('member.blocked', 'حساب العضو موقوف.');
+            throw new BusinessRuleException('member.blocked', 'حساب المشترك موقوف.');
         }
 
         return DB::transaction(function () use ($member, $plan, $kind, $options) {
@@ -302,7 +302,7 @@ final class MembershipService
             Member::whereKey($member->id)->lockForUpdate()->first();
             $waiting = Membership::where('member_id', $member->id)->where('status', Membership::PENDING)->with('invoice:id,number')->first();
             if ($waiting) {
-                throw new BusinessRuleException('membership.pending', 'للعضو اشتراك بانتظار الدفع'.($waiting->invoice ? ' (الفاتورة '.$waiting->invoice->number.')' : '').'. أكمل دفعه أو ألغِه قبل بيع اشتراك آخر.', 'membership_plan_id');
+                throw new BusinessRuleException('membership.pending', 'للمشترك اشتراك بانتظار الدفع'.($waiting->invoice ? ' (الفاتورة '.$waiting->invoice->number.')' : '').'. أكمل دفعه أو ألغِه قبل بيع اشتراك آخر.', 'membership_plan_id');
             }
             $start = CarbonImmutable::parse($options['starts_on'] ?? today())->startOfDay();
             $end = ($gift ? $gift->durationPlan() : $plan)->endDateFrom($start);
@@ -398,7 +398,7 @@ final class MembershipService
             ->first();
 
         if ($covering) {
-            throw new BusinessRuleException('membership.overlap', 'للعضو عضوية '.(Membership::STATUS_LABELS[$covering->status] ?? '')
+            throw new BusinessRuleException('membership.overlap', 'للمشترك عضوية '.(Membership::STATUS_LABELS[$covering->status] ?? '')
                 .' تغطي هذه الأيام (من '.$covering->starts_on->format('Y-m-d').' إلى '.$covering->ends_on->format('Y-m-d').'). '
                 .'اختر «تجديد» لتبدأ العضوية الجديدة بعد نهايتها، أو «ترقية» لتغيير الباقة.', $field);
         }

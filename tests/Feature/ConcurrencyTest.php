@@ -300,7 +300,7 @@ class ConcurrencyTest extends TestCase
         $results = $this->bookAtOnce($club, [$first, $second], CarbonImmutable::tomorrow()->setTime(10, 0));
 
         $this->assertSame(1, $this->asTenant($club, fn () => PtSession::where('member_id', $member->id)->count()), json_encode($results));
-        $this->assertStringContainsString('لدى العضو جلسة أخرى', (string) collect($results)->firstWhere('ok', false)['error']);
+        $this->assertStringContainsString('لدى المشترك جلسة أخرى', (string) collect($results)->firstWhere('ok', false)['error']);
     }
 
     public function test_one_package_is_not_booked_beyond_its_sessions_at_once(): void

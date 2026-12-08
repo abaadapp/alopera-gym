@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import PermissionPicker, { type PermissionGroup } from '@/Components/Permissions/PermissionPicker';
 
 const groups: PermissionGroup[] = [
-    { key: 'members', label: 'الأعضاء', permissions: [{ key: 'members.view', label: 'عرض الأعضاء' }, { key: 'members.export', label: 'تصدير بيانات الأعضاء' }] },
+    { key: 'members', label: 'المشتركين', permissions: [{ key: 'members.view', label: 'عرض المشتركين' }, { key: 'members.export', label: 'تصدير بيانات المشتركين' }] },
     { key: 'payroll', label: 'الرواتب', permissions: [{ key: 'payroll.salaries', label: 'عرض الرواتب' }, { key: 'payroll.pay', label: 'صرف الرواتب' }] },
 ];
 const sensitive = ['members.export', 'payroll.salaries', 'payroll.pay'];
@@ -25,16 +25,16 @@ describe('the permission picker', () => {
         expect((screen.getByLabelText('عرض الرواتب', { exact: false }) as HTMLInputElement).checked).toBe(true);
         expect(screen.getByText(/المختارة/, { selector: 'p' }).textContent).toContain('2');
         fireEvent.click(screen.getAllByText('تحديد الكل')[1]);
-        expect((screen.getByLabelText('تصدير بيانات الأعضاء', { exact: false }) as HTMLInputElement).checked).toBe(true);
+        expect((screen.getByLabelText('تصدير بيانات المشتركين', { exact: false }) as HTMLInputElement).checked).toBe(true);
         expect(screen.getByText(/المختارة/, { selector: 'p' }).textContent).toContain('3');
         fireEvent.click(screen.getAllByText('إلغاء التحديد')[1]);
         expect((screen.getByLabelText('صرف الرواتب', { exact: false }) as HTMLInputElement).checked).toBe(false);
-        expect((screen.getByLabelText('تصدير بيانات الأعضاء', { exact: false }) as HTMLInputElement).checked).toBe(false);
+        expect((screen.getByLabelText('تصدير بيانات المشتركين', { exact: false }) as HTMLInputElement).checked).toBe(false);
     });
 
     it('keeps a sensitive box fixed for someone else, under its own heading with its section', () => {
         render(<Picker decides={['members.view', 'members.export']} />);
-        expect((screen.getByLabelText('عرض الأعضاء', { exact: false }) as HTMLInputElement).disabled).toBe(false);
+        expect((screen.getByLabelText('عرض المشتركين', { exact: false }) as HTMLInputElement).disabled).toBe(false);
         expect((screen.getByLabelText('صرف الرواتب', { exact: false }) as HTMLInputElement).disabled).toBe(true);
         expect(screen.getByText('أفعالٌ حساسة')).toBeTruthy();
         expect(screen.getAllByText('الرواتب')).toHaveLength(2);
@@ -43,11 +43,11 @@ describe('the permission picker', () => {
     it('finds by name and shows the sensitive only', () => {
         render(<Picker decides={[]} />);
         fireEvent.change(screen.getByPlaceholderText('ابحث عن صلاحية أو قسم'), { target: { value: 'تصدير' } });
-        expect(screen.queryByLabelText('عرض الأعضاء', { exact: false })).toBeNull();
-        expect(screen.getByLabelText('تصدير بيانات الأعضاء', { exact: false })).toBeTruthy();
+        expect(screen.queryByLabelText('عرض المشتركين', { exact: false })).toBeNull();
+        expect(screen.getByLabelText('تصدير بيانات المشتركين', { exact: false })).toBeTruthy();
         fireEvent.change(screen.getByPlaceholderText('ابحث عن صلاحية أو قسم'), { target: { value: '' } });
         fireEvent.click(screen.getByRole('button', { name: /الحساسة/ }));
-        expect(screen.queryByLabelText('عرض الأعضاء', { exact: false })).toBeNull();
+        expect(screen.queryByLabelText('عرض المشتركين', { exact: false })).toBeNull();
         expect(screen.getByLabelText('صرف الرواتب', { exact: false })).toBeTruthy();
     });
 });

@@ -56,13 +56,13 @@ final class BookingService
                 $this->fail('session.window', __('الحجز متاح قبل :days يومًا فقط من موعد الحصة.', ['days' => $window]));
             }
             if ($member->status !== Member::ACTIVE) {
-                $this->fail('member.inactive', 'حساب العضو غير نشط.');
+                $this->fail('member.inactive', 'حساب المشترك غير نشط.');
             }
 
             $membership = $this->usableMembership($member, $session);
 
             if (Booking::where('class_session_id', $session->id)->where('member_id', $member->id)->where('status', '!=', Booking::CANCELLED)->exists()) {
-                $this->fail('booking.duplicate', 'العضو محجوز في هذه الحصة بالفعل.');
+                $this->fail('booking.duplicate', 'المشترك محجوز في هذه الحصة بالفعل.');
             }
             if ($session->booked_count >= $session->capacity) {
                 $this->fail('session.full', 'اكتملت مقاعد هذه الحصة.');
@@ -75,7 +75,7 @@ final class BookingService
                     ->where('ends_at', '>', $session->starts_at))
                 ->exists();
             if ($overlap) {
-                $this->fail('booking.overlap', 'لدى العضو حجز آخر في نفس الوقت.');
+                $this->fail('booking.overlap', 'لدى المشترك حجز آخر في نفس الوقت.');
             }
 
             $consumes = $membership->sessions_total !== null;
@@ -130,11 +130,11 @@ final class BookingService
         $paid = $candidates->filter(fn ($m) => in_array($m->status, [Membership::ACTIVE, Membership::SCHEDULED], true));
         // A «gym» plan sold from #70 on opens the door, not the classes.
         if ($paid->isNotEmpty() && ! $paid->contains(fn (Membership $m) => $m->booksClasses())) {
-            $this->fail('membership.gym_only', 'باقة العضو لدخول النادي فقط، ولا تشمل الحصص.');
+            $this->fail('membership.gym_only', 'باقة المشترك لدخول النادي فقط، ولا تشمل الحصص.');
         }
         $active = $paid->first(fn (Membership $m) => $m->booksClasses());
         if ($active && ! $this->programAllowed($active, $session)) {
-            $this->fail('membership.program', 'باقة العضو لا تشمل هذا البرنامج.');
+            $this->fail('membership.program', 'باقة المشترك لا تشمل هذا البرنامج.');
         }
         if ($active && ! $active->hasSessionsLeft()) {
             $this->fail('membership.no_sessions', 'تم استهلاك جميع حصص الباقة.');

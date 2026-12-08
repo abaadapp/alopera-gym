@@ -26,7 +26,7 @@ final class BranchesReport extends Report
     {
         $financial = $user->can('reports.financial');
         $branches = $this->reports->branches($f->from, $f->to, $f->prevFrom, $f->prevTo, $financial);
-        $metrics = ['new_members' => ['أعضاء جدد', S::INT], 'memberships_sold' => ['عضويات مفعّلة', S::INT], 'checkins' => ['مرات الدخول', S::INT], 'sessions' => ['الحصص', S::INT],
+        $metrics = ['new_members' => ['مشتركين جدد', S::INT], 'memberships_sold' => ['عضويات مفعّلة', S::INT], 'checkins' => ['مرات الدخول', S::INT], 'sessions' => ['الحصص', S::INT],
             ...($financial ? ['revenue' => ['صافي التحصيل', S::MONEY], 'expenses' => ['المصروفات التشغيلية', S::MONEY]] : [])];
 
         $columns = [['الفرع', S::TEXT], ['العضويات النشطة الآن', S::INT]];

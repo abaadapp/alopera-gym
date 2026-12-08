@@ -13,7 +13,7 @@ use App\Modules\Reports\Support\ReportSheet as S;
 use Illuminate\Support\Collection;
 
 /**
- * كشف حساب العضو: one member's invoices, payments, refunds, credit notes and credit applied, in date order with a running
+ * كشف حساب المشترك: one member's invoices, payments, refunds, credit notes and credit applied, in date order with a running
  * balance — what they owe (positive) or are owed (negative) — from the balance carried in at the start of the period.
  * Drafts and cancelled or rejected payments are not on it; a voided invoice is, with its reversal on the day it was voided.
  */
@@ -23,7 +23,7 @@ class MemberStatementReport extends TabularReport
     {
         $member = ($id = $f->integer('member_id')) ? Member::withTrashed()->find($id) : null;
         if (! $member) {
-            return ['figures' => [], 'tables' => [], 'empty' => true, 'options' => ['member' => null, 'notes' => [['tone' => 'blue', 'text' => 'اختر العضو لعرض كشف حسابه.']]]];
+            return ['figures' => [], 'tables' => [], 'empty' => true, 'options' => ['member' => null, 'notes' => [['tone' => 'blue', 'text' => 'اختر المشترك لعرض كشف حسابه.']]]];
         }
 
         $moves = $this->moves($member, $f);
@@ -49,7 +49,7 @@ class MemberStatementReport extends TabularReport
             ],
             'tables' => [new S('كشف الحساب', [['المستند', S::TEXT], ['التاريخ', S::TEXT], ['البيان', S::TEXT], ['مدين', S::MONEY], ['دائن', S::MONEY], ['الرصيد', S::MONEY]], $rows)],
             'empty' => $within->isEmpty() && Money::isZero($opening),
-            'filters' => [['العضو', $member->full_name.' ('.$member->member_no.')']],
+            'filters' => [['المشترك', $member->full_name.' ('.$member->member_no.')']],
             'options' => ['member' => ['id' => $member->id, 'name' => $member->full_name, 'member_no' => $member->member_no]],
         ];
     }

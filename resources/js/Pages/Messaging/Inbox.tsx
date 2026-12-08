@@ -774,7 +774,7 @@ function Details({ thread, assignees, onClose, onChanged }: { thread: Thread; as
                             ))}
                         </>
                     ) : member.restricted ? (
-                        <p className="text-muted">مشترك مسجّل. بياناته لمن يملك صلاحية عرض الأعضاء.</p>
+                        <p className="text-muted">مشترك مسجّل. بياناته لمن يملك صلاحية عرض المشتركين.</p>
                     ) : (
                         <div className="space-y-1.5">
                             <div className="flex items-center justify-between gap-2">
