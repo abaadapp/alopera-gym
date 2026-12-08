@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
 import { Link, router } from '@inertiajs/react';
-import { CalendarCheck, FileText, Home, LogOut, RefreshCw, UserRound } from 'lucide-react';
+import { Apple, CalendarCheck, FileText, Home, LogOut, RefreshCw, UserRound } from 'lucide-react';
 import SiteLayout, { type SiteInfo } from './SiteLayout';
 import { useShared } from '@/hooks/useShared';
 import { cn } from '@/lib/cn';
@@ -20,6 +20,7 @@ export default function PortalLayout({ site, title, children }: { site: SiteInfo
     const tabs = [
         { label: t('الرئيسية'), route: 'portal.dashboard', icon: Home },
         { label: t('حجز الحصص'), route: 'portal.classes', icon: CalendarCheck },
+        ...(member?.nutrition ? [{ label: t('تغذيتي'), route: 'portal.nutrition', icon: Apple }] : []),
         { label: t('التجديد'), route: 'portal.renew', icon: RefreshCw },
         { label: t('الفواتير'), route: 'portal.invoices', icon: FileText },
         { label: t('ملفي'), route: 'portal.profile', icon: UserRound },
