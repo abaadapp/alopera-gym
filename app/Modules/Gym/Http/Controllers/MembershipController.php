@@ -116,6 +116,8 @@ class MembershipController extends Controller
             'membership_plan_id' => ['required', TenantRule::exists('gym_membership_plans')],
             'coupon_code' => ['nullable', 'string', 'max:40'],
             'upgrade_from' => ['nullable', TenantRule::exists('gym_memberships')],
+            'discount' => ['nullable', 'numeric', 'min:0', 'max:99999'],
+            'starts_on' => ['nullable', 'date'],
         ]);
 
         $member = Member::findOrFail($data['member_id']);
@@ -138,8 +140,14 @@ class MembershipController extends Controller
                 $couponError = $e->getMessage();
             }
         }
+        // As the sale adds it (MembershipService): on top of the coupon's, only from who may give one.
+        if (! empty($data['discount']) && $request->user()->can('plans.manage')) {
+            $discount = Money::add($discount, Money::normalize($data['discount']));
+        }
+        // The sale refuses it in the same words.
+        $discountError = Money::cmp(Money::add($discount, $credit), $plan->price) > 0 ? 'الخصم أكبر من سعر الباقة.' : null;
 
-        $start = CarbonImmutable::today();
+        $start = ! empty($data['starts_on']) ? CarbonImmutable::parse($data['starts_on'])->startOfDay() : CarbonImmutable::today();
         $total = Money::sub(Money::add($plan->price, $fee), Money::add($discount, $credit));
         // VAT goes on top when the invoice is issued (InvoiceService: round(taxable × rate / 100) in thousandths).
         $rate = (float) app(TenantContext::class)->require()->setting('vat_rate', 0);
@@ -156,6 +164,7 @@ class MembershipController extends Controller
             'tax' => $tax,
             'due' => Money::add($total, $tax),
             'coupon_error' => $couponError,
+            'discount_error' => $discountError,
             'ends_on' => $plan->endDateFrom($start)->toDateString(),
         ]);
     }

@@ -1,5 +1,6 @@
 import { Link, router, useForm } from '@inertiajs/react';
 import PaymentPicker, { paymentNote, type SaleMethod } from '@/Components/Gym/PaymentPicker';
+import { QuoteBox, useQuote } from '@/Components/Gym/Quote';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
     Ban, CalendarPlus, CheckCircle2, CreditCard, DoorOpen, FileText, LogIn, MessageCircle, QrCode, ScanLine, ShoppingBag, UserPlus, UserRound, Wallet, XCircle, CalendarCheck,
@@ -317,6 +318,8 @@ export default function Reception({ todaySessions, recentCheckins, expiringToday
 function QuickSellModal({ open, onClose, member, plans, onlinePayments }: { open: boolean; onClose: () => void; member: MemberHit; plans: PlanItem[]; onlinePayments: boolean }) {
     const currency = useCurrency();
     const form = useForm({ membership_plan_id: '', mode: member.membership ? 'renewal' : 'new', coupon_code: '', payment_method: '' as SaleMethod | '', payment_reference: '', client_key: clientKey() });
+    // What the sale will record — signup fee, coupon, VAT — before the money is taken, as on the subscriber's file.
+    const { quote, loading } = useQuote({ member_id: member.id, membership_plan_id: form.data.membership_plan_id, coupon_code: form.data.coupon_code }, open);
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -344,6 +347,7 @@ function QuickSellModal({ open, onClose, member, plans, onlinePayments }: { open
                 <Field label="كود الخصم" error={form.errors.coupon_code}>
                     <Input dir="ltr" value={form.data.coupon_code} onChange={(e) => form.setData('coupon_code', e.target.value.toUpperCase())} />
                 </Field>
+                <QuoteBox quote={quote} loading={loading} />
                 <PaymentPicker
                     method={form.data.payment_method}
                     reference={form.data.payment_reference}
