@@ -36,28 +36,21 @@ class ScheduleController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $this->validated($request);
-        $this->schedule->assertNoTrainerClash($data);
-        $slot = ClassSchedule::create($data);
-        $this->schedule->sync($slot);
+        $this->schedule->save($this->validated($request));
 
         return back()->with('success', 'تمت إضافة الحصة للجدول وتوليد مواعيدها القادمة.');
     }
 
     public function update(Request $request, ClassSchedule $schedule): RedirectResponse
     {
-        $data = $this->validated($request);
-        $this->schedule->assertNoTrainerClash($data, $schedule->id);
-        $schedule->update($data);
-        $this->schedule->sync($schedule);
+        $this->schedule->save($this->validated($request), $schedule);
 
         return back()->with('success', 'تم تحديث الجدول. الحصص المحجوزة احتفظت بموعدها.');
     }
 
     public function destroy(ClassSchedule $schedule): RedirectResponse
     {
-        $schedule->update(['is_active' => false]);
-        $this->schedule->sync($schedule);
+        $this->schedule->deactivate($schedule);
 
         return back()->with('success', 'تم إيقاف الحصة. المواعيد غير المحجوزة حُذفت؛ المحجوزة تبقى حتى تُلغى يدويًا.');
     }
@@ -79,6 +72,10 @@ class ScheduleController extends Controller
             'is_active' => ['boolean'],
         ]);
         $data['valid_from'] ??= today()->toDateString();
+        // The form sends what was typed as text («45»); Carbon needs numbers to build the classes.
+        foreach (['weekday', 'duration_minutes', 'capacity'] as $key) {
+            $data[$key] = (int) $data[$key];
+        }
 
         return $data;
     }
