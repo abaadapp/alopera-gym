@@ -206,4 +206,40 @@ class NutritionFileTest extends TestCase
         $other = $this->club('Other');
         $this->actingAs($this->owner($other))->post(route('club.nutrition.measurements.store', $member->id), ['weight_kg' => 80])->assertNotFound();
     }
+
+    public function test_the_file_page_carries_the_file(): void
+    {
+        $club = $this->club();
+        [$user, $mine] = $this->nutritionist($club);
+        $member = $this->member($club);
+        $sub = $this->nutritionSubscription($club, $member, $mine);
+        $this->actingAs($user)->put(route('club.nutrition.profile', $member->id), ['goal' => 'lose', 'height_cm' => 165]);
+        $this->actingAs($user)->post(route('club.nutrition.measurements.store', $member->id), ['weight_kg' => 82, 'measured_on' => now()->subWeek()->toDateString()]);
+        $this->actingAs($user)->post(route('club.nutrition.measurements.store', $member->id), ['weight_kg' => 80]);
+        $this->actingAs($user)->post(route('club.nutrition.plans.store', $member->id), $this->planForm());
+        $this->actingAs($user)->post(route('club.nutrition.plans.store', $member->id), $this->planForm());
+
+        $this->actingAs($user)->get(route('club.nutrition.show', $sub->id))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Gym/Nutrition/Show')
+            ->where('access', 'write')
+            ->where('profile.goal', 'lose')
+            ->where('profile.height_cm', 165)
+            ->has('measurements', 2)
+            ->where('measurements.0.weight_kg', 82)
+            ->where('measurements.1.bmi', 29.4)
+            ->where('plan.version', 2)
+            ->has('versions', 2)
+            ->where('versions.0.version', 2)
+            ->where('next_session', null)
+            ->where('can_book', true));
+
+        // Her package with this member cancelled only: the file is not hers.
+        $gone = $this->member($club);
+        $cancelled = $this->nutritionSubscription($club, $gone, $mine, PtSubscription::CANCELLED);
+        $this->actingAs($user)->get(route('club.nutrition.show', $cancelled->id))->assertNotFound();
+        // Ended: she reads it, with nothing to change.
+        $ended = $this->nutritionSubscription($club, $this->member($club), $mine, PtSubscription::EXPIRED);
+        $this->actingAs($user)->get(route('club.nutrition.show', $ended->id))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('access', 'read')->where('can_book', false)->where('profile', null));
+    }
 }

@@ -4,8 +4,13 @@ namespace App\Modules\Gym\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Modules\Gym\Http\NutritionPresenter;
+use App\Modules\Gym\Models\NutritionMeasurement;
+use App\Modules\Gym\Models\NutritionPlan;
+use App\Modules\Gym\Models\NutritionProfile;
 use App\Modules\Gym\Models\PtSession;
 use App\Modules\Gym\Models\PtSubscription;
+use App\Modules\Gym\Services\NutritionAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -56,17 +61,53 @@ class NutritionController extends Controller
         ]);
     }
 
+    /**
+     * Her nutrition file (#290), opened through one of the member's packages: the summary, the assessment, the
+     * measurements, the plan and its versions, and the follow-ups of every package of hers with that member, each
+     * with its visit. NutritionAccess decides: nothing (404), read only, or read and write.
+     */
     public function show(Request $request, int $subscription): Response
     {
-        $sub = self::visibleTo($request->user())->with(['member:id,full_name,phone,member_no', 'package:id,name,service,sessions_count,session_minutes', 'trainer:id,name'])
+        $user = $request->user();
+        $sub = self::visibleTo($user)->with(['member:id,full_name,phone,member_no', 'package:id,name,service,sessions_count,session_minutes', 'trainer:id,name'])
             ->findOrFail($subscription);
+        $access = NutritionAccess::level($user, $sub->member_id);
+        abort_if($access === null, 404);
+        $write = $access === NutritionAccess::WRITE;
+
+        $profile = NutritionProfile::where('member_id', $sub->member_id)->first();
+        $height = $profile?->height_cm;
+        $sessions = PtSession::with(['nutritionVisit.plan:id,version'])
+            ->whereIn('pt_subscription_id', self::visibleTo($user)->where('member_id', $sub->member_id)->select('id'))
+            ->orderByDesc('starts_at')->limit(100)->get();
+        $booked = $sessions->where('pt_subscription_id', $sub->id)->whereIn('status', [PtSession::SCHEDULED, PtSession::COMPLETED, PtSession::NO_SHOW])->count();
+        $next = $sessions->where('status', PtSession::SCHEDULED)->sortBy('starts_at')->first();
+        $own = $user->trainer !== null && $sub->trainer_id === $user->trainer->id;
 
         return Inertia::render('Gym/Nutrition/Show', [
-            'subscription' => self::row($sub) + ['session_minutes' => $sub->package?->session_minutes],
-            'sessions' => PtSession::where('pt_subscription_id', $sub->id)->orderByDesc('starts_at')->limit(100)->get()
-                ->map(fn (PtSession $p) => self::followUp($p)),
+            'subscription' => self::row($sub) + ['session_minutes' => $sub->package?->session_minutes, 'member_id' => $sub->member_id],
+            'access' => $access,
+            'profile' => $profile ? $profile->only(['goal', 'conditions', 'sleep_hours', 'water_liters', 'activity_level', 'meals_per_day', 'eating_out', 'height_cm', ...NutritionProfile::ENCRYPTED])
+                + ['updated_at' => $profile->updated_at?->format('Y-m-d H:i')] : null,
+            'measurements' => NutritionMeasurement::where('member_id', $sub->member_id)->orderByDesc('measured_on')->orderByDesc('id')->limit(200)->get()
+                ->reverse()->values()->map(fn (NutritionMeasurement $m) => NutritionPresenter::measurement($m, $height)),
+            'plan' => ($plan = NutritionPlan::with('author:id,name')->where('member_id', $sub->member_id)->orderByDesc('version')->first()) ? NutritionPresenter::plan($plan) : null,
+            'versions' => NutritionPlan::with('author:id,name')->where('member_id', $sub->member_id)->orderByDesc('version')->limit(100)
+                ->get(['id', 'version', 'starts_on', 'created_at', 'created_by'])
+                ->map(fn (NutritionPlan $p) => ['id' => $p->id, 'version' => $p->version, 'starts_on' => $p->starts_on?->toDateString(), 'created_at' => $p->created_at?->format('Y-m-d H:i'), 'author' => $p->author?->name]),
+            'sessions' => $sessions->map(fn (PtSession $p) => self::followUp($p) + ['visit' => $p->nutritionVisit ? [
+                'adherence' => $p->nutritionVisit->adherence,
+                'notes' => $p->nutritionVisit->notes,
+                'measurement_id' => $p->nutritionVisit->measurement_id,
+                'plan_version' => $p->nutritionVisit->plan?->version,
+            ] : null])->values(),
+            'next_session' => $next ? ['id' => $next->id, 'starts_at' => $next->starts_at->format('Y-m-d H:i'), 'started' => $next->starts_at->lte(now())] : null,
             // «تمت / غاب» on her own follow-ups (PtController::close checks it again).
-            'can_close' => $request->user()->can('pt.schedule') || ($request->user()->trainer !== null && $sub->trainer_id === $request->user()->trainer->id),
+            'can_close' => $user->can('pt.schedule') || $own,
+            // «ابدئي الجلسة»: recording the visit (NutritionAccess::canRunSession, checked again on the page).
+            'can_run' => $write && ($user->can('pt.schedule') || $user->can('nutrition.view_all') || $own),
+            'can_book' => $write && $sub->status === PtSubscription::ACTIVE && $booked < (int) $sub->sessions_total,
+            'today' => CarbonImmutable::today()->toDateString(),
         ]);
     }
 
