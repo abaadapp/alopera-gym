@@ -14,6 +14,8 @@ use App\Modules\Gym\Http\Controllers\MemberDocumentController;
 use App\Modules\Gym\Http\Controllers\MemberNoteController;
 use App\Modules\Gym\Http\Controllers\MembershipController;
 use App\Modules\Gym\Http\Controllers\NutritionController;
+use App\Modules\Gym\Http\Controllers\NutritionFileController;
+use App\Modules\Gym\Http\Controllers\NutritionVisitController;
 use App\Modules\Gym\Http\Controllers\PlanController;
 use App\Modules\Gym\Http\Controllers\ProgramController;
 use App\Modules\Gym\Http\Controllers\PtController;
@@ -22,6 +24,7 @@ use App\Modules\Gym\Http\Controllers\ReceptionController;
 use App\Modules\Gym\Http\Controllers\ScheduleController;
 use App\Modules\Gym\Http\Controllers\SessionController;
 use App\Modules\Gym\Http\Controllers\StaffAttendanceController;
+use App\Modules\Gym\Http\Controllers\SubscriptionWizardController;
 use App\Modules\Gym\Http\Controllers\TrainerController;
 use App\Modules\Gym\Http\Controllers\TrainerPanelController;
 use Illuminate\Support\Facades\Route;
@@ -54,6 +57,8 @@ Route::get('/members/{member}/device-enrollment', [MemberDeviceController::class
 Route::post('/members/{member}/device-enrollment', [MemberDeviceController::class, 'store'])->middleware(['can:members.manage', 'throttle:20,1'])->name('members.device-enrollment.store');
 Route::post('/members/{member}/device-access', [MemberDeviceController::class, 'access'])->middleware(['can:members.manage', 'throttle:20,1'])->name('members.device-access');
 Route::post('/members/{member}/device-reenroll', [MemberDeviceController::class, 'reenroll'])->middleware(['can:members.manage', 'throttle:20,1'])->name('members.device-reenroll');
+Route::post('/members/{member}/device-remove', [MemberDeviceController::class, 'remove'])->middleware(['can:members.manage', 'throttle:20,1'])->name('members.device-remove');
+Route::post('/members/{member}/device-remove/cancel', [MemberDeviceController::class, 'cancelRemove'])->middleware(['can:members.manage', 'throttle:20,1'])->name('members.device-remove-cancel');
 Route::post('/members/{member}/enroll', [MemberController::class, 'enroll'])->middleware('can:members.manage')->name('members.enroll');
 Route::post('/members/{member}/rotate-qr', [MemberController::class, 'rotateQr'])->middleware('can:members.manage')->name('members.rotate-qr');
 
@@ -76,6 +81,9 @@ Route::post('/memberships/{membership}/resume', [MembershipController::class, 'r
 Route::post('/memberships/{membership}/cancel', [MembershipController::class, 'cancel'])->middleware('can:memberships.cancel')->name('memberships.cancel');
 Route::post('/memberships/{membership}/upgrade', [MembershipController::class, 'upgrade'])->middleware('can:memberships.upgrade')->name('memberships.upgrade');
 Route::post('/membership-links/{checkout}/cancel', [MembershipController::class, 'cancelLink'])->middleware('can:memberships.sell')->name('memberships.link.cancel');
+// «اشتراك جديد»: a subscriber (picked, or registered with the sale), a plan and the whole payment, in one guided step.
+Route::get('/subscriptions/new', [SubscriptionWizardController::class, 'create'])->middleware('can:memberships.sell')->name('subscriptions.create');
+Route::post('/subscriptions', [SubscriptionWizardController::class, 'store'])->middleware('can:memberships.sell')->name('subscriptions.store');
 
 // The plans' list is read with plans.view too (reception, trainers); changing them stays plans.manage.
 Route::get('/plans', [PlanController::class, 'index'])->middleware('can:plans.records')->name('plans.index');
@@ -137,6 +145,15 @@ Route::post('/pt-sessions/{ptSession}/close', [PtController::class, 'close'])->m
 // scoped in the query; one outside her scope is 404.
 Route::get('/nutrition', [NutritionController::class, 'index'])->middleware('can:nutrition.access')->name('nutrition.index');
 Route::get('/nutrition/{subscription}', [NutritionController::class, 'show'])->whereNumber('subscription')->middleware('can:nutrition.access')->name('nutrition.show');
+// Her file (#290): written by whoever NutritionAccess lets write it (404 without access, 403 read-only).
+Route::put('/nutrition/members/{member}/profile', [NutritionFileController::class, 'saveProfile'])->whereNumber('member')->middleware('can:nutrition.access')->name('nutrition.profile');
+Route::post('/nutrition/members/{member}/measurements', [NutritionFileController::class, 'storeMeasurement'])->whereNumber('member')->middleware('can:nutrition.access')->name('nutrition.measurements.store');
+Route::post('/nutrition/members/{member}/plans', [NutritionFileController::class, 'storePlan'])->whereNumber('member')->middleware('can:nutrition.access')->name('nutrition.plans.store');
+Route::get('/nutrition/plans/{plan}/print', [NutritionFileController::class, 'printPlan'])->whereNumber('plan')->middleware('can:nutrition.access')->name('nutrition.plans.print');
+// «ابدئي الجلسة»: record the follow-up's visit and close it; and her own bookings, for her own packages only.
+Route::get('/nutrition/sessions/{ptSession}', [NutritionVisitController::class, 'create'])->middleware('can:nutrition.access')->name('nutrition.visit.create');
+Route::post('/nutrition/sessions/{ptSession}', [NutritionVisitController::class, 'store'])->middleware('can:nutrition.access')->name('nutrition.visit.store');
+Route::post('/nutrition/{subscription}/sessions', [NutritionVisitController::class, 'book'])->whereNumber('subscription')->middleware('can:nutrition.access')->name('nutrition.book');
 
 // ─── Access ────────────────────────────────────────────────────────────
 Route::get('/checkins', [CheckInController::class, 'index'])->middleware('can:checkin.view')->name('checkins.index');

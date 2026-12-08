@@ -60,12 +60,13 @@ export interface SharedProps {
     modules: { sales: boolean; inventory: boolean };
     /** Upload limits in KB: one image, and one request (what the server accepts at once). */
     media?: { max_image_kb: number; max_request_kb: number; direct?: boolean; optimize?: import('@/lib/image-prep').OptimizePlan | null };
-    member: { id: number; name: string; member_no: string } | null;
+    /** nutrition: «تغذيتي» shows in her portal (#290). */
+    member: { id: number; name: string; member_no: string; nutrition?: boolean } | null;
     /** The club panel's bell; null outside the club panel. */
     notifications: { unread: number; items: StaffNotification[] } | null;
     /** Backups that cannot be relied on (App\Core\Backup\BackupHealth), for whoever manages them; null otherwise. */
     backupAlert?: BackupAlert | null;
-    flash: { success: string | null; error: string | null; token: string | null; password?: string | null; webhook_token?: string | null; id: string | null };
+    flash: { success: string | null; error: string | null; warning?: string | null; token: string | null; password?: string | null; webhook_token?: string | null; id: string | null };
     errors: Record<string, string>;
     [key: string]: unknown;
 }

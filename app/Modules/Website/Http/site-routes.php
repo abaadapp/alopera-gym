@@ -85,6 +85,7 @@ Route::prefix('portal')->name('portal.')->group(function () {
         Route::post('/invoices/{invoice}/pay', [PortalController::class, 'pay'])->name('invoices.pay');
         Route::post('/checkout/pay', [PortalController::class, 'payCheckout'])->name('checkout.pay');
         Route::get('/classes', [PortalController::class, 'classes'])->name('classes');
+        Route::get('/nutrition', [PortalController::class, 'nutrition'])->name('nutrition');
         Route::post('/classes/{session}/book', [PortalController::class, 'book'])->name('classes.book');
         Route::post('/bookings/{booking}/cancel', [PortalController::class, 'cancelBooking'])->name('bookings.cancel');
         Route::get('/profile', [PortalController::class, 'profile'])->name('profile');
