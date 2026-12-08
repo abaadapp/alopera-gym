@@ -8,7 +8,7 @@ import { ChartCard, Figure, Kpi, TableCard, useFormats, type Metric } from './pa
 const STATUS: Record<string, ['مسودة' | 'معتمدة' | 'مصروفة', 'gray' | 'blue' | 'green']> = { draft: ['مسودة', 'gray'], approved: ['معتمدة', 'blue'], paid: ['مصروفة', 'green'] };
 
 type Run = { id: number; number: string; label: string; period: string; status: string; employees: number; paid_count: number; gross: string; deductions: string; net: string; paid: string; unpaid: string };
-type Item = { id: number; name: string; job_title: string | null; attendance_days: number | null; basic: string; allowances: string; overtime: string; deductions: string; net: string; method: string; paid_at: string | null };
+type Item = { id: number; name: string; job_title: string | null; attendance_days: number | null; basic: string; allowances: string; overtime: string; commission: string; bonuses: string; deductions: string; net: string; method: string; paid_at: string | null };
 export interface Payroll { comparison: Record<string, Metric>; runs: Run[]; run: Run | null; items: Item[]; options: { run: number | null } }
 
 /** The address of this report with one filter changed (the run picked), the rest kept. */
@@ -61,7 +61,7 @@ export function PayrollBody({ data }: { data: Payroll }) {
             </div>
             {data.run && (
                 <TableCard className="mt-4" title={`كشف رواتب ${data.run.label}`} subtitle={`${data.run.paid_count} من ${data.run.employees} صُرف لهم`} empty="لا موظفين في هذه المسيرة"
-                    head={['الموظف', 'أيام الحضور', 'الأساسي', 'البدلات', 'الإضافي', 'الخصومات', 'الصافي', 'الصرف']}>
+                    head={['الموظف', 'أيام الحضور', 'الأساسي', 'البدلات', 'الإضافي', 'العمولة', 'المكافأة', 'الخصومات', 'الصافي', 'الصرف']}>
                     {data.items.map((i) => (
                         <tr key={i.id}>
                             <td><span className="font-medium">{i.name}</span>{i.job_title && <span className="block text-xs text-muted">{i.job_title}</span>}</td>
@@ -69,6 +69,8 @@ export function PayrollBody({ data }: { data: Payroll }) {
                             <td className="num">{f.money(i.basic)}</td>
                             <td className="num">{f.money(i.allowances)}</td>
                             <td className="num">{f.money(i.overtime)}</td>
+                            <td className="num">{f.money(i.commission)}</td>
+                            <td className="num">{f.money(i.bonuses)}</td>
                             <td className="num text-red-600">{f.money(i.deductions)}</td>
                             <td className="num font-semibold">{f.money(i.net)}</td>
                             <td>{i.paid_at ? <Badge tone="green">صُرف {date(i.paid_at)}</Badge> : <Badge tone="amber">{i.method} · لم يُصرف</Badge>}</td>

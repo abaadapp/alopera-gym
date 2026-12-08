@@ -119,7 +119,9 @@ class SupplierBillController extends Controller
         $b = $supplierBill->load(['supplier', 'order:id,number,total,status', 'payments.account:id,name', 'payments.creator:id,name', 'creator:id,name', 'approver:id,name']);
 
         return Inertia::render('Inventory/Purchases/BillShow', [
-            'bill' => $this->row($b) + [
+            // Merged, not added: the page's fuller entries (the order with its total and what was received) replace the
+            // list row's short ones — `+` would keep the row's order, its number alone.
+            'bill' => array_merge($this->row($b), [
                 'subtotal' => $b->subtotal, 'discount' => $b->discount, 'tax' => $b->tax, 'notes' => $b->notes, 'reason' => $b->reason,
                 'by' => $b->creator?->name, 'approver' => $b->approver?->name, 'approved_at' => $b->approved_at?->format('Y-m-d H:i'),
                 'order' => $b->order ? $b->order->only('id', 'number', 'total') + ['received' => SupplierBillService::receivedValue($b->order)] : null,
@@ -129,7 +131,7 @@ class SupplierBillController extends Controller
                     'receipt' => $p->receipt_path ? ['name' => $p->receipt_name, 'url' => route('club.purchases.payments.receipt', $p->id)] : null,
                     'paid_on' => $p->paid_on->toDateString(), 'account' => $p->account?->name, 'by' => $p->creator?->name, 'reversed' => $p->reversed_at !== null,
                 ]),
-            ],
+            ]),
             'accounts' => request()->user()->can('purchases.pay') ? Account::money()->postable()->whereIn('kind', Account::PAYING_KINDS)->orderBy('code')->get(['id', 'name', 'kind']) : [],
             // The purchase invoice as it is printed, beside its details (as a sale shows its invoice).
             'paper' => Papers::for('supplier_bill', $b)->toArray(),

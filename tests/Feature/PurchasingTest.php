@@ -186,6 +186,33 @@ class PurchasingTest extends TestCase
             ->where('paper.type', 'purchase_order')->where('paper.html', fn ($html) => str_contains($html, $order->number)));
     }
 
+    /** QA FIN-03: the bill's page set its order beside it — ordered and received — not the order's number alone. */
+    public function test_a_bill_page_shows_its_orders_total_and_what_was_received(): void
+    {
+        $club = $this->club();
+        [$supplier, $water, $khoud] = $this->setup2($club);
+        $order = $this->order($club, $supplier, $water, $khoud);
+        $this->asTenant($club, fn () => app(PurchaseService::class)->approve($order));
+        $owner = $this->owner($club);
+        $item = $order->items->first();
+        // Two of the five cartons arrived and were approved.
+        $this->actingAs($owner)->post(route('club.purchases.receive', $order), ['lines' => [$item->id => ['quantity' => 2]], 'received_on' => now()->toDateString(), 'approve' => true])->assertSessionHasNoErrors();
+        $received = $this->asTenant($club, fn () => GoodsReceipt::sole()->total);
+        $this->assertGreaterThan(0, (float) $received);
+
+        $this->actingAs($owner)->post(route('club.purchases.bills.store'), ['supplier_id' => $supplier->id, 'purchase_order_id' => $order->id, 'reference' => 'B-1', 'issue_date' => now()->toDateString(), 'subtotal' => 25, 'tax' => 1.25])->assertSessionHasNoErrors();
+        $bill = $this->asTenant($club, fn () => SupplierBill::sole());
+
+        $this->actingAs($owner)->get(route('club.purchases.bills.show', $bill))->assertOk()->assertInertia(fn ($page) => $page
+            ->where('bill.order.id', $order->id)->where('bill.order.number', $order->number)
+            ->where('bill.order.total', '26.250')->where('bill.order.received', $received)
+            ->where('bill.total', '26.250'));
+        // A bill with no order says so.
+        $this->actingAs($owner)->post(route('club.purchases.bills.store'), ['supplier_id' => $supplier->id, 'reference' => 'CASH-1', 'issue_date' => now()->toDateString(), 'subtotal' => 4])->assertSessionHasNoErrors();
+        $direct = $this->asTenant($club, fn () => SupplierBill::where('reference', 'CASH-1')->sole());
+        $this->actingAs($owner)->get(route('club.purchases.bills.show', $direct))->assertOk()->assertInertia(fn ($page) => $page->where('bill.order', null));
+    }
+
     public function test_purchasing_screens_follow_each_steps_permission_and_stay_in_their_club(): void
     {
         $club = $this->club();

@@ -171,7 +171,9 @@ class MoneyAccountController extends Controller
         // Money leaves a cash box or a bank only while it holds it, one payment out of it at a time (AccountFunds).
         SubmittedOnce::run($data['client_key'] ?? null, 'money-transfer', fn () => app(AccountFunds::class)->exclusive($from, fn () => DB::transaction(function () use ($data, $from, $to, $audit) {
             app(AccountFunds::class)->covers($from, $data['amount'], 'amount');
-            $entry = $this->ledger->post(['date' => $data['date'], 'description' => "تحويل من {$from->name} إلى {$to->name}".(filled($data['note'] ?? null) ? " — {$data['note']}" : '')], [
+            // A transfer, not a manual entry: labelled and filtered as one, and undone by an opposite transfer (which checks
+            // the funds), never reversed from the journal.
+            $entry = $this->ledger->post(['date' => $data['date'], 'source_type' => 'transfer', 'description' => "تحويل من {$from->name} إلى {$to->name}".(filled($data['note'] ?? null) ? " — {$data['note']}" : '')], [
                 ['account' => $to, 'debit' => $data['amount']],
                 ['account' => $from, 'credit' => $data['amount']],
             ]);
