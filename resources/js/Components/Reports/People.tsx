@@ -222,7 +222,7 @@ export interface StaffAttendance {
     summary: { user: string; days: number; hours: number; open: number; records: number }[];
     records: Paginated<StaffRecord>;
     staff: { id: number; name: string }[];
-    options: { user_id: number | null };
+    options: { employee_id: number | null };
 }
 
 /** حضور الموظفين (punching stays in its section). */

@@ -4,6 +4,7 @@ namespace App\Modules\Gym\Models;
 
 use App\Core\Tenancy\BelongsToTenant;
 use App\Models\User;
+use App\Modules\Payroll\Models\Employee;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -82,6 +83,19 @@ class DeviceCommand extends Model
 
     protected $guarded = ['id', 'tenant_id'];
 
+    /**
+     * A row written with only the account (older code, imports, the demo) is given the account's employee file, so
+     * whatever reads by file (2026-12-08) still sees it.
+     */
+    protected static function booted(): void
+    {
+        static::creating(function (self $row) {
+            if ($row->employee_id === null && $row->user_id !== null) {
+                $row->employee_id = Employee::where('user_id', $row->user_id)->value('id');
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return ['sent_at' => 'datetime', 'finished_at' => 'datetime', 'return_code' => 'integer', 'overwrite' => 'boolean'];
@@ -98,6 +112,12 @@ class DeviceCommand extends Model
     }
 
     /** A staff member's sign-in account, for her own commands (2026-12-05). */
+    /** The staff member's employee file (2026-12-08): her commands are by file, with or without an account. */
+    public function employee(): BelongsTo
+    {
+        return $this->belongsTo(Employee::class);
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

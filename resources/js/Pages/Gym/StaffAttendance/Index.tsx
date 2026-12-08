@@ -10,8 +10,8 @@ type Row = { id: number; user: string | null; method: string; device: string | n
 
 const METHODS: Record<string, string> = { manual: 'يدوي من اللوحة', fingerprint: 'بصمة', face: 'الوجه', palm: 'كف اليد', device: 'جهاز البوابة', card: 'بطاقة', pin: 'رمز PIN' };
 
-export default function StaffAttendanceIndex({ rows, stats, staff, filters, period }: { rows: Paginated<Row>; stats: { hours: number; open: number }; staff: Option[]; filters: { user_id: number | null }; period: Period }) {
-    const userId = filters.user_id ? String(filters.user_id) : '';
+export default function StaffAttendanceIndex({ rows, stats, staff, filters, period }: { rows: Paginated<Row>; stats: { hours: number; open: number }; staff: Option[]; filters: { employee_id: number | null }; period: Period }) {
+    const employeeId = filters.employee_id ? String(filters.employee_id) : '';
     const columns: Column<Row>[] = [
         { key: 'user', header: 'الموظف', cell: (r) => <span className="font-medium">{r.user ?? '—'}</span> },
         { key: 'date', header: 'التاريخ', cell: (r) => date(r.date) },
@@ -37,14 +37,14 @@ export default function StaffAttendanceIndex({ rows, stats, staff, filters, peri
                 subtitle="حضور الموظفين من أجهزة البصمة والتسجيل اليدوي — منفصل عن دخول الأعضاء"
                 actions={
                     <>
-                        <Button variant="outline" href={route('club.reports.show', { report: 'staff-attendance', ...periodParams(period), ...(userId ? { user_id: userId } : {}) })} icon={<BarChart3 className="size-4" />}>تقرير الحضور</Button>
+                        <Button variant="outline" href={route('club.reports.show', { report: 'staff-attendance', ...periodParams(period), ...(employeeId ? { employee_id: employeeId } : {}) })} icon={<BarChart3 className="size-4" />}>تقرير الحضور</Button>
                         <Button icon={<LogIn className="size-4" />} onClick={() => router.post(route('club.staff-attendance.punch'), {}, { preserveScroll: true })}>تسجيل حضوري/انصرافي</Button>
                     </>
                 }
             />
 
             {/* The same period as every screen, under the title and over what it counts; the employee is the list's filter. */}
-            <PeriodTabs period={period} params={{ user_id: filters.user_id }} />
+            <PeriodTabs period={period} params={{ employee_id: filters.employee_id }} />
 
             <div className="mb-4 grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 <StatCard label="سجلات الفترة" value={number(rows.total)} icon={<UserRoundCheck className="size-5" />} />
@@ -57,9 +57,9 @@ export default function StaffAttendanceIndex({ rows, stats, staff, filters, peri
                     rows={rows.data}
                     columns={columns}
                     rowKey={(r) => r.id}
-                    params={{ ...periodParams(period), user_id: filters.user_id }}
+                    params={{ ...periodParams(period), employee_id: filters.employee_id }}
                     pagination={rows as PageMeta}
-                    filters={[{ param: 'user_id', label: 'الموظف', options: staff.map((s) => ({ value: String(s.id), label: s.name })) }]}
+                    filters={[{ param: 'employee_id', label: 'الموظف', options: staff.map((s) => ({ value: String(s.id), label: s.name })) }]}
                     empty="لا سجلات في هذه الفترة"
                 />
             </Card>

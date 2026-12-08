@@ -202,7 +202,7 @@ function ReportFilters({ kind, data, option, go, branch, compareRow }: { kind: s
         const d = data as unknown as StaffAttendance;
         own = (
             <Captioned label="الموظف">
-                <Select value={d.options.user_id ?? ''} onChange={(e) => go({ user_id: e.target.value || null })}>
+                <Select value={d.options.employee_id ?? ''} onChange={(e) => go({ employee_id: e.target.value || null })}>
                     <option value="">الكل</option>
                     {d.staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </Select>
