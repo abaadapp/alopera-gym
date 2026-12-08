@@ -53,6 +53,10 @@ class RoleController extends Controller
         if ($role->is_locked) {
             return back()->with('error', 'دور المالك لا يمكن تعديله.');
         }
+        // Nobody widens or narrows the role they work under: that is for whoever gave it to them (the owner).
+        if ($request->user()->role_id === $role->id && ! $request->user()->isOwner()) {
+            abort(403, 'لا تعدّل صلاحيات الدور الذي تعمل به.');
+        }
         $data = $this->validated($request);
         // Only the permissions this user holds change; any other permission on the role stays as it was. Read again under
         // its lock: an edit at the same moment as the owner's (taking plans.manage off the role) works from what the

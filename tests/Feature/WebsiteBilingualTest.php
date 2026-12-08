@@ -115,7 +115,7 @@ class WebsiteBilingualTest extends TestCase
         $en = $this->get('https://aloperagym.om/en/plans')->assertOk();
         $this->assertSame('/en/plans', $en->viewData('page')['url']);
         $en->assertInertia(fn (AssertableInertia $p) => $p->where('seo.canonical', 'https://aloperagym.om/en/plans')
-            ->where('seo.alternates', ['ar' => 'https://aloperagym.om/plans', 'en' => 'https://aloperagym.om/en/plans']));
+            ->where('seo.alternates', ['ar' => 'https://aloperagym.om/plans', 'en' => 'https://aloperagym.om/en/plans', 'ur' => 'https://aloperagym.om/ur/plans']));
         $en->assertSee('<link rel="alternate" hreflang="ar" href="https://aloperagym.om/plans">', false)
             ->assertSee('<link rel="alternate" hreflang="en" href="https://aloperagym.om/en/plans">', false)
             ->assertSee('<link rel="alternate" hreflang="x-default" href="https://aloperagym.om/plans">', false)

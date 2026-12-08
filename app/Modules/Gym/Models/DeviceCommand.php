@@ -31,6 +31,12 @@ class DeviceCommand extends Model
     /** The words that differ for a staff member's commands (user_id instead of member_id). */
     public const STAFF_KINDS = ['user' => 'إضافة الموظف إلى الجهاز'];
 
+    /** The words for a face or finger taken again over the old one (overwrite, «إعادة تعيين البصمة»). */
+    public const RESET_KINDS = ['enroll_face' => 'إعادة تسجيل الوجه', 'enroll_finger' => 'إعادة تسجيل بصمة الإصبع'];
+
+    /** What «إعادة تعيين البصمة» takes again: the face, the finger, or both, in the order they are sent. */
+    public const RESET_PARTS = ['face' => ['enroll_face'], 'finger' => ['enroll_finger'], 'both' => ['enroll_face', 'enroll_finger']];
+
     /** The commands of an enrollment, in order. */
     public const ENROLLMENT = ['user', 'enroll_face', 'enroll_finger'];
 
@@ -78,7 +84,7 @@ class DeviceCommand extends Model
 
     protected function casts(): array
     {
-        return ['sent_at' => 'datetime', 'finished_at' => 'datetime', 'return_code' => 'integer'];
+        return ['sent_at' => 'datetime', 'finished_at' => 'datetime', 'return_code' => 'integer', 'overwrite' => 'boolean'];
     }
 
     public function device(): BelongsTo

@@ -35,12 +35,12 @@ class PortalController extends Controller
 {
     use RendersSite;
 
-    /** A membership as the portal shows it: on the English portal its plan's English name, when written. @return array<string, mixed> */
+    /** A membership as the portal shows it: on the English or Urdu portal its plan's name in that language, when written. @return array<string, mixed> */
     private function membership(Membership $m): array
     {
         $row = GymPresenter::membership($m);
-        if (SiteLanguage::isEnglish() && ($english = MembershipPlan::withTrashed()->whereKey($m->membership_plan_id)->value('name_en'))) {
-            $row['plan'] = $english;
+        if (SiteLanguage::isPrefixed() && ($plan = MembershipPlan::withTrashed()->whereKey($m->membership_plan_id)->first(['name', 'name_en', 'name_ur']))) {
+            $row['plan'] = SiteLanguage::pick($row['plan'] ?? $plan->name, $plan->name_en, $plan->name_ur);
         }
 
         return $row;
@@ -70,7 +70,7 @@ class PortalController extends Controller
                 ->map(fn ($b) => ['id' => $b->id, 'session' => GymPresenter::siteSession($b->session)]),
             // A membership bought online whose payment did not go through: nothing is sold yet; she may pay it here.
             'checkout' => ($checkout = MembershipCheckouts::openFor($member)) && $checkout->invoice ? [
-                'plan' => SiteLanguage::pick($checkout->plan?->name, $checkout->plan?->name_en) ?? $checkout->plan?->name,
+                'plan' => SiteLanguage::pick($checkout->plan?->name, $checkout->plan?->name_en, $checkout->plan?->name_ur) ?? $checkout->plan?->name,
                 'amount' => $checkout->invoice->total,
                 'currency' => $checkout->invoice->currency,
             ] : null,
@@ -175,7 +175,7 @@ class PortalController extends Controller
                 ? GymPresenter::membership($m) : null,
             'cutoffHours' => (int) $tenant->setting('booking_cancel_cutoff_hours', 3),
             'history' => Booking::with('session.program:id,name,name_en')->where('member_id', $member->id)->latest('id')->limit(20)->get()
-                ->map(fn ($b) => ['id' => $b->id, 'status' => $b->status, 'program' => SiteLanguage::pick($b->session?->program?->name, $b->session?->program?->name_en), 'starts_at' => $b->session?->starts_at->format('Y-m-d H:i')]),
+                ->map(fn ($b) => ['id' => $b->id, 'status' => $b->status, 'program' => SiteLanguage::pick($b->session?->program?->name, $b->session?->program?->name_en, $b->session?->program?->name_ur), 'starts_at' => $b->session?->starts_at->format('Y-m-d H:i')]),
         ], __('حجز الحصص'));
     }
 

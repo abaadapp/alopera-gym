@@ -75,6 +75,7 @@ class MembershipPlan extends Model
             'signup_fee' => 'decimal:3',
             'features' => 'array',
             'features_en' => 'array',
+            'features_ur' => 'array',
             'freeze_allowed' => 'boolean',
             'is_public' => 'boolean',
             'is_featured' => 'boolean',
@@ -166,15 +167,12 @@ class MembershipPlan extends Model
         return $end->subDay();
     }
 
-    /** The plan's length in the website's language: «3 أشهر» on the Arabic site, "3 months" on the English one. */
+    /** The plan's length in the website's language: «3 أشهر» on the Arabic site, "3 months" on the English one, «3 مہینے» on the Urdu one. */
     public function siteDurationLabel(): string
     {
-        if (! SiteLanguage::isEnglish()) {
-            return $this->durationLabel();
-        }
-        $n = (int) $this->duration_value;
-
-        return $n.' '.$this->duration_unit.($n === 1 ? '' : 's');
+        return SiteLanguage::current() === SiteLanguage::DEFAULT
+            ? $this->durationLabel()
+            : SiteLanguage::count((int) $this->duration_value, (string) $this->duration_unit, $this->durationLabel());
     }
 
     /** Arabic number agreement: «شهر»، «شهران»، «3 أشهر»، «12 شهرًا»; «ساعة»، «ساعتان»، «3 ساعات»، «11 ساعة». */
