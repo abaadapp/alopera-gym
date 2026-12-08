@@ -6,6 +6,7 @@ use App\Core\Tenancy\BelongsToTenant;
 use App\Core\Tenancy\BranchOwned;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class PtSession extends Model implements BranchOwned
 {
@@ -54,5 +55,11 @@ class PtSession extends Model implements BranchOwned
     public function member(): BelongsTo
     {
         return $this->belongsTo(Member::class)->withTrashed();
+    }
+
+    /** The nutrition visit recorded on this follow-up (#290), when one was. */
+    public function nutritionVisit(): HasOne
+    {
+        return $this->hasOne(NutritionVisit::class, 'pt_session_id');
     }
 }

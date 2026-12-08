@@ -38,7 +38,7 @@ export const NAV: NavGroup[] = [
     },
     {
         sections: [
-            { label: 'المشتركين', icon: Users, tabs: [{ label: 'المشتركين', route: 'club.members.index', permission: 'members.view', match: 'club.members.*' }] },
+            { label: 'المشتركين', icon: Users, tabs: [{ label: 'المشتركين', route: 'club.members.index', permission: 'members.view', match: ['club.members.*', 'club.subscriptions.*'] }] },
             {
                 label: 'العضويات والباقات',
                 icon: Ticket,
@@ -294,7 +294,7 @@ export type PhoneTab = { label: string; icon: LucideIcon; route: string; permiss
 const PHONE_TABS = {
     dashboard: { label: 'الرئيسية', icon: LayoutGrid, route: 'club.dashboard', permission: 'dashboard.view' },
     reception: { label: 'الاستقبال', icon: ScanLine, route: 'club.reception', permission: 'checkin.perform' },
-    members: { label: 'المشتركين', icon: Users, route: 'club.members.index', permission: 'members.view', match: 'club.members.*' },
+    members: { label: 'المشتركين', icon: Users, route: 'club.members.index', permission: 'members.view', match: ['club.members.*', 'club.subscriptions.*'] },
     pos: { label: 'نقطة البيع', icon: Store, route: 'club.pos.index', permission: 'pos.sell', match: 'club.pos.*', module: 'sales' },
     checkins: { label: 'سجل الدخول', icon: DoorOpen, route: 'club.checkins.index', permission: 'checkin.view', match: 'club.checkins.*' },
     trainer: { label: 'حصصي', icon: CalendarCheck, route: 'club.trainer', permission: 'classes.view', match: 'club.trainer.*', roleKey: 'trainer' },

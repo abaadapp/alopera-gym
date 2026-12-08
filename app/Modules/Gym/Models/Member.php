@@ -125,20 +125,28 @@ class Member extends Authenticatable implements Billable
         return $this->hasMany(Membership::class);
     }
 
-    /** The membership that currently grants access, if any. */
+    /**
+     * The membership that currently grants access, if any.
+     *
+     * The status filter goes inside ofMany()'s closure: Laravel builds the MAX() subquery from a fresh query, so a
+     * where() on the relation itself would only filter its outer row. A paid renewal (scheduled, ending later) then
+     * won the MAX(ends_on), was filtered out, and the member showed no membership at all.
+     */
     public function currentMembership(): HasOne
     {
-        return $this->hasOne(Membership::class)
-            ->whereIn('status', [Membership::ACTIVE, Membership::FROZEN])
-            ->latestOfMany('ends_on');
+        return $this->hasOne(Membership::class)->ofMany(
+            ['ends_on' => 'max', 'id' => 'max'],
+            fn ($q) => $q->whereIn('gym_memberships.status', [Membership::ACTIVE, Membership::FROZEN]),
+        );
     }
 
     /** A sold membership not running yet (awaiting payment or a future start) — for display in lists. */
     public function upcomingMembership(): HasOne
     {
-        return $this->hasOne(Membership::class)
-            ->whereIn('status', [Membership::PENDING, Membership::SCHEDULED])
-            ->latestOfMany();
+        return $this->hasOne(Membership::class)->ofMany(
+            ['id' => 'max'],
+            fn ($q) => $q->whereIn('gym_memberships.status', [Membership::PENDING, Membership::SCHEDULED]),
+        );
     }
 
     public function bookings(): HasMany
@@ -154,6 +162,22 @@ class Member extends Authenticatable implements Billable
     public function documents(): HasMany
     {
         return $this->hasMany(MemberDocument::class);
+    }
+
+    /** The nutrition file (#290): her assessment, measurements and plan versions. */
+    public function nutritionProfile(): HasOne
+    {
+        return $this->hasOne(NutritionProfile::class);
+    }
+
+    public function nutritionMeasurements(): HasMany
+    {
+        return $this->hasMany(NutritionMeasurement::class);
+    }
+
+    public function nutritionPlans(): HasMany
+    {
+        return $this->hasMany(NutritionPlan::class);
     }
 
     public function notesLog(): HasMany

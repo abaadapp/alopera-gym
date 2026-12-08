@@ -92,7 +92,8 @@ class PosController extends Controller
         $data = $request->validate([
             'items' => ['nullable', 'array', 'max:100'],
             'items.*.product_id' => ['required', TenantRule::exists('products')],
-            'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:10000'],
+            // Whole pieces: the till counts them one by one (a fraction of a piece is never sold).
+            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:10000'],
             'items.*.addons' => ['nullable', 'array', 'max:30'],
             'items.*.addons.*.addon_id' => ['required', 'integer', TenantRule::exists('product_addons')],
             'items.*.addons.*.quantity' => ['required', 'integer', 'min:1', 'max:20'],

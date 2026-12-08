@@ -35,6 +35,8 @@ class ClassSession extends Model implements BranchOwned
             'starts_at' => 'immutable_datetime',
             'slot_starts_at' => 'immutable_datetime',
             'ends_at' => 'immutable_datetime',
+            'capacity' => 'integer',
+            'booked_count' => 'integer',
         ];
     }
 

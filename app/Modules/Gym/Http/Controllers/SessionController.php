@@ -92,7 +92,7 @@ class SessionController extends Controller
             'room' => ['nullable', 'string', 'max:60'],
         ]);
         $start = CarbonImmutable::parse($data['starts_at']);
-        $end = $start->addMinutes($data['duration_minutes']);
+        $end = $start->addMinutes((int) $data['duration_minutes']);
 
         DB::transaction(function () use ($data, $start, $end) {
             app(ScheduleService::class)->assertTrainerFreeForSession($data['trainer_id'] ?? null, $start, $end);
@@ -103,7 +103,7 @@ class SessionController extends Controller
                 'trainer_id' => $data['trainer_id'] ?? null,
                 'starts_at' => $start,
                 'ends_at' => $end,
-                'capacity' => $data['capacity'],
+                'capacity' => (int) $data['capacity'],
                 'room' => $data['room'] ?? null,
             ]);
         });
