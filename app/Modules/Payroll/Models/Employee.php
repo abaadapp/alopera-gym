@@ -8,6 +8,8 @@ use App\Core\Tenancy\BranchOwned;
 use App\Core\Tenancy\OwnedByBranch;
 use App\Models\Branch;
 use App\Models\User;
+use App\Modules\Gym\Models\DeviceCommand;
+use App\Modules\Gym\Models\StaffAttendance;
 use App\Modules\Gym\Models\Trainer;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -31,6 +33,22 @@ class Employee extends Model implements BranchOwned
 
     /** Fields only payroll.salaries may read or change. */
     public const CONFIDENTIAL = ['basic_salary', 'allowances', 'training_commission', 'nutrition_commission', 'payment_method', 'bank_name', 'iban', 'account_number'];
+
+    /**
+     * Attendance and door commands are the file's (2026-12-08). When a file is given a sign-in account — at creation or
+     * later — what that account recorded before without a file comes to it, so nothing it punched drops out of the file,
+     * the payroll or the reports, and a day it left open closes on its next punch.
+     */
+    protected static function booted(): void
+    {
+        static::saved(function (self $employee) {
+            if ($employee->user_id && ($employee->wasRecentlyCreated || $employee->wasChanged('user_id'))) {
+                foreach ([StaffAttendance::class, DeviceCommand::class] as $model) {
+                    $model::where('user_id', $employee->user_id)->whereNull('employee_id')->update(['employee_id' => $employee->id]);
+                }
+            }
+        });
+    }
 
     protected function casts(): array
     {

@@ -14,6 +14,7 @@ use App\Modules\Gym\Models\ClassSession;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Models\StaffAttendance;
+use App\Modules\Payroll\Models\Employee;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Auth;
@@ -230,8 +231,12 @@ final class AccessControlService
     /**
      * Who does this credential belong to? QR codes carry the member's token;
      * cards, fingerprints and PINs are looked up in the credential table.
+     *
+     * Staff (2026-12-08): an employee file, or an account. A number linked to an account that has a file is that file's,
+     * so her attendance stays hers even when the account is switched off. Someone whose service ended is nobody here:
+     * her punch is not attendance.
      */
-    public function resolve(string $type, string $identifier): Member|User|null
+    public function resolve(string $type, string $identifier): Member|User|Employee|null
     {
         $identifier = trim($identifier);
         if ($identifier === '') {
@@ -247,25 +252,42 @@ final class AccessControlService
             return null;
         }
 
-        return $credential->holder_type === 'user'
-            ? User::ofTenant($this->tenants->require()->id)->where('is_active', true)->find($credential->holder_id)
-            : Member::find($credential->holder_id);
+        if ($credential->holder_type === 'employee') {
+            return Employee::where('status', '!=', 'terminated')->find($credential->holder_id);
+        }
+        if ($credential->holder_type === 'user') {
+            $file = Employee::where('user_id', $credential->holder_id)->first();
+            if ($file) {
+                return $file->status === 'terminated' ? null : $file;
+            }
+
+            return User::ofTenant($this->tenants->require()->id)->where('is_active', true)->find($credential->holder_id);
+        }
+
+        return Member::find($credential->holder_id);
     }
 
     /**
-     * Staff clock in / out by alternating punches within the day. Punches are serialised per person (her user row
-     * is locked), and a punch within the duplicate window of her last one — a double scan on the reader — is
-     * ignored, so it can neither open a second record nor clock her out the moment she clocked in.
+     * Staff clock in / out by alternating punches within the day. Punches are serialised per person (her employee file,
+     * or her account when she has no file, is locked), and a punch within the duplicate window of her last one — a
+     * double scan on the reader — is ignored, so it can neither open a second record nor clock her out the moment she
+     * clocked in.
+     *
+     * The attendance is the employee file's (2026-12-08): an account with a file punches for its file, so the panel and
+     * the door device toggle the same day; only an account with no file (the owner, say) punches on the account.
      */
-    public function staffPunch(User $user, ?AccessDevice $device = null, string $method = 'manual', ?CarbonInterface $at = null): StaffAttendance
+    public function staffPunch(Employee|User $who, ?AccessDevice $device = null, string $method = 'manual', ?CarbonInterface $at = null): StaffAttendance
     {
         $at = CarbonImmutable::instance($at ?? now());
+        $employee = $who instanceof Employee ? $who : Employee::where('user_id', $who->id)->first();
+        $user = $who instanceof User ? $who : null;
+        [$column, $id] = $employee ? ['employee_id', $employee->id] : ['user_id', $who->id];
 
-        return DB::transaction(function () use ($user, $device, $method, $at) {
-            User::whereKey($user->id)->lockForUpdate()->first();
+        return DB::transaction(function () use ($employee, $user, $column, $id, $device, $method, $at) {
+            $employee ? Employee::whereKey($employee->id)->lockForUpdate()->first() : User::whereKey($id)->lockForUpdate()->first();
 
             $window = (int) ($this->tenants->require()->settings['payroll']['punch_window_seconds'] ?? 60);
-            $last = StaffAttendance::where('user_id', $user->id)->latest('clock_in_at')->first();
+            $last = StaffAttendance::where($column, $id)->latest('clock_in_at')->first();
             $lastPunch = $last ? max($last->clock_in_at, $last->clock_out_at ?? $last->clock_in_at) : null;
             if ($last && $window > 0 && abs($lastPunch->diffInSeconds($at)) < $window) {
                 return $last;
@@ -274,7 +296,7 @@ final class AccessControlService
             // Open today, or open since last night within a shift's length: a shift that ends after midnight closes
             // where it began instead of opening the next day's record (and leaving its own open).
             $since = min($at->startOfDay(), $at->subHours(self::OVERNIGHT_SHIFT_HOURS));
-            $open = StaffAttendance::where('user_id', $user->id)
+            $open = StaffAttendance::where($column, $id)
                 ->whereNull('clock_out_at')
                 ->where('clock_in_at', '>=', $since)
                 ->where('clock_in_at', '<=', $at)
@@ -289,8 +311,9 @@ final class AccessControlService
             }
 
             return StaffAttendance::create([
-                'user_id' => $user->id,
-                'branch_id' => $device?->branch_id ?? app(BranchContext::class)->id($user),
+                'employee_id' => $employee?->id,
+                'user_id' => $employee ? $employee->user_id : $user?->id,
+                'branch_id' => $device?->branch_id ?? ($user ? app(BranchContext::class)->id($user) : null) ?? $employee?->branch_id,
                 'access_device_id' => $device?->id,
                 'clock_in_at' => $at,
                 'method' => $method,

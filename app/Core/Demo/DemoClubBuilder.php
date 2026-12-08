@@ -998,7 +998,7 @@ final class DemoClubBuilder
                 }
                 $in = $day->setTime($k % 2 ? 14 : 6, mt_rand(0, 25));
                 $out = $d === 0 ? null : $in->addHours(8)->addMinutes(mt_rand(0, 40));
-                StaffAttendance::create(['user_id' => $user->id, 'clock_in_at' => $in, 'clock_out_at' => $out, 'method' => mt_rand(0, 3) ? 'device' : 'manual', 'created_at' => $in, 'updated_at' => $out ?? $in]);
+                StaffAttendance::create(['user_id' => $user->id, 'employee_id' => $user->employee?->id, 'clock_in_at' => $in, 'clock_out_at' => $out, 'method' => mt_rand(0, 3) ? 'device' : 'manual', 'created_at' => $in, 'updated_at' => $out ?? $in]);
                 $n++;
             }
         }
