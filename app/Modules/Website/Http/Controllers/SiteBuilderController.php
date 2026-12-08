@@ -121,9 +121,9 @@ class SiteBuilderController extends Controller
     public function preview(Request $request, SiteRenderer $renderer): HttpResponse
     {
         URL::defaults(['club' => $this->tenants->require()->slug]);
-        // The same draft on the English site (?lang=en), and a language switch that stays in the preview.
-        if ($request->query('lang') === 'en') {
-            app()->setLocale('en');
+        // The same draft on the English or Urdu site (?lang=en, ?lang=ur), and a language switch that stays in the preview.
+        if (in_array($request->query('lang'), ['en', 'ur'], true)) {
+            app()->setLocale($request->query('lang'));
         }
         $this->alternates = collect(SiteLanguage::ALL)->mapWithKeys(fn ($l) => [$l => route('club.website.preview', ['lang' => $l])])->all();
         $site = $this->content->site();
@@ -146,8 +146,8 @@ class SiteBuilderController extends Controller
     public function render(Request $request, SiteRenderer $renderer, SiteDataHints $hints): JsonResponse
     {
         URL::defaults(['club' => $this->tenants->require()->slug]);
-        if ($request->input('lang') === 'en') {
-            app()->setLocale('en');
+        if (in_array($request->input('lang'), ['en', 'ur'], true)) {
+            app()->setLocale($request->input('lang'));
         }
         $request->validate(['doc' => ['required', 'array']]);
         try {

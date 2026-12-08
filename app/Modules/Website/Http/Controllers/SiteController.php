@@ -108,9 +108,9 @@ class SiteController extends Controller
     {
         $post = SitePost::visible()->where('slug', $slug)->firstOrFail();
 
-        $title = (string) SiteLanguage::pick($post->title, $post->title_en);
+        $title = (string) SiteLanguage::pick($post->title, $post->title_en, $post->title_ur);
 
-        return $this->page('Site/Post', ['post' => $this->post($post) + ['body' => SiteLanguage::pick($post->body, $post->body_en)]], $title, SiteLanguage::pick($post->excerpt, $post->excerpt_en), SiteSetting::url($post->image_path), [
+        return $this->page('Site/Post', ['post' => $this->post($post) + ['body' => SiteLanguage::pick($post->body, $post->body_en, $post->body_ur)]], $title, SiteLanguage::pick($post->excerpt, $post->excerpt_en, $post->excerpt_ur), SiteSetting::url($post->image_path), [
             '@context' => 'https://schema.org', '@type' => 'Article', 'headline' => $title, 'inLanguage' => SiteLanguage::current(), 'datePublished' => $post->published_at?->toIso8601String(),
         ]);
     }
@@ -178,7 +178,7 @@ class SiteController extends Controller
     private function post(SitePost $p): array
     {
         return [
-            'id' => $p->id, 'type' => $p->type, 'title' => SiteLanguage::pick($p->title, $p->title_en), 'slug' => $p->slug, 'excerpt' => SiteLanguage::pick($p->excerpt, $p->excerpt_en),
+            'id' => $p->id, 'type' => $p->type, 'title' => SiteLanguage::pick($p->title, $p->title_en, $p->title_ur), 'slug' => $p->slug, 'excerpt' => SiteLanguage::pick($p->excerpt, $p->excerpt_en, $p->excerpt_ur),
             'image_url' => SiteSetting::url($p->image_path), 'published_at' => $p->published_at?->toDateString(),
             'ends_on' => $p->ends_on?->toDateString(),
         ];
@@ -187,7 +187,7 @@ class SiteController extends Controller
     /** @return array<string, mixed> */
     private function program(Program $p): array
     {
-        return ['name' => SiteLanguage::pick($p->name, $p->name_en), 'description' => SiteLanguage::pick($p->description, $p->description_en)]
+        return ['name' => SiteLanguage::pick($p->name, $p->name_en, $p->name_ur), 'description' => SiteLanguage::pick($p->description, $p->description_en, $p->description_ur)]
             + $p->only('id', 'slug', 'category', 'level', 'color', 'duration_minutes') + ['image_url' => $p->imageUrl()];
     }
 }

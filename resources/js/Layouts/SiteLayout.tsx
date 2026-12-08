@@ -8,6 +8,7 @@ import { cn } from '@/lib/cn';
 import { phone as fmtPhone, whatsappUrl } from '@/lib/format';
 import { announceLanguageSwitch } from '@/lib/carry-over';
 import { tr, useLocale, useT } from '@/lib/i18n';
+import { dirOf, type Locale } from '@/lib/locale';
 import type { LinkData, SiteChrome } from '@/types/site';
 
 export interface SiteInfo {
@@ -42,26 +43,38 @@ function fallbackLinks(shopOpen: boolean): LinkData[] {
 
 const SOCIAL: Record<string, string> = { instagram: 'إنستغرام', x: 'إكس', tiktok: 'تيك توك', snapchat: 'سناب شات', facebook: 'فيسبوك', youtube: 'يوتيوب' };
 
+/** Each language's name in itself, its short name for the phone header, and the link's spoken name. */
+const LANGUAGES: { code: Locale; name: string; short: string; label: string }[] = [
+    { code: 'ar', name: 'العربية', short: 'عربي', label: 'النسخة العربية' },
+    { code: 'en', name: 'English', short: 'EN', label: 'English version' },
+    { code: 'ur', name: 'اردو', short: 'اردو', label: 'اردو ورژن' },
+];
+
 /**
- * The switch between the Arabic site and the English one (/en/...): the same page in the other language, with the
- * same query (a chosen plan). A plain link, so the page loads again in its own direction (right to left or left to
- * right) from the server. Shown in the header on every screen size, and again in the phone menu.
+ * The switch between the Arabic site, the English one (/en/...) and the Urdu one (/ur/...): a link to the same page
+ * in each other language, with the same query (a chosen plan). A plain link, so the page loads again in its own
+ * direction (right to left or left to right) from the server. Shown in the header on every screen size, and again in
+ * the phone menu.
  */
 function LanguageSwitch({ className, long = false }: { className?: string; long?: boolean }) {
     const locale = useLocale();
     const alternates = (usePage().props.seo as { alternates?: Record<string, string> } | undefined)?.alternates;
-    const to = locale === 'en' ? 'ar' : 'en';
-    const href = alternates?.[to];
-    if (!href) return null;
-    // The same query (a chosen plan); not when the address has its own (the draft preview's ?lang=).
-    const query = typeof window !== 'undefined' && !href.includes('?') ? window.location.search : '';
-    const name = to === 'en' ? 'English' : 'العربية';
     return (
-        <a href={href + query} hrefLang={to} lang={to} className={className} aria-label={to === 'en' ? 'English version' : 'النسخة العربية'} onClick={announceLanguageSwitch}>
-            <Languages className="size-[18px] shrink-0" aria-hidden />
-            {/* The name in its own language and direction; the link sits in the page's own direction. */}
-            {long ? <span lang={to} dir={to === 'en' ? 'ltr' : 'rtl'}>{name}</span> : (<><span lang={to} className="hidden sm:inline">{name}</span><span lang={to} className="sm:hidden">{to === 'en' ? 'EN' : 'عربي'}</span></>)}
-        </a>
+        <>
+            {LANGUAGES.filter((l) => l.code !== locale && alternates?.[l.code]).map((l) => {
+                const href = alternates![l.code];
+                // The same query (a chosen plan); not when the address has its own (the draft preview's ?lang=).
+                const query = typeof window !== 'undefined' && !href.includes('?') ? window.location.search : '';
+                return (
+                    <a key={l.code} href={href + query} hrefLang={l.code} lang={l.code} className={className} aria-label={l.label} onClick={announceLanguageSwitch}>
+                        {/* In the phone header the two short names alone: with the icons they crowd out the menu button. */}
+                        <Languages className={long ? 'size-[18px] shrink-0' : 'hidden size-[18px] shrink-0 sm:block'} aria-hidden />
+                        {/* The name in its own language and direction; the link sits in the page's own direction. */}
+                        {long ? <span lang={l.code} dir={dirOf(l.code)}>{l.name}</span> : (<><span lang={l.code} className="hidden sm:inline">{l.name}</span><span lang={l.code} className="sm:hidden">{l.short}</span></>)}
+                    </a>
+                );
+            })}
+        </>
     );
 }
 

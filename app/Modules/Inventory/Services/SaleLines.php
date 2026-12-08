@@ -53,7 +53,7 @@ final class SaleLines
                 $addon = $addons->get((int) $pick['addon_id']);
                 $count = (int) $pick['quantity'];
                 if (! $addon || ! $addon->fits($product) || isset($chosen[$addon->id])) {
-                    throw new BusinessRuleException($prefix.'.addon', __('إحدى الإضافات المختارة لم تعد متاحة مع «:product». حدّث السلة وحاول مرة أخرى.', ['product' => SiteLanguage::pick($product->name, $product->name_en)]), 'items');
+                    throw new BusinessRuleException($prefix.'.addon', __('إحدى الإضافات المختارة لم تعد متاحة مع «:product». حدّث السلة وحاول مرة أخرى.', ['product' => SiteLanguage::pick($product->name, $product->name_en, $product->name_ur)]), 'items');
                 }
                 if ($count < 1 || $count > max(1, $addon->max_quantity)) {
                     throw new BusinessRuleException($prefix.'.addon_quantity', __('الحد المسموح من «:addon» هو :max لكل قطعة.', ['addon' => $addon->name, 'max' => max(1, $addon->max_quantity)]), 'items');

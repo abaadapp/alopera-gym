@@ -200,6 +200,11 @@ class StaffPermissionsTest extends TestCase
         $role = $this->role($club, ['members.view', 'payroll.salaries', 'payroll.pay']);
         $this->actingAs($editor)->put(route('club.roles.update', $role), ['name' => $role->name, 'permissions' => ['checkin.perform', 'payroll.salaries']])->assertSessionHasNoErrors();
         $this->assertEqualsCanonicalizing(['payroll.salaries', 'payroll.pay', 'checkin.perform'], $role->fresh()->permissions);
+
+        // Nor does anyone edit the role they themselves work under.
+        $own = $this->asTenant($club, fn () => Role::findOrFail($editor->role_id));
+        $this->actingAs($editor)->put(route('club.roles.update', $own), ['name' => $own->name, 'permissions' => ['roles.manage', 'members.view']])->assertForbidden();
+        $this->assertEqualsCanonicalizing(['roles.manage', 'members.view', 'checkin.perform'], $this->asTenant($club, fn () => $own->fresh()->permissions));
     }
 
     public function test_a_persons_own_permissions_replace_their_roles_under_the_same_rule(): void

@@ -165,9 +165,9 @@ final class GymPresenter
     public static function sitePlan(MembershipPlan $p, ?bool $siteSellsGifts = null): array
     {
         return [
-            'name' => SiteLanguage::pick($p->name, $p->name_en),
-            'description' => SiteLanguage::pick($p->description, $p->description_en),
-            'features' => SiteLanguage::pickList($p->features, $p->features_en),
+            'name' => SiteLanguage::pick($p->name, $p->name_en, $p->name_ur),
+            'description' => SiteLanguage::pick($p->description, $p->description_en, $p->description_ur),
+            'features' => SiteLanguage::pickList($p->features, $p->features_en, $p->features_ur),
             'duration_label' => $p->siteDurationLabel(),
             'type_label' => SiteLanguage::word(MembershipPlan::TYPES[$p->type] ?? $p->type),
             // «إهداء هذه الباقة» (#192): only on a plan the club offers as a gift, while the website can sell one.
@@ -179,8 +179,8 @@ final class GymPresenter
     public static function siteSession(ClassSession $s): array
     {
         return [
-            'program' => $s->relationLoaded('program') ? SiteLanguage::pick($s->program?->name, $s->program?->name_en) : null,
-            'trainer' => $s->relationLoaded('trainer') ? SiteLanguage::pick($s->trainer?->name, $s->trainer?->name_en) : null,
+            'program' => $s->relationLoaded('program') ? SiteLanguage::pick($s->program?->name, $s->program?->name_en, $s->program?->name_ur) : null,
+            'trainer' => $s->relationLoaded('trainer') ? SiteLanguage::pick($s->trainer?->name, $s->trainer?->name_en, $s->trainer?->name_ur) : null,
         ] + self::session($s);
     }
 

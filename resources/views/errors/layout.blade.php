@@ -2,14 +2,16 @@
     // Error pages must render even when the session, tenant or assets are unavailable.
     $home = '/';
     // On the English website (/en/..., SiteLocale) the page is in English and its home link stays on the English site;
-    // everywhere else, the staff panel included, it is Arabic as before.
-    $english = app()->getLocale() === 'en';
+    // on the Urdu one (/ur/...) it is in English too and its home link stays on the Urdu site; everywhere else, the
+    // staff panel included, it is Arabic as before.
+    $siteLocale = in_array(app()->getLocale(), ['en', 'ur'], true) ? app()->getLocale() : null;
+    $english = $siteLocale !== null;
     try {
         $user = auth()->user();
         if ($user && method_exists($user, 'homeRoute')) {
             $home = route($user->homeRoute());
         } elseif ($english) {
-            $home = preg_match('#^/c/([a-z0-9-]+)#', request()->getPathInfo(), $m) ? '/c/'.$m[1].'/en' : '/en';
+            $home = preg_match('#^/c/([a-z0-9-]+)#', request()->getPathInfo(), $m) ? '/c/'.$m[1].'/'.$siteLocale : '/'.$siteLocale;
         }
     } catch (\Throwable) {
     }

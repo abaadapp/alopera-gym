@@ -162,7 +162,7 @@ class PayController extends Controller
         return $this->page('Site/CheckoutPay', [
             'state' => $checkout->status,
             'name' => explode(' ', trim((string) $checkout->member?->full_name))[0] ?? '',
-            'plan' => SiteLanguage::pick($checkout->plan?->name, $checkout->plan?->name_en) ?? $checkout->plan?->name,
+            'plan' => SiteLanguage::pick($checkout->plan?->name, $checkout->plan?->name_en, $checkout->plan?->name_ur) ?? $checkout->plan?->name,
             'lines' => $checkout->status === MembershipCheckout::OPEN && $invoice ? $invoice->items->map(fn ($i) => $i->only('description', 'line_total'))->values() : [],
             'start_url' => route('site.checkout.start', ['token' => $token]),
             'total' => $invoice?->total,
