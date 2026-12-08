@@ -23,6 +23,20 @@ final class SubmittedOnce
     public const RULE = ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9-]+$/'];
 
     /**
+     * What a key's submission already returned, or null when it has none yet. For a form whose own checks would refuse
+     * it once its work is done (a new member's e-mail, now taken by that very member): asked before the checks, the
+     * form sent again gets the first result instead of an error. Only committed work is seen, so it never waits.
+     */
+    public static function answered(?string $key, string $scope): mixed
+    {
+        if (! $key || ! is_string($key) || ! preg_match('/^[A-Za-z0-9-]{1,64}$/', $key)) {
+            return null;
+        }
+
+        return SubmittedOnceKey::where('scope', Str::limit($scope, 120, ''))->where('client_key', $key)->value('result');
+    }
+
+    /**
      * @template T
      *
      * @param  Closure(): T  $work  returns what JSON keeps as it is (ids, strings, booleans and lists of them, not models)

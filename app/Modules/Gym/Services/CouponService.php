@@ -39,7 +39,8 @@ final class CouponService
         if (Money::cmp($amount, $coupon->min_amount) < 0) {
             $fail('المبلغ أقل من الحد الأدنى لاستخدام الكود.');
         }
-        if ($coupon->per_member_limit !== null) {
+        // A subscriber not registered yet (a price shown before the sale) has used nothing.
+        if ($coupon->per_member_limit !== null && $member->exists) {
             $used = CouponRedemption::where('coupon_id', $coupon->id)->where('member_id', $member->id)->count();
             if ($used >= $coupon->per_member_limit) {
                 $fail('سبق استخدام هذا الكود.');

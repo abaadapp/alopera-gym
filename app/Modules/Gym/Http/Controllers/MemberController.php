@@ -121,11 +121,16 @@ class MemberController extends Controller
             : back()->with('error', 'هذا المشترك مفعّل من قبل.');
     }
 
-    /** Quick lookup for reception, POS and pickers. */
+    /**
+     * Quick lookup for reception, POS and pickers. `has_memberships`: whether she has had a membership (not counting
+     * cancelled sales), so a sale to her is a renewal («اشتراك جديد» decides it as the member page does).
+     */
     public function search(Request $request): JsonResponse
     {
-        $results = Member::with(['currentMembership', 'upcomingMembership'])->search($request->string('q')->toString())->limit(10)->get()
-            ->map(fn (Member $m) => GymPresenter::memberRow($m));
+        $results = Member::with(['currentMembership', 'upcomingMembership'])
+            ->withExists(['memberships as has_memberships' => fn ($q) => $q->whereNot('status', Membership::CANCELLED)])
+            ->search($request->string('q')->toString())->limit(10)->get()
+            ->map(fn (Member $m) => GymPresenter::memberRow($m) + ['has_memberships' => (bool) $m->has_memberships]);
 
         return response()->json($results);
     }

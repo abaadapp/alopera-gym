@@ -22,6 +22,7 @@ use App\Modules\Gym\Http\Controllers\ReceptionController;
 use App\Modules\Gym\Http\Controllers\ScheduleController;
 use App\Modules\Gym\Http\Controllers\SessionController;
 use App\Modules\Gym\Http\Controllers\StaffAttendanceController;
+use App\Modules\Gym\Http\Controllers\SubscriptionWizardController;
 use App\Modules\Gym\Http\Controllers\TrainerController;
 use App\Modules\Gym\Http\Controllers\TrainerPanelController;
 use Illuminate\Support\Facades\Route;
@@ -76,6 +77,9 @@ Route::post('/memberships/{membership}/resume', [MembershipController::class, 'r
 Route::post('/memberships/{membership}/cancel', [MembershipController::class, 'cancel'])->middleware('can:memberships.cancel')->name('memberships.cancel');
 Route::post('/memberships/{membership}/upgrade', [MembershipController::class, 'upgrade'])->middleware('can:memberships.upgrade')->name('memberships.upgrade');
 Route::post('/membership-links/{checkout}/cancel', [MembershipController::class, 'cancelLink'])->middleware('can:memberships.sell')->name('memberships.link.cancel');
+// «اشتراك جديد»: a subscriber (picked, or registered with the sale), a plan and the whole payment, in one guided step.
+Route::get('/subscriptions/new', [SubscriptionWizardController::class, 'create'])->middleware('can:memberships.sell')->name('subscriptions.create');
+Route::post('/subscriptions', [SubscriptionWizardController::class, 'store'])->middleware('can:memberships.sell')->name('subscriptions.store');
 
 // The plans' list is read with plans.view too (reception, trainers); changing them stays plans.manage.
 Route::get('/plans', [PlanController::class, 'index'])->middleware('can:plans.records')->name('plans.index');
