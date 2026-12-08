@@ -333,6 +333,19 @@ function UserMenu({ unread }: { unread: number }) {
                                 تثبيت التطبيق على الجوال
                             </DropdownItem>
                         )}
+                        {/* TEMPORARY (#282): the owner shows or hides the one-tap sign-in buttons in this browser. */}
+                        {auth?.quick_login != null && (
+                            <DropdownItem
+                                className={accountRow}
+                                onClick={() => {
+                                    close();
+                                    if (auth.quick_login) router.delete(route('club.account.quick-login.lock'), { preserveScroll: true });
+                                    else router.post(route('club.account.quick-login.unlock'), {}, { preserveScroll: true });
+                                }}
+                            >
+                                {auth.quick_login ? 'إخفاء الدخول السريع عن هذا المتصفح' : 'الدخول السريع على هذا المتصفح'}
+                            </DropdownItem>
+                        )}
                         {SETTINGS_PERMISSIONS.some(can) && (
                             <DropdownItem href={route('club.settings.index')} className={accountRow} onClick={close}>
                                 الإعدادات

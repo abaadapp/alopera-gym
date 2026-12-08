@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Core\Auth\PermissionRegistry;
+use App\Core\Auth\QuickLogin;
 use App\Core\Backup\BackupHealth;
 use App\Core\Branding\OfficialLogo;
 use App\Core\Support\Images\SpacesOriginals;
@@ -125,6 +126,8 @@ class HandleInertiaRequests extends Middleware
             ],
             'permissions' => $user->permissions(),
             'branch' => $this->branch($user),
+            // TEMPORARY (#282): for the owner, whether this browser shows the one-tap sign-in buttons; null for others.
+            'quick_login' => QuickLogin::enabled() && $user->isOwner() ? QuickLogin::owner($request)?->id === $user->id : null,
         ];
     }
 

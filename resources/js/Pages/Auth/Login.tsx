@@ -1,5 +1,5 @@
-import { Head, useForm, usePage } from '@inertiajs/react';
-import type { FormEvent } from 'react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { useState, type FormEvent } from 'react';
 import { AdminScope, Button, Checkbox, Field, Flash, Input } from '@/Components/ui';
 
 /**
@@ -8,8 +8,10 @@ import { AdminScope, Button, Checkbox, Field, Flash, Input } from '@/Components/
  * flow are unchanged (the link to them is simply not shown here). «تذكرني» is off until ticked and sends `remember`
  * (true or false) to Laravel's own remember-me; nothing typed here is kept in the browser.
  */
+type QuickAccount = { id: number; name: string; role: string | null };
+
 export default function Login() {
-    const { logo } = usePage<{ logo: string }>().props;
+    const { logo, quick } = usePage<{ logo: string; quick: QuickAccount[] | null }>().props;
     const form = useForm({ email: '', password: '', remember: false });
 
     const submit = (e: FormEvent) => {
@@ -35,9 +37,40 @@ export default function Login() {
                         <Checkbox label="تذكرني" name="remember" checked={form.data.remember} onChange={(e) => form.setData('remember', e.target.checked)} />
                         <Button type="submit" className="w-full" loading={form.processing}>دخول</Button>
                     </form>
+                    {quick && quick.length > 0 && <QuickButtons accounts={quick} />}
                 </main>
             </AdminScope>
             <Flash />
         </>
+    );
+}
+
+/**
+ * TEMPORARY (#282): one tap in as a staff member, to compare their screens. Sent by the server only to a browser the
+ * owner unlocked from her account menu; no password is in the page (the server checks the unlock again on each tap).
+ */
+function QuickButtons({ accounts }: { accounts: QuickAccount[] }) {
+    const [busy, setBusy] = useState<number | null>(null);
+
+    return (
+        <section className="mt-8 border-t border-[#ececec] pt-6" aria-labelledby="quick-title">
+            <h2 id="quick-title" className="text-sm font-bold text-[#111]">دخول سريع</h2>
+            <p className="mt-1 text-xs text-[#6b7280]">مؤقت، ويظهر على هذا المتصفح فقط. يُسجَّل كل دخول في سجل العمليات.</p>
+            <ul className="mt-3 grid gap-2">
+                {accounts.map((a) => (
+                    <li key={a.id}>
+                        <button
+                            type="button"
+                            disabled={busy !== null}
+                            onClick={() => { setBusy(a.id); router.post(route('login.quick', a.id), {}, { onFinish: () => setBusy(null) }); }}
+                            className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border border-[#e8e8e8] bg-white px-3 py-2 text-start text-sm transition-colors hover:bg-[#f7f8f9] disabled:opacity-60"
+                        >
+                            <span className="truncate font-medium text-[#111]">{a.name}</span>
+                            <span className="shrink-0 rounded-full bg-[#f3f4f6] px-2 py-0.5 text-xs text-[#4b5563]">{busy === a.id ? '…' : (a.role ?? '—')}</span>
+                        </button>
+                    </li>
+                ))}
+            </ul>
+        </section>
     );
 }

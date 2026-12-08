@@ -53,7 +53,8 @@ export interface SharedProps {
     staffLoginUrl?: string;
     locale: string;
     dir: 'rtl' | 'ltr';
-    auth: { user: StaffUser; permissions: string[]; branch: BranchState | null } | null;
+    /** quick_login (TEMPORARY, #282): for the owner, whether this browser shows the one-tap sign-in buttons; null for others. */
+    auth: { user: StaffUser; permissions: string[]; branch: BranchState | null; quick_login?: boolean | null } | null;
     tenant: TenantInfo | null;
     /** Optional modules switched on for this installation (config gym.modules). */
     modules: { sales: boolean; inventory: boolean };
