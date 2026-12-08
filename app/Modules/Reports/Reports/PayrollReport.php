@@ -56,9 +56,9 @@ final class PayrollReport extends Report
                 S::summary($this->compare($this->totals($runs), $this->totals($this->runs($f, $f->prevFrom, $f->prevTo))), self::FIGURES),
                 new S('المسيرات', [['المسيرة', S::TEXT], ['الرقم', S::TEXT], ['الحالة', S::TEXT], ['الموظفون', S::INT], ['الاستحقاقات', S::MONEY], ['الخصومات', S::MONEY], ['الصافي', S::MONEY], ['المصروف', S::MONEY], ['المتبقي', S::MONEY]],
                     $runs->map(fn ($r) => [$r['label'], $r['number'], self::STATUSES[$r['status']] ?? $r['status'], $r['employees'], $r['gross'], $r['deductions'], $r['net'], $r['paid'], $r['unpaid']])->all()),
-                new S('الرواتب', [['المسيرة', S::TEXT], ['الموظف', S::TEXT], ['المسمى', S::TEXT], ['أيام الحضور', S::INT], ['الأساسي', S::MONEY], ['البدلات', S::MONEY], ['ساعات إضافية', S::NUMBER], ['الإضافي', S::MONEY], ['الخصومات', S::MONEY], ['سبب الخصم', S::TEXT], ['الصافي', S::MONEY], ['طريقة الصرف', S::TEXT], ['الصرف', S::TEXT]],
+                new S('الرواتب', [['المسيرة', S::TEXT], ['الموظف', S::TEXT], ['المسمى', S::TEXT], ['أيام الحضور', S::INT], ['الأساسي', S::MONEY], ['البدلات', S::MONEY], ['ساعات إضافية', S::NUMBER], ['الإضافي', S::MONEY], ['العمولة', S::MONEY], ['المكافأة', S::MONEY], ['سبب المكافأة', S::TEXT], ['الخصومات', S::MONEY], ['سبب الخصم', S::TEXT], ['الصافي', S::MONEY], ['طريقة الصرف', S::TEXT], ['الصرف', S::TEXT]],
                     $this->items($f)->whereIn('payroll_run_id', $runs->pluck('id'))->orderBy('payroll_run_id')->orderBy('employee_name')->get()
-                        ->map(fn (PayrollItem $i) => [$labels[$i->payroll_run_id] ?? '', $i->employee_name, $i->job_title, $i->attendance_days, $i->basic, $i->allowances, $i->overtime_hours, $i->overtime, $i->deductions, $i->deduction_notes, $i->net,
+                        ->map(fn (PayrollItem $i) => [$labels[$i->payroll_run_id] ?? '', $i->employee_name, $i->job_title, $i->attendance_days, $i->basic, $i->allowances, $i->overtime_hours, $i->overtime, $i->commission, $i->bonuses, $i->bonus_notes, $i->deductions, $i->deduction_notes, $i->net,
                             self::METHODS[$i->payment_method] ?? $i->payment_method, $i->paid_at ? 'صُرف '.$i->paid_at->toDateString() : 'لم يُصرف'])->all()),
             ],
         ];
@@ -114,7 +114,9 @@ final class PayrollReport extends Report
     {
         return [
             'id' => $i->id, 'name' => $i->employee_name, 'job_title' => $i->job_title, 'attendance_days' => $i->attendance_days,
-            'basic' => $i->basic, 'allowances' => $i->allowances, 'overtime' => $i->overtime, 'deductions' => $i->deductions, 'net' => $i->net,
+            // Every part of her pay, so the row adds up: basic + allowances + overtime + commission + bonus − deductions = net.
+            'basic' => $i->basic, 'allowances' => $i->allowances, 'overtime' => $i->overtime, 'commission' => $i->commission, 'bonuses' => $i->bonuses,
+            'deductions' => $i->deductions, 'net' => $i->net,
             'method' => self::METHODS[$i->payment_method] ?? $i->payment_method, 'paid_at' => $i->paid_at?->toDateString(),
         ];
     }

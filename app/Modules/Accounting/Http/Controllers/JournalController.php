@@ -26,6 +26,12 @@ use Inertia\Response;
  */
 class JournalController extends Controller
 {
+    /**
+     * A transfer is undone by an opposite one, which checks that the account it leaves still holds the money (the
+     * money may have been paid out of the receiving account since); reversing its entry here would not.
+     */
+    public const TRANSFER_REFUSED = 'هذا تحويل بين حسابين، ولا يُعكس من القيود: سجّل تحويلًا معاكسًا من «الحسابات البنكية ← تحويل بين الحسابات»، فيُتحقق أن الحساب يملك المبلغ.';
+
     public function index(Request $request): Response
     {
         $period = Period::fromRequest($request, 'month');
@@ -84,6 +90,9 @@ class JournalController extends Controller
 
     public function reverse(JournalEntry $entry, Ledger $ledger, AuditLogger $audit): RedirectResponse
     {
+        if ($entry->source_type === 'transfer' && $entry->reverses_id === null) {
+            throw new BusinessRuleException('ledger.transfer_entry', self::TRANSFER_REFUSED);
+        }
         if (! $entry->isManual()) {
             throw new BusinessRuleException('ledger.source_entry', 'هذا القيد سجّله النظام من مستند (فاتورة، دفعة، مصروف، رواتب)؛ يُصحَّح من المستند نفسه.');
         }

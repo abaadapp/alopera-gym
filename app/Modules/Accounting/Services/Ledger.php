@@ -16,7 +16,9 @@ use Illuminate\Support\Facades\DB;
 /**
  * Posts balanced journal entries. Every rule is checked here, whoever posts: at least two lines, each line a
  * debit or a credit (3 decimals), open leaf accounts of this club, one account on one side, and debits equal to
- * credits. An entry with a source key — (invoice 12, issue) — is posted once: a retry returns the first.
+ * credits. An entry with a source key — (invoice 12, issue) — is posted once: a retry returns the first. An entry with
+ * only a source type (a transfer between two money accounts, which has no record of its own) carries the type, for its
+ * label and the journal's filter, and no key: whoever posts it keeps it from being posted twice (SubmittedOnce).
  */
 final class Ledger
 {
@@ -53,7 +55,7 @@ final class Ledger
                     'branch_id' => $header['branch_id'] ?? null,
                     'total' => $prepared['total'],
                     'created_by' => Auth::guard('web')->id(),
-                    ...($key ?? []),
+                    ...($key ?? ['source_type' => $header['source_type'] ?? null]),
                 ]);
                 foreach ($prepared['lines'] as $line) {
                     $entry->lines()->create($line);
