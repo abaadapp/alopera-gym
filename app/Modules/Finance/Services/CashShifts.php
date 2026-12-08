@@ -24,7 +24,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * The cash drawer's shift. It opens with the cash counted in the drawer and closes with the cash counted again. In
  * between, every payment, refund and expense taken at the desk carries the shift (stamped when it is recorded): cash
- * into or out of this drawer, and the other methods taken in its branch for the totals by method. Money moved between
+ * into or out of this drawer, and the other methods taken in its branch (any branch, for a club-wide shift) for the totals by method. Money moved between
  * the drawer and the bank or the safe is a transfer between accounts, never revenue.
  *
  * Expected cash = opening float + cash received − cash refunded − cash expenses + cash moved in − cash moved out.
@@ -37,7 +37,7 @@ final class CashShifts
 
     /**
      * The open shift what is being recorded now belongs to: the shift of the drawer the cash goes into or out of; for
-     * other methods, the open shift of the branch (the recording user's own first). Nothing taken outside the desk
+     * other methods, the open shift of the branch or of the whole club (the recording user's own first). Nothing taken outside the desk
      * (an online payment, a scheduled job) belongs to a shift.
      */
     public function current(?Account $account, ?int $branchId): ?int
@@ -51,9 +51,14 @@ final class CashShifts
         if ($account?->kind === 'cash') {
             return CashShift::where('status', CashShift::OPEN)->where('account_id', $account->id)->sharedLock()->value('id');
         }
-        $open = CashShift::where('status', CashShift::OPEN)->when($branchId, fn ($q) => $q->where('branch_id', $branchId))->sharedLock();
+        // A shift opened by a club-wide user has no branch: it is the club's desk, so it takes what is taken in any branch
+        // (a card at the till carries the till's branch). The recording user's own shift first, then the branch's own,
+        // then the club's; never another branch's. Taken in no branch, the club's shift comes first.
+        $open = CashShift::where('status', CashShift::OPEN)
+            ->when($branchId, fn ($q) => $q->where(fn ($q) => $q->where('branch_id', $branchId)->orWhereNull('branch_id')))
+            ->orderByRaw($branchId ? 'branch_id is null' : 'branch_id is not null')->latest('id')->sharedLock();
 
-        return (clone $open)->where('opened_by', $user)->latest('id')->value('id') ?? $open->latest('id')->value('id');
+        return (clone $open)->where('opened_by', $user)->value('id') ?? $open->value('id');
     }
 
     public function open(Account $drawer, string|float $float, User $user): CashShift

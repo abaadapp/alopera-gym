@@ -6,6 +6,7 @@ import {
     Send, ShieldCheck, Snowflake, Trash2, UserRound, Wallet, Repeat, Play, Ban, Fingerprint, Copy, Link2,
 } from 'lucide-react';
 import PaymentPicker, { paymentNote, type SaleMethod } from '@/Components/Gym/PaymentPicker';
+import { QuoteBox, useQuote } from '@/Components/Gym/Quote';
 import ClubLayout from '@/Layouts/ClubLayout';
 import { clientKey } from '@/Components/Inventory/parts';
 import { BackLink, Badge, Button, Card, CardHeader, ChoiceCard, ConfirmAction, EmptyState, Field, FlatCards, Input, Modal, PageHeader, Select, StatCard, StatGrid, Tabs, Textarea, FileInput } from '@/Components/ui';
@@ -170,11 +171,6 @@ const PT_STATUS: Record<string, [string, 'amber' | 'green' | 'gray' | 'red' | 'b
     expired: ['منتهية', 'gray'],
     cancelled: ['ملغاة', 'red'],
 };
-
-function xsrf(): string {
-    const match = document.cookie.split('; ').find((c) => c.startsWith('XSRF-TOKEN='));
-    return match ? decodeURIComponent(match.split('=')[1]) : '';
-}
 
 function kb(size: number): string {
     return size > 1024 * 1024 ? `${(size / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(size / 1024))} KB`;
@@ -598,82 +594,6 @@ function FreezeModal({ membership, onClose }: { membership: MembershipItem | nul
     );
 }
 
-interface Quote {
-    price: string;
-    signup_fee: string;
-    credit: string;
-    discount: string;
-    total: string;
-    vat_rate?: number;
-    tax?: string;
-    due?: string;
-    coupon_error: string | null;
-    ends_on: string;
-}
-
-function useQuote(params: { member_id: number; membership_plan_id: string; coupon_code: string; upgrade_from?: number | null }, enabled: boolean) {
-    const [quote, setQuote] = useState<Quote | null>(null);
-    const [loading, setLoading] = useState(false);
-    const { member_id, membership_plan_id, coupon_code, upgrade_from } = params;
-
-    useEffect(() => {
-        if (!enabled || !membership_plan_id) {
-            setQuote(null);
-            return;
-        }
-        const controller = new AbortController();
-        const id = setTimeout(async () => {
-            setLoading(true);
-            try {
-                const query: Record<string, string | number> = { member_id, membership_plan_id };
-                if (coupon_code.trim()) query.coupon_code = coupon_code.trim();
-                if (upgrade_from) query.upgrade_from = upgrade_from;
-                const res = await fetch(route('club.memberships.quote', query), {
-                    headers: { Accept: 'application/json', 'X-XSRF-TOKEN': xsrf() },
-                    credentials: 'same-origin',
-                    signal: controller.signal,
-                });
-                if (res.ok) setQuote(await res.json());
-            } catch {
-                /* aborted */
-            } finally {
-                setLoading(false);
-            }
-        }, 300);
-        return () => {
-            clearTimeout(id);
-            controller.abort();
-        };
-    }, [enabled, member_id, membership_plan_id, coupon_code, upgrade_from]);
-
-    return { quote, loading };
-}
-
-function QuoteBox({ quote, loading }: { quote: Quote | null; loading: boolean }) {
-    const currency = useCurrency();
-    if (!quote) return loading ? <p className="text-sm text-muted">جارٍ حساب السعر…</p> : null;
-    return (
-        <div className="rounded-2xl bg-brand-50/70 p-4 text-sm">
-            <dl className="space-y-1.5">
-                <div className="flex justify-between"><dt className="text-muted">سعر الباقة</dt><dd className="num">{money(quote.price, currency)}</dd></div>
-                {Number(quote.signup_fee) > 0 && <div className="flex justify-between"><dt className="text-muted">رسوم التسجيل</dt><dd className="num">{money(quote.signup_fee, currency)}</dd></div>}
-                {Number(quote.credit) > 0 && <div className="flex justify-between text-emerald-700"><dt>رصيد العضوية الحالية</dt><dd className="num">− {money(quote.credit, currency)}</dd></div>}
-                {Number(quote.discount) > 0 && <div className="flex justify-between text-emerald-700"><dt>الخصم</dt><dd className="num">− {money(quote.discount, currency)}</dd></div>}
-                {Number(quote.tax ?? 0) > 0 ? (
-                    <>
-                        <div className="flex justify-between border-t border-brand-200 pt-2"><dt className="text-muted">الإجمالي قبل الضريبة</dt><dd className="num">{money(quote.total, currency)}</dd></div>
-                        <div className="flex justify-between"><dt className="text-muted">ضريبة القيمة المضافة (<span className="num">{quote.vat_rate}%</span>)</dt><dd className="num">{money(quote.tax ?? 0, currency)}</dd></div>
-                        <div className="flex justify-between text-base font-semibold"><dt>الإجمالي</dt><dd className="num">{money(quote.due ?? quote.total, currency)}</dd></div>
-                    </>
-                ) : (
-                    <div className="flex justify-between border-t border-brand-200 pt-2 text-base font-semibold"><dt>الإجمالي</dt><dd className="num">{money(quote.total, currency)}</dd></div>
-                )}
-            </dl>
-            {quote.coupon_error && <p className="mt-2 text-xs font-medium text-red-600">{quote.coupon_error}</p>}
-        </div>
-    );
-}
-
 /** The payment link she was sent (or a sign-up she has not paid): copy it, send it on WhatsApp, or withdraw it. */
 function PaymentLinkCard({ link, member }: { link: NonNullable<Props['paymentLink']>; member: MemberDetail }) {
     const currency = useCurrency();
@@ -720,7 +640,8 @@ function SellModal({ open, onClose, member, current, plans, hasMemberships, onli
         payment_reference: '',
         client_key: clientKey(),
     });
-    const { quote, loading } = useQuote({ member_id: member.id, membership_plan_id: form.data.membership_plan_id, coupon_code: form.data.coupon_code }, open);
+    // The manual discount is in the price shown, as the sale takes it (only from who may give one).
+    const { quote, loading } = useQuote({ member_id: member.id, membership_plan_id: form.data.membership_plan_id, coupon_code: form.data.coupon_code, discount: can('plans.manage') ? form.data.discount : '' }, open);
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -791,7 +712,6 @@ function SellModal({ open, onClose, member, current, plans, hasMemberships, onli
                 </div>
                 <div className="space-y-3 md:col-span-2">
                     <QuoteBox quote={quote} loading={loading} />
-                    {quote && Number(form.data.discount) > 0 && <p className="text-xs text-muted">يُطرح الخصم اليدوي (<span className="num">{money(form.data.discount, currency)}</span>) عند إصدار الفاتورة.</p>}
                     <p className="text-xs leading-6 text-muted">{paymentNote(form.data.payment_method)}</p>
                 </div>
             </form>
