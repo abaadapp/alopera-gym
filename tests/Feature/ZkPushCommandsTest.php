@@ -202,6 +202,21 @@ class ZkPushCommandsTest extends TestCase
         ZkPushProtocol::command(1, 'user', "1\tPri=14");
     }
 
+    /** «حذف من الجهاز» (2026-12-08): one user by its number, and only a number the system could have given. */
+    public function test_remove_deletes_exactly_one_user_and_never_a_low_number(): void
+    {
+        $this->assertSame('C:7:DATA DELETE USERINFO PIN=100001', ZkPushProtocol::command(7, 'remove', '100001'));
+        $this->assertSame('C:8:DATA DELETE USERINFO PIN=800012', ZkPushProtocol::command(8, 'remove', '800012'));
+        foreach (['1', '99999', '', "100001\tX", '0100001', '100001 '] as $pin) {
+            try {
+                ZkPushProtocol::command(1, 'remove', $pin);
+                $this->fail("remove was built for [{$pin}].");
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
     public function test_the_devices_reports_are_read_line_by_line(): void
     {
         $this->assertSame([7 => 0, 8 => -1004], ZkPushProtocol::results("ID=7&Return=0&CMD=DATA\r\nID=8&Return=-1004&CMD=ENROLL_FP\nID=x&Return=0\nID=9&ID=10&Return=0\n"));

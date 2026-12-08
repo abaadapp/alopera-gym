@@ -180,6 +180,12 @@ final class ZkPushProtocol
      */
     public const DEVICE_COMMANDS = ['refresh' => 'CHECK', 'reboot' => 'REBOOT'];
 
+    /**
+     * «حذف من الجهاز» (2026-12-08) deletes one user by number, and only from here up: the numbers the system gives
+     * (members 100000+, staff 800000+ and 900000+). The device's own users (its admin is 1) can never be deleted.
+     */
+    public const REMOVABLE_FROM = 100000;
+
     /** The finger the device asks for first (ZKTeco numbering: 6 is the right index finger). */
     public const FINGER = 6;
 
@@ -195,6 +201,9 @@ final class ZkPushProtocol
      * confirmed on the club's SpeedFace-V5L on 2026-12-05. Suspend sends the same user with a secret password and a
      * verification mode that needs it (self::suspended); resume sends them as added. Which mode the firmware honours is
      * what the device test shows: the setting changes on the server, without a deploy.
+     *
+     * «حذف من الجهاز» (remove) deletes the one user by number (DATA DELETE USERINFO PIN=…), never below REMOVABLE_FROM;
+     * no other delete, and no clear, can be built.
      */
     public static function command(int $id, string $kind, string $pin, string $name = '', bool $overwrite = false): string
     {
@@ -213,6 +222,9 @@ final class ZkPushProtocol
             'resume' => 'DATA UPDATE USERINFO '.self::fields(self::user($pin, $name)),
             'enroll_face' => 'ENROLL_BIO '.self::fields(['TYPE' => (string) self::FACE_TYPE, 'NO' => '0', 'PIN' => $pin, 'RETRY' => '3', 'OVERWRITE' => $overwrite ? '1' : '0']),
             'enroll_finger' => 'ENROLL_FP '.self::fields(['PIN' => $pin, 'FID' => (string) self::FINGER, 'RETRY' => '3', 'OVERWRITE' => $overwrite ? '1' : '0']),
+            'remove' => (int) $pin >= self::REMOVABLE_FROM
+                ? 'DATA DELETE USERINFO '.self::fields(['PIN' => $pin])
+                : throw new \InvalidArgumentException('Not a number the system gave.'),
             default => throw new \InvalidArgumentException('Not a command the system sends.'),
         };
 

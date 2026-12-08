@@ -13,6 +13,7 @@ import { statusTone, type Can, type EmployeeRow } from './Employees';
 import PrintButton from '@/Components/Printing/PrintButton';
 import { postJson } from '@/lib/http';
 import DeviceReset from '@/Components/Devices/DeviceReset';
+import DeviceRemove, { removalRunning } from '@/Components/Devices/DeviceRemove';
 
 type Account = {
     id: number; name: string; email: string; phone: string | null; is_active: boolean; last_login_at: string | null;
@@ -173,7 +174,7 @@ export default function EmployeeShow({ employee, account, stats, attendance, pay
                         {confidential ? <StatCard label="آخر صافي راتب" value={stats.last_net ? money(stats.last_net, currency) : '—'} icon={<FileText className="size-5" />} tone="amber" /> : <StatCard label="الفرع" value={employee.branch ?? 'الفرع الرئيسي'} icon={<Briefcase className="size-5" />} tone="amber" />}
                     </div>
 
-                    {can.attendance_manage && <StaffDeviceCard employeeId={employee.id} />}
+                    {can.attendance_manage && <StaffDeviceCard employeeId={employee.id} name={employee.name} />}
 
                     <Card padded={false} className="overflow-hidden">
                         <div className="px-5"><Tabs value={tab} onChange={setTab} tabs={tabs} /></div>
@@ -383,6 +384,7 @@ interface StaffDeviceState {
     pin: string;
     devices: { id: number; name: string; online: boolean }[];
     steps: StaffDeviceStep[];
+    removal: StaffDeviceStep[];
 }
 
 const DEVICE_STEP_TONE: Record<string, 'gray' | 'blue' | 'green' | 'red' | 'amber'> = { queued: 'gray', sent: 'blue', done: 'green', failed: 'red', expired: 'amber', cancelled: 'gray' };
@@ -391,7 +393,7 @@ const DEVICE_STEP_TONE: Record<string, 'gray' | 'blue' | 'green' | 'red' | 'ambe
  * The staff member on the door device (2026-12-05): «ابدأ على الجهاز» adds them and opens the device's screen for the
  * face, then a finger, so their punches become attendance. Ending their service stops them at the door by itself.
  */
-function StaffDeviceCard({ employeeId }: { employeeId: number }) {
+function StaffDeviceCard({ employeeId, name }: { employeeId: number; name: string }) {
     const [state, setState] = useState<StaffDeviceState | null>(null);
     const [deviceId, setDeviceId] = useState<number | null>(null);
     const [busy, setBusy] = useState(false);
@@ -410,11 +412,12 @@ function StaffDeviceCard({ employeeId }: { employeeId: number }) {
     const open = (s: StaffDeviceStep) => s.status === 'queued' || s.status === 'sent';
     const running = !!state?.steps.some(open);
     const accessRunning = !!state?.access.some(open);
+    const removing = removalRunning(state?.removal);
     useEffect(() => {
-        if (!running && !accessRunning) return;
+        if (!running && !accessRunning && !removing) return;
         const timer = window.setInterval(() => void load(), 2000);
         return () => window.clearInterval(timer);
-    }, [running, accessRunning, load]);
+    }, [running, accessRunning, removing, load]);
 
     if (!state) return null;
     const accessFailed = state.access.some((s) => s.status === 'failed' || s.status === 'expired');
@@ -495,6 +498,7 @@ function StaffDeviceCard({ employeeId }: { employeeId: number }) {
                 </div>
             )}
             {state.on_device && !state.ended && <DeviceReset<StaffDeviceState> url={route('club.employees.device-reenroll', employeeId)} devices={state.devices} steps={state.steps} onState={setState} />}
+            <DeviceRemove<StaffDeviceState> url={route('club.employees.device-remove', employeeId)} name={name} onDevice={state.on_device} removal={state.removal} showDevice={state.devices.length > 1} onState={setState} />
         </Card>
     );
 }

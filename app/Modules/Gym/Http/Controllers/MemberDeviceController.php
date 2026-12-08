@@ -49,6 +49,14 @@ class MemberDeviceController extends Controller
         return response()->json($this->state($member->refresh()));
     }
 
+    /** «حذف من الجهاز»: the member, with their face and finger, deleted from every door device they are on. */
+    public function remove(Request $request, Member $member, ZkPushCommands $commands): JsonResponse
+    {
+        $commands->remove($member, $request->user());
+
+        return response()->json($this->state($member->refresh()));
+    }
+
     /** «إيقاف مؤقت» or «إعادة التفعيل» on the door devices. */
     public function access(Request $request, Member $member, ZkPushCommands $commands): JsonResponse
     {
@@ -71,6 +79,7 @@ class MemberDeviceController extends Controller
             'pin' => ZkPushCommands::pinFor($member),
             'devices' => ZkPushCommands::devicesFor($member)->map(fn (AccessDevice $d) => ['id' => $d->id, 'name' => $d->name, 'online' => $d->isOnline()])->values(),
             'steps' => ZkPushCommands::progress($member),
+            'removal' => ZkPushCommands::removalProgress('member_id', $member->id),
         ];
     }
 }

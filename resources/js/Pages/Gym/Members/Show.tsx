@@ -21,6 +21,7 @@ import { postJson } from '@/lib/http';
 import { PrintLink } from '@/Components/Printing/PrintButton';
 import useDialogRequest from '@/hooks/useDialogRequest';
 import DeviceReset, { type DeviceResetStep } from '@/Components/Devices/DeviceReset';
+import DeviceRemove, { removalRunning } from '@/Components/Devices/DeviceRemove';
 
 /* ───────────────────────── types ───────────────────────── */
 
@@ -1341,15 +1342,15 @@ function WhatsAppTab({ messages, templates, member }: Props) {
 /* ───────────────────────── door device: suspend / resume ───────────────────────── */
 
 interface DeviceStepRow { id: number; kind: string; label: string; status: string; status_label: string; return_code: number | null; device: string | null }
-interface DeviceAccessState { on_device: boolean; suspended: boolean; pin: string; devices: { id: number; name: string; online: boolean }[]; access: DeviceStepRow[]; steps: DeviceResetStep[] }
+interface DeviceAccessState { on_device: boolean; suspended: boolean; pin: string; devices: { id: number; name: string; online: boolean }[]; access: DeviceStepRow[]; steps: DeviceResetStep[]; removal: DeviceResetStep[] }
 
 const DEVICE_STEP_TONE: Record<string, 'gray' | 'blue' | 'green' | 'red' | 'amber'> = { queued: 'gray', sent: 'blue', done: 'green', failed: 'red', expired: 'amber', cancelled: 'gray' };
 
 /**
  * The member on the door device: «إيقاف مؤقت» keeps them on it with their face and finger and refuses them at the door;
- * «إعادة التفعيل» lets them in again. Nothing is deleted from the device either way.
+ * «إعادة التفعيل» lets them in again. Neither deletes anything from the device; «حذف من الجهاز» does (DeviceRemove).
  */
-function DeviceAccessCard({ memberId }: { memberId: number }) {
+function DeviceAccessCard({ memberId, name }: { memberId: number; name: string }) {
     const [state, setState] = useState<DeviceAccessState | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -1362,11 +1363,12 @@ function DeviceAccessCard({ memberId }: { memberId: number }) {
     useEffect(() => { void load(); }, [load]);
     const running = !!state?.access.some((s) => s.status === 'queued' || s.status === 'sent');
     const resetting = !!state?.steps.some((s) => s.reset && (s.status === 'queued' || s.status === 'sent'));
+    const removing = removalRunning(state?.removal);
     useEffect(() => {
-        if (!running && !resetting) return;
+        if (!running && !resetting && !removing) return;
         const timer = window.setInterval(() => void load(), 2000);
         return () => window.clearInterval(timer);
-    }, [running, resetting, load]);
+    }, [running, resetting, removing, load]);
 
     if (!state || state.devices.length === 0) return null;
 
@@ -1411,6 +1413,7 @@ function DeviceAccessCard({ memberId }: { memberId: number }) {
             )}
             {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
             {state.on_device && <DeviceReset<DeviceAccessState> url={route('club.members.device-reenroll', memberId)} devices={state.devices} steps={state.steps} onState={setState} />}
+            <DeviceRemove<DeviceAccessState> url={route('club.members.device-remove', memberId)} name={name} onDevice={state.on_device} removal={state.removal} showDevice={state.devices.length > 1} onState={setState} />
         </Card>
     );
 }
@@ -1427,7 +1430,7 @@ function AccessTab({ credentials, member }: Props) {
 
     return (
         <div className="grid gap-6 lg:grid-cols-3">
-            <DeviceAccessCard memberId={member.id} />
+            <DeviceAccessCard memberId={member.id} name={member.full_name} />
             <Card padded={false} className="lg:col-span-2">
                 <div className="p-5 pb-0">
                     <CardHeader title="وسائل الدخول" subtitle="ما تقرؤه أجهزة البوابة: بطاقة، بصمة (رقم المستخدم المسجل في الجهاز)، رمز. رمز QR يُدار من زر QR أعلى الصفحة." />

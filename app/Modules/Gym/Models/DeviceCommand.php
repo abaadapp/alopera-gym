@@ -11,8 +11,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * A command for a ZKTeco PUSH device: put a member on it, open its screen to take the member's face or finger, let
  * them in or not — or, for the device itself, have it take the server's settings again (refresh, reboot).
- * The device takes one with getrequest and answers it with devicecmd (ZkPushCommands). There is no delete among the
- * kinds, and none can be written: the wire text is built from the kind (ZkPushProtocol::command), never stored.
+ * The device takes one with getrequest and answers it with devicecmd (ZkPushCommands). The only delete is «حذف من
+ * الجهاز» (remove, 2026-12-08): one user by a number the system gave. The wire text is built from the kind
+ * (ZkPushProtocol::command), never stored.
  */
 class DeviceCommand extends Model
 {
@@ -27,10 +28,11 @@ class DeviceCommand extends Model
         'resume' => 'إعادة التفعيل على الجهاز',
         'refresh' => 'تحديث إعدادات الجهاز من النظام',
         'reboot' => 'إعادة تشغيل الجهاز',
+        'remove' => 'حذف المشترك من الجهاز',
     ];
 
     /** The words that differ for a staff member's commands (user_id instead of member_id). */
-    public const STAFF_KINDS = ['user' => 'إضافة الموظف إلى الجهاز'];
+    public const STAFF_KINDS = ['user' => 'إضافة الموظف إلى الجهاز', 'remove' => 'حذف الموظف من الجهاز'];
 
     /** The words for a face or finger taken again over the old one (overwrite, «إعادة تعيين البصمة»). */
     public const RESET_KINDS = ['enroll_face' => 'إعادة تسجيل الوجه', 'enroll_finger' => 'إعادة تسجيل بصمة الإصبع'];
@@ -50,6 +52,9 @@ class DeviceCommand extends Model
      */
     public const DEVICE = ['refresh', 'reboot'];
 
+    /** «حذف من الجهاز»: the person, with their face and finger, deleted from the device (2026-12-08). */
+    public const REMOVE = 'remove';
+
     public const QUEUED = 'queued';
 
     public const SENT = 'sent';
@@ -68,7 +73,7 @@ class DeviceCommand extends Model
      * How long a sent command is waited for: putting a user on the device is at once; an enrollment waits for the
      * person in front of the screen (the device itself gives up after its retries).
      */
-    public const WAIT_SECONDS = ['user' => 60, 'enroll_face' => 180, 'enroll_finger' => 180, 'suspend' => 60, 'resume' => 60, 'refresh' => 90, 'reboot' => 240];
+    public const WAIT_SECONDS = ['user' => 60, 'enroll_face' => 180, 'enroll_finger' => 180, 'suspend' => 60, 'resume' => 60, 'refresh' => 90, 'reboot' => 240, 'remove' => 60];
 
     public const STATUS_LABELS = [
         self::QUEUED => 'بالانتظار',
