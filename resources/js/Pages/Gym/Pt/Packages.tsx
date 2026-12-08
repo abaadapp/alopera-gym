@@ -246,7 +246,7 @@ export default function PtPackages({ packages, trainers }: { packages: PtPackage
                     <div className="space-y-2 sm:col-span-2">
                         {nutrition && (
                             <Toggle checked={form.data.whatsapp_group} onChange={(v) => form.setData('whatsapp_group', v)} label="مجموعة واتساب مع أخصائيات التغذية"
-                                hint="يظهر في الموقع وفي اشتراك العضوة: «تُضاف المشتركة إلى مجموعة واتساب تفاعلية مع أخصائيات التغذية طوال فترة الاشتراك»" />
+                                hint="يظهر في الموقع وفي اشتراك المشتركة: «تُضاف المشتركة إلى مجموعة واتساب تفاعلية مع أخصائيات التغذية طوال فترة الاشتراك»" />
                         )}
                         <Toggle checked={form.data.is_public} onChange={(v) => form.setData('is_public', v)} label="تظهر في الموقع" />
                         <Toggle checked={form.data.is_active} onChange={(v) => form.setData('is_active', v)} label="متاحة للبيع" />

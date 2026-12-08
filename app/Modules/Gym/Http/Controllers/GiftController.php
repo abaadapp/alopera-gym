@@ -222,7 +222,7 @@ final class GiftController extends Controller
             return $this->gifts->redeem($gift, $member, $data['starts_on'] ?? null, 'staff', trainer: $trainer);
         });
 
-        return back()->with('success', 'تم تفعيل الهدية '.$gift->number.' للعضو '.$gift->member?->full_name.($gift->isPackage() ? '، وبدأت الباقة اليوم.' : '.'));
+        return back()->with('success', 'تم تفعيل الهدية '.$gift->number.' للمشترك '.$gift->member?->full_name.($gift->isPackage() ? '، وبدأت الباقة اليوم.' : '.'));
     }
 
     /** A new confirmation code for the recipient's number (the old one stops); nothing is sent. */

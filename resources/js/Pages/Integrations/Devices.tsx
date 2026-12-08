@@ -74,9 +74,9 @@ const TYPE_LABELS: Record<string, string> = {
     kiosk: 'شاشة تسجيل ذاتي',
 };
 const DIRECTIONS: Record<string, string> = { in: 'دخول', out: 'خروج', both: 'دخول وخروج' };
-const PURPOSES: Record<string, string> = { members: 'الأعضاء', staff: 'الموظفون', both: 'الأعضاء والموظفون' };
+const PURPOSES: Record<string, string> = { members: 'المشتركين', staff: 'الموظفون', both: 'المشتركين والموظفين' };
 const CREDENTIAL_TYPES: Record<string, string> = { fingerprint: 'بصمة (رقم المستخدم في الجهاز)', card: 'بطاقة', pin: 'رمز PIN', barcode: 'باركود' };
-const READING_TYPES: Record<string, string> = { qr: 'رمز QR للعضو', card: 'بطاقة', fingerprint: 'بصمة (رقم المستخدم في الجهاز)', pin: 'رمز PIN', barcode: 'باركود' };
+const READING_TYPES: Record<string, string> = { qr: 'رمز QR للمشترك', card: 'بطاقة', fingerprint: 'بصمة (رقم المستخدم في الجهاز)', pin: 'رمز PIN', barcode: 'باركود' };
 const RESULTS: Record<string, { label: string; tone: 'green' | 'red' | 'gray' }> = { allowed: { label: 'مسموح', tone: 'green' }, denied: { label: 'مرفوض', tone: 'red' }, duplicate: { label: 'مكرر', tone: 'gray' } };
 
 const PUSH = 'zkteco_push';
@@ -319,7 +319,7 @@ export default function DevicesIntegration({ devices, status, events, simulation
                                     {Object.entries(READING_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                                 </Select>
                             </Field>
-                            <Field label="القيمة المقروءة" error={simForm.errors.credential} hint="رمز QR من بطاقة العضو، أو رقم البطاقة، أو رقم المستخدم في جهاز البصمة">
+                            <Field label="القيمة المقروءة" error={simForm.errors.credential} hint="رمز QR من بطاقة المشترك، أو رقم البطاقة، أو رقم المستخدم في جهاز البصمة">
                                 <Input dir="ltr" value={simForm.data.credential} onChange={(e) => simForm.setData('credential', e.target.value)} required />
                             </Field>
                             <Button type="submit" variant="secondary" loading={simForm.processing} icon={<FlaskConical className="size-4" />}>محاكاة</Button>
@@ -338,7 +338,7 @@ export default function DevicesIntegration({ devices, status, events, simulation
                 </Card>
 
                 <Card padded={false} className="lg:col-span-3">
-                    <div className="p-5 pb-0"><CardHeader title="سجل قراءات الأجهزة" subtitle="آخر ما وصل من الأجهزة: دخول الأعضاء وحضور الموظفين" /></div>
+                    <div className="p-5 pb-0"><CardHeader title="سجل قراءات الأجهزة" subtitle="آخر ما وصل من الأجهزة: دخول المشتركين وحضور الموظفين" /></div>
                     {events.length === 0 ? (
                         <EmptyState title="لا توجد قراءات بعد" description="تظهر هنا كل قراءة يرسلها جهاز متصل برمزه." />
                     ) : (
@@ -352,7 +352,7 @@ export default function DevicesIntegration({ devices, status, events, simulation
                                             <td>{e.device ?? '—'}</td>
                                             <td>
                                                 <p>{e.who ?? '—'}</p>
-                                                <p className="text-[11px] text-muted">{e.kind === 'staff' ? 'موظف' : 'عضو'}{e.hint ? <> · <span dir="ltr" className="font-mono">{e.hint}</span></> : null}</p>
+                                                <p className="text-[11px] text-muted">{e.kind === 'staff' ? 'موظف' : 'مشترك'}{e.hint ? <> · <span dir="ltr" className="font-mono">{e.hint}</span></> : null}</p>
                                             </td>
                                             <td>
                                                 <Badge tone={RESULTS[e.result]?.tone ?? 'gray'}>{RESULTS[e.result]?.label ?? e.result}</Badge>

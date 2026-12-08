@@ -31,7 +31,7 @@ export default function PayrollSettings({ settings, accounts }: Props) {
                         </Field>
                     </div>
                 </SettingsSection>
-                <SettingsSection icon={Fingerprint} title="حضور الموظفين" description="منفصل عن دخول الأعضاء">
+                <SettingsSection icon={Fingerprint} title="حضور الموظفين" description="منفصل عن دخول المشتركين">
                     <Field label="مهلة البصمة المكررة (ثانية)" error={form.errors.punch_window_seconds} hint="بصمة ثانية خلال هذه المهلة تُتجاهل، فلا تُسجَّل انصرافًا فور الحضور. 0 لإيقافها.">
                         <Input type="number" min="0" max="900" dir="ltr" value={form.data.punch_window_seconds} onChange={(e) => form.setData('punch_window_seconds', e.target.value)} />
                     </Field>

@@ -6,7 +6,7 @@ import type { Paginated } from '@/types';
 import type { PeriodReport } from './Finance';
 import { ChartCard, Figure, Kpi, Rate, TableCard, useFormats, type Metric } from './parts';
 
-/** العضويات والأعضاء. */
+/** العضويات والمشتركين. */
 export function MembersBody({ report, canFinancial }: { report: PeriodReport; canFinancial: boolean }) {
     const f = useFormats();
     const m = (k: string) => report.comparison[k];
@@ -16,7 +16,7 @@ export function MembersBody({ report, canFinancial }: { report: PeriodReport; ca
                 <Kpi label="اشتراكات جديدة" metric={m('new_memberships')} format={f.num} metricKey="new_memberships" />
                 <Kpi label="تجديدات" metric={m('renewals')} format={f.num} metricKey="renewals" />
                 <Kpi label="تغيير/ترقية باقة" metric={m('upgrades')} format={f.num} metricKey="upgrades" />
-                <Kpi label="أعضاء جدد" metric={m('new_members')} format={f.num} metricKey="new_members" />
+                <Kpi label="مشتركين جدد" metric={m('new_members')} format={f.num} metricKey="new_members" />
                 <Kpi label="إلغاءات" metric={m('cancellations')} format={f.num} metricKey="cancellations" />
                 <Kpi label="تجميدات" metric={m('freezes')} format={f.num} metricKey="freezes" />
                 <Kpi label="عضويات انتهت" metric={m('expirations')} format={f.num} metricKey="expirations" />
@@ -54,7 +54,7 @@ export function ExpiringBody({ data }: { data: Expiring }) {
                 <Figure label="لها عضوية تالية" value={number(data.stats.renewed)} icon={RefreshCw} tone="green" hint={`لم تُجدَّد: ${number(data.stats.total - data.stats.renewed)}`} />
             </StatGrid>
             <div className="mt-4 grid gap-4 lg:grid-cols-3">
-                <TableCard className="lg:col-span-2" title="العضويات" subtitle="الأقرب انتهاءً أولًا" empty="لا عضويات تنتهي في هذه المدة" head={['العضو', 'الباقة', 'تنتهي', 'المتبقي', 'التجديد']}>
+                <TableCard className="lg:col-span-2" title="العضويات" subtitle="الأقرب انتهاءً أولًا" empty="لا عضويات تنتهي في هذه المدة" head={['المشترك', 'الباقة', 'تنتهي', 'المتبقي', 'التجديد']}>
                     {data.rows.map((r) => (
                         <tr key={r.id}>
                             <td>
@@ -165,7 +165,7 @@ export interface Checkins {
 
 const METHODS: Record<string, string> = { manual: 'يدوي (الاستقبال)', qr: 'رمز QR', card: 'بطاقة', fingerprint: 'بصمة', face: 'الوجه', palm: 'كف اليد', device: 'جهاز البوابة', barcode: 'باركود', pin: 'رمز سري' };
 
-/** دخول الأعضاء. */
+/** دخول المشتركين. */
 export function CheckinsBody({ data }: { data: Checkins }) {
     const f = useFormats();
     const c = data.comparison;
@@ -173,7 +173,7 @@ export function CheckinsBody({ data }: { data: Checkins }) {
         <>
             <StatGrid>
                 <Kpi label="مرات الدخول المسموحة" metric={c.allowed} format={f.num} metricKey="allowed" />
-                <Kpi label="أعضاء مختلفون دخلوا" metric={c.members} format={f.num} metricKey="members" />
+                <Kpi label="مشتركين مختلفين دخلوا" metric={c.members} format={f.num} metricKey="members" />
                 <Kpi label="محاولات مرفوضة" metric={c.denied} format={f.num} metricKey="denied" />
                 <Kpi label="مكررة لم تُحتسب" metric={c.duplicate} format={f.num} metricKey="duplicate" />
             </StatGrid>
@@ -191,7 +191,7 @@ export function CheckinsBody({ data }: { data: Checkins }) {
                     <HBars data={data.reasons.map((r) => ({ label: r.label, value: r.count, color: '#dc2626' }))} />
                 </ChartCard>
             </div>
-            <TableCard className="mt-4" title="السجل" subtitle="الأحدث أولًا" empty="لا عمليات دخول في هذه الفترة" head={['الوقت', 'العضو', 'الطريقة', 'الجهاز / الموظف', 'النتيجة']} footer={<Pagination data={data.records} />}>
+            <TableCard className="mt-4" title="السجل" subtitle="الأحدث أولًا" empty="لا عمليات دخول في هذه الفترة" head={['الوقت', 'المشترك', 'الطريقة', 'الجهاز / الموظف', 'النتيجة']} footer={<Pagination data={data.records} />}>
                 {data.records.data.map((r) => (
                     <tr key={r.id}>
                         <td className="whitespace-nowrap text-xs num">{r.at}</td>
@@ -222,7 +222,7 @@ export interface StaffAttendance {
     summary: { user: string; days: number; hours: number; open: number; records: number }[];
     records: Paginated<StaffRecord>;
     staff: { id: number; name: string }[];
-    options: { user_id: number | null };
+    options: { employee_id: number | null };
 }
 
 /** حضور الموظفين (punching stays in its section). */

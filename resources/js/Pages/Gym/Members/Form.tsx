@@ -95,10 +95,10 @@ export default function MemberForm({ member, branches }: { member: MemberData | 
     const err = form.errors as Record<string, string | undefined>;
 
     return (
-        <ClubLayout title={editing ? 'تعديل بيانات عضو' : 'عضو جديد'}>
+        <ClubLayout title={editing ? 'تعديل بيانات مشترك' : 'مشترك جديد'}>
             <PageHeader
-                back={<BackLink href={editing ? route('club.members.show', member.id) : route('club.members.index')}>{editing ? 'ملف العضو' : 'الأعضاء'}</BackLink>}
-                title={editing ? `تعديل: ${member.full_name}` : 'تسجيل عضو جديد'}
+                back={<BackLink href={editing ? route('club.members.show', member.id) : route('club.members.index')}>{editing ? 'ملف المشترك' : 'المشتركين'}</BackLink>}
+                title={editing ? `تعديل: ${member.full_name}` : 'تسجيل مشترك جديد'}
                 subtitle={editing ? 'تحديث البيانات الأساسية والتواصل والموافقات' : 'يُنشأ رقم العضوية تلقائيًا، ثم تُباع العضوية من ملفه أو من نقطة البيع'}
             />
 
@@ -132,7 +132,7 @@ export default function MemberForm({ member, branches }: { member: MemberData | 
                     </div>
                 </FormSection>
 
-                <FormSection icon={Camera} title="الصورة" hint="تظهر في ملف العضو وعند الاستقبال">
+                <FormSection icon={Camera} title="الصورة" hint="تظهر في ملف المشترك وعند الاستقبال">
                     <div className="flex flex-wrap items-start gap-5">
                         <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-[14px] border border-[#e8e8e8] bg-[#fafafa]">
                             {preview ? <img src={preview} alt="" className="size-full object-contain" /> : <UserRound className="size-8 text-[#d1d5db]" />}
@@ -178,7 +178,7 @@ export default function MemberForm({ member, branches }: { member: MemberData | 
                     </div>
                 </FormSection>
 
-                <FormSection icon={Tags} title="التصنيف" hint="من أين جاء العضو، وفرعه، وحالة حسابه">
+                <FormSection icon={Tags} title="التصنيف" hint="من أين جاء المشترك، وفرعه، وحالة حسابه">
                     <div className="grid gap-4 sm:grid-cols-2">
                         <Field label="مصدر التسجيل" error={err.source}>
                             <Select value={form.data.source} onChange={(e) => form.setData('source', e.target.value)}>
@@ -217,7 +217,7 @@ export default function MemberForm({ member, branches }: { member: MemberData | 
                     </Field>
                 </FormSection>
 
-                <FormSection icon={StickyNote} title="ملاحظات داخلية" hint="للموظفين فقط، لا تظهر للعضو">
+                <FormSection icon={StickyNote} title="ملاحظات داخلية" hint="للموظفين فقط، لا تظهر للمشترك">
                     <Field error={err.notes}>
                         <Textarea rows={3} value={form.data.notes} onChange={(e) => form.setData('notes', e.target.value)} />
                     </Field>
@@ -225,7 +225,7 @@ export default function MemberForm({ member, branches }: { member: MemberData | 
 
                 <Card padded={false} className="mt-6 flex flex-col gap-3 p-4 sm:flex-row sm:justify-end">
                     <Button type="button" variant="outline" className="sm:w-32" href={editing ? route('club.members.show', member.id) : route('club.members.index')}>إلغاء</Button>
-                    <Button type="submit" icon={<Check />} className="sm:w-40" loading={form.processing}>{editing ? 'حفظ التغييرات' : 'تسجيل العضو'}</Button>
+                    <Button type="submit" icon={<Check />} className="sm:w-40" loading={form.processing}>{editing ? 'حفظ التغييرات' : 'تسجيل المشترك'}</Button>
                 </Card>
             </form>
         </ClubLayout>

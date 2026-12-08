@@ -168,7 +168,7 @@ export default function SaleShow({ sale, can, printOrders = false, printer = nul
                     <Card>
                         <CardHeader title="العميل" />
                         <p className="text-[15px] font-semibold text-ink">{sale.member ? <Link href={route('club.members.show', sale.member.id)} className="hover:underline">{sale.buyer}</Link> : sale.buyer}</p>
-                        {sale.member && <p className="mt-0.5 text-[12px] text-[#9ca3af] num">عضو رقم {sale.member.member_no}</p>}
+                        {sale.member && <p className="mt-0.5 text-[12px] text-[#9ca3af] num">مشترك رقم {sale.member.member_no}</p>}
                         <ul className="mt-3 space-y-1.5 text-[13px] text-[#4b4b4b]">
                             {sale.phone && <li><a href={`tel:+${sale.phone}`} className="inline-flex items-center gap-1.5 hover:text-ink num" dir="ltr"><Phone className="size-3.5 text-[#9ca3af]" />+{sale.phone}</a></li>}
                             {sale.email && <li className="num" dir="ltr">{sale.email}</li>}

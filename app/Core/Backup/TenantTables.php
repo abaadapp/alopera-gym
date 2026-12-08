@@ -17,6 +17,8 @@ final class TenantTables
         'product_addons', 'product_addon_product', 'product_addon_category',
         'gym_programs', 'gym_membership_plans', 'gym_plan_program', 'gym_coupons',
         'gym_trainers', 'gym_trainer_availabilities',
+        // Staff files before the attendance and door commands that point at them (2026-12-08).
+        'gym_job_titles', 'gym_employees',
         'gym_members',
         // The drawer's shifts before the payments and expenses that carry them.
         'gym_cash_shifts', 'gym_cash_shift_movements',
@@ -47,7 +49,7 @@ final class TenantTables
         'gym_journal_entries', 'gym_journal_lines', 'gym_accounting_periods',
         // After the intent and the invoice it names.
         'payment_reviews',
-        'gym_job_titles', 'gym_employees', 'gym_payroll_runs', 'gym_payroll_payouts', 'gym_payroll_items', 'gym_payroll_commissions',
+        'gym_payroll_runs', 'gym_payroll_payouts', 'gym_payroll_items', 'gym_payroll_commissions',
         'gym_document_types', 'gym_documents', 'gym_document_renewals', 'gym_document_alerts',
     ];
 

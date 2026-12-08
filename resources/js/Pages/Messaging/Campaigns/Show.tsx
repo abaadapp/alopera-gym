@@ -55,7 +55,7 @@ export default function CampaignShow({ campaign, messages }: Props) {
                             <ConfirmAction
                                 url={route('club.campaigns.launch', campaign.id)}
                                 title={campaign.scheduled_at ? 'جدولة الحملة' : 'إطلاق الحملة الآن'}
-                                message={`سيتم إرسال القالب إلى ${number(campaign.audience_size ?? 0)} عضو موافق على التسويق. لا يمكن التراجع عن الرسائل المرسلة.`}
+                                message={`سيتم إرسال القالب إلى ${number(campaign.audience_size ?? 0)} مشترك موافق على التسويق. لا يمكن التراجع عن الرسائل المرسلة.`}
                                 confirmLabel={campaign.scheduled_at ? 'جدولة' : 'إطلاق'}
                                 variant="primary"
                                 size="md"
@@ -115,7 +115,7 @@ export default function CampaignShow({ campaign, messages }: Props) {
                     ) : (
                         <div className="max-h-[32rem] overflow-auto">
                             <table className="table-base">
-                                <thead><tr><th>العضو</th><th>الحالة</th><th>وقت الإرسال</th></tr></thead>
+                                <thead><tr><th>المشترك</th><th>الحالة</th><th>وقت الإرسال</th></tr></thead>
                                 <tbody>
                                     {messages.map((m) => {
                                         const [l, t] = label(messageStatus, m.status);

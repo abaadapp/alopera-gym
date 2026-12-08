@@ -84,12 +84,12 @@ export default function PtIndex({ subscriptions, upcoming, trainers, filters }: 
                         <Tabs tabs={TABS} value={filters.status || 'active'} onChange={(key) => router.get(route('club.pt.index'), { status: key }, { preserveState: true })} className="border-0" />
                     </div>
                     {subscriptions.data.length === 0 ? (
-                        <EmptyState icon={<UserCog className="size-6" />} title="لا توجد اشتراكات" description="يُباع التدريب الشخصي من ملف العضو (تبويب التدريب الشخصي)، ويُفعّل بعد الدفع." />
+                        <EmptyState icon={<UserCog className="size-6" />} title="لا توجد اشتراكات" description="يُباع التدريب الشخصي من ملف المشترك (تبويب التدريب الشخصي)، ويُفعّل بعد الدفع." />
                     ) : (
                         <div className="overflow-x-auto">
                             <table className="table-base">
                                 <thead>
-                                    <tr><th>العضو</th><th>الباقة</th><th>المدرب</th><th>الجلسات</th><th>تنتهي</th><th>الحالة</th><th /></tr>
+                                    <tr><th>المشترك</th><th>الباقة</th><th>المدرب</th><th>الجلسات</th><th>تنتهي</th><th>الحالة</th><th /></tr>
                                 </thead>
                                 <tbody>
                                     {subscriptions.data.map((s) => {

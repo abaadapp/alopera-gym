@@ -47,12 +47,12 @@ final class PosCheckout
             throw new BusinessRuleException('pos.empty', 'السلة فارغة.', 'items');
         }
         if (($plans !== [] || $packages !== []) && ! $member) {
-            throw new BusinessRuleException('pos.member_required', 'العضوية والتدريب الشخصي يُباعان لعضو: اختر العضو أو سجّله أولًا.', 'member_id');
+            throw new BusinessRuleException('pos.member_required', 'العضوية والتدريب الشخصي يُباعان لمشترك: اختر المشترك أو سجّله أولًا.', 'member_id');
         }
         // A membership or a training package is sold only when it is paid (owner's decision, 2026-11-25): at the counter
         // in cash or by card, never a Paymob page that leaves it waiting. Paying from afar: a payment link from her file.
         if ($method === 'paymob' && ($plans !== [] || $packages !== [])) {
-            throw new BusinessRuleException('pos.paymob_subscriptions', 'العضوية والتدريب الشخصي يُباعان مدفوعين: ادفعي نقدًا أو بالبطاقة هنا، أو أرسلي للعضوة رابط دفع من ملفها.', 'payment_method');
+            throw new BusinessRuleException('pos.paymob_subscriptions', 'العضوية والتدريب الشخصي يُباعان مدفوعين: ادفعي نقدًا أو بالبطاقة هنا، أو أرسلي للمشتركة رابط دفع من ملفها.', 'payment_method');
         }
         if ($method === 'paymob' && $items !== []) {
             throw new BusinessRuleException('pos.paymob_products', 'المنتجات تُدفع في مكانها نقدًا أو بالبطاقة؛ رابط Paymob للعضويات والتدريب الشخصي.', 'payment_method');

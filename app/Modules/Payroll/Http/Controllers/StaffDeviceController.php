@@ -14,9 +14,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * A staff member on the door devices (owner's decision, 2026-12-05): «ابدأ على الجهاز» in her file — the device adds her
- * and opens its screen for the face, then for a finger — so her punches become attendance. Only for an employee with a
- * sign-in account (attendance is the account's) whose service has not ended. The page asks for progress every few
+ * A staff member on the door devices (owner's decisions, 2026-12-05 and 2026-12-08): «ابدأ على الجهاز» in her file — the
+ * device adds her and opens its screen for the face, then for a finger — so her punches become her attendance. For every
+ * employee file whose service has not ended, with or without a sign-in account. The page asks for progress every few
  * seconds while a command runs.
  */
 class StaffDeviceController extends Controller
@@ -25,30 +25,24 @@ class StaffDeviceController extends Controller
 
     public function show(Employee $employee): JsonResponse
     {
-        $account = $this->accountOf($employee);
-
-        return response()->json($account ? $this->state($employee, $account) : ['account' => false]);
+        return response()->json($this->state($employee));
     }
 
     public function store(Request $request, Employee $employee, ZkPushCommands $commands): JsonResponse
     {
-        $account = $this->accountOf($employee);
-        abort_unless($account instanceof User, 422, 'لا يوجد حساب دخول لهذا الموظف.');
         abort_if($employee->refresh()->status === 'terminated', 422, 'خدمة هذا الموظف منتهية.');
         $data = $request->validate(['device_id' => ['required', 'integer', TenantRule::exists('gym_access_devices')]]);
         $device = ZkPushCommands::staffDevicesFor($employee->branch_id)->firstWhere('id', (int) $data['device_id']);
         abort_unless($device instanceof AccessDevice, 422, 'هذا الجهاز لا يسجّل الموظفين.');
 
-        $commands->enrollStaff($device, $account, $request->user());
+        $commands->enrollStaff($device, $employee, $request->user());
 
-        return response()->json($this->state($employee, $account));
+        return response()->json($this->state($employee));
     }
 
     /** «إعادة تعيين البصمة»: her face, her finger or both taken again over the old ones. */
     public function reenroll(Request $request, Employee $employee, ZkPushCommands $commands): JsonResponse
     {
-        $account = $this->accountOf($employee);
-        abort_unless($account instanceof User, 422, 'لا يوجد حساب دخول لهذا الموظف.');
         abort_if($employee->refresh()->status === 'terminated', 422, 'خدمة هذا الموظف منتهية.');
         $data = $request->validate([
             'device_id' => ['required', 'integer', TenantRule::exists('gym_access_devices')],
@@ -57,9 +51,9 @@ class StaffDeviceController extends Controller
         $device = ZkPushCommands::staffDevicesFor($employee->branch_id)->firstWhere('id', (int) $data['device_id']);
         abort_unless($device instanceof AccessDevice, 422, 'هذا الجهاز لا يسجّل الموظفين.');
 
-        $commands->reenrollStaff($device, $account, $data['part'], $request->user());
+        $commands->reenrollStaff($device, $employee, $data['part'], $request->user());
 
-        return response()->json($this->state($employee, $account));
+        return response()->json($this->state($employee));
     }
 
     /**
@@ -68,32 +62,26 @@ class StaffDeviceController extends Controller
      */
     public function access(Request $request, Employee $employee, ZkPushCommands $commands): JsonResponse
     {
-        $account = $this->accountOf($employee);
-        abort_unless($account instanceof User, 422, 'لا يوجد حساب دخول لهذا الموظف.');
-        $sent = $commands->setStaffAccess($account, $employee->branch_id, $employee->refresh()->status === 'terminated', $request->user());
+        $sent = $commands->setStaffAccess($employee, $employee->refresh()->status === 'terminated', $request->user());
         abort_if($sent->isEmpty(), 422, 'الموظف غير مسجّل على جهاز بوابة.');
 
-        return response()->json($this->state($employee, $account));
+        return response()->json($this->state($employee));
     }
 
-    private function accountOf(Employee $employee): ?User
+    private function state(Employee $employee): array
     {
-        return $employee->user_id ? User::ofTenant($this->tenants->id())->find($employee->user_id) : null;
-    }
+        $account = $employee->user_id ? User::ofTenant($this->tenants->id())->find($employee->user_id) : null;
 
-    private function state(Employee $employee, User $account): array
-    {
         return [
-            'account' => true,
+            'account' => $account !== null,
             'ended' => $employee->status === 'terminated',
-            'on_device' => ZkPushCommands::staffOnDevice($account),
-            'suspended' => ZkPushCommands::staffSuspended($account),
+            'on_device' => ZkPushCommands::staffOnDevice($employee),
+            'suspended' => ZkPushCommands::staffSuspended($employee),
             // What each door device did with the last suspend or resume: waiting, done, failed.
-            'access' => ZkPushCommands::staffAccessProgress($account),
-            'account_active' => (bool) $account->is_active,
-            'pin' => ZkPushCommands::staffPinFor($account),
+            'access' => ZkPushCommands::staffAccessProgress($employee),
+            'pin' => ZkPushCommands::staffPinFor($employee),
             'devices' => ZkPushCommands::staffDevicesFor($employee->branch_id)->map(fn (AccessDevice $d) => ['id' => $d->id, 'name' => $d->name, 'online' => $d->isOnline()])->values(),
-            'steps' => ZkPushCommands::staffProgress($account),
+            'steps' => ZkPushCommands::staffProgress($employee),
         ];
     }
 }

@@ -72,7 +72,7 @@ class InvoiceMessageController extends Controller
             'member_id' => ['required', 'integer', TenantRule::exists('gym_members')],
             'invoice_id' => ['required', 'integer', TenantRule::exists('invoices')],
             'language' => ['required', 'in:'.implode(',', InvoiceMessage::LANGUAGES)],
-        ], [], ['member_id' => 'العضو', 'invoice_id' => 'الفاتورة', 'language' => 'اللغة']);
+        ], [], ['member_id' => 'المشترك', 'invoice_id' => 'الفاتورة', 'language' => 'اللغة']);
         $member = Member::findOrFail($data['member_id']);
         $invoice = BranchContext::scope(Invoice::query())->find($data['invoice_id']);
         if (! $invoice) {

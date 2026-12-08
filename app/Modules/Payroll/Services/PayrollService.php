@@ -511,19 +511,18 @@ final class PayrollService
         ])->save();
     }
 
-    /** Days present and hours worked in the month, from staff attendance of each employee's sign-in account. */
+    /** Days present and hours worked in the month, from each employee file's staff attendance (2026-12-08). */
     private function attendance(Collection $employees, CarbonImmutable $from, CarbonImmutable $to): array
     {
-        $byUser = $employees->filter(fn (Employee $e) => $e->user_id)->keyBy('user_id');
-        if ($byUser->isEmpty()) {
+        if ($employees->isEmpty()) {
             return [];
         }
 
         $out = [];
-        StaffAttendance::whereIn('user_id', $byUser->keys())->whereBetween('clock_in_at', [$from->startOfDay(), $to->endOfDay()])->get()
-            ->groupBy('user_id')
-            ->each(function ($rows, $userId) use ($byUser, &$out) {
-                $out[$byUser[$userId]->id] = [
+        StaffAttendance::whereIn('employee_id', $employees->pluck('id'))->whereBetween('clock_in_at', [$from->startOfDay(), $to->endOfDay()])->get()
+            ->groupBy('employee_id')
+            ->each(function ($rows, $employeeId) use (&$out) {
+                $out[(int) $employeeId] = [
                     'days' => $rows->map(fn ($r) => $r->clock_in_at->toDateString())->unique()->count(),
                     'hours' => round($rows->sum(fn ($r) => $r->clock_out_at ? $r->clock_in_at->diffInMinutes($r->clock_out_at) : 0) / 60, 2),
                 ];

@@ -153,6 +153,15 @@ class MigrationRiskTest extends TestCase
         $this->assertStringNotContainsString('adds only', $out);
     }
 
+    public function test_staff_attendance_by_employee_passes_the_deploy_gate(): void
+    {
+        $root = dirname(__DIR__, 2);
+        $p = new Process([PHP_BINARY, $root.'/scripts/migration-risk.php', $root.'/app/Modules/Gym/Database/migrations/2026_12_08_000100_staff_attendance_by_employee.php']);
+        $p->run();
+
+        $this->assertSame(0, $p->getExitCode(), 'deploy.sh would stop: '.$p->getOutput());
+    }
+
     public function test_no_migration_of_the_project_reads_as_calling_other_code(): void
     {
         $root = dirname(__DIR__, 2);

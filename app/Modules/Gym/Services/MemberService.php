@@ -42,7 +42,7 @@ final class MemberService
             }
 
             if (Member::withTrashed()->where('phone', $data['phone'])->exists()) {
-                throw new BusinessRuleException('member.phone_taken', 'رقم الهاتف مسجّل لعضو آخر.', 'phone');
+                throw new BusinessRuleException('member.phone_taken', 'رقم الهاتف مسجّل لمشترك آخر.', 'phone');
             }
 
             $member = new Member($data);
@@ -70,7 +70,7 @@ final class MemberService
             $data['phone'] = Phone::normalize($data['phone']);
             $taken = Member::withTrashed()->where('phone', $data['phone'])->whereKeyNot($member->id)->exists();
             if ($taken) {
-                throw new BusinessRuleException('member.phone_taken', 'رقم الهاتف مسجّل لعضو آخر.', 'phone');
+                throw new BusinessRuleException('member.phone_taken', 'رقم الهاتف مسجّل لمشترك آخر.', 'phone');
             }
         }
 

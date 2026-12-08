@@ -173,17 +173,15 @@ export default function EmployeeShow({ employee, account, stats, attendance, pay
                         {confidential ? <StatCard label="آخر صافي راتب" value={stats.last_net ? money(stats.last_net, currency) : '—'} icon={<FileText className="size-5" />} tone="amber" /> : <StatCard label="الفرع" value={employee.branch ?? 'الفرع الرئيسي'} icon={<Briefcase className="size-5" />} tone="amber" />}
                     </div>
 
-                    {account && can.attendance_manage && <StaffDeviceCard employeeId={employee.id} />}
+                    {can.attendance_manage && <StaffDeviceCard employeeId={employee.id} />}
 
                     <Card padded={false} className="overflow-hidden">
                         <div className="px-5"><Tabs value={tab} onChange={setTab} tabs={tabs} /></div>
 
                         {tab === 'attendance' && (
                             <div className="p-5">
-                                <CardHeader title="آخر الحضور والانصراف" subtitle={account ? 'من جهاز البصمة أو اللوحة، والتسجيل اليدوي مع سببه' : undefined} actions={account && can.attendance_manage && <Button size="sm" variant="outline" icon={<Plus className="size-3.5" />} onClick={() => setPunchOpen(true)}>تسجيل يدوي</Button>} />
-                                {!account ? (
-                                    <EmptyState icon={<Clock className="size-6" />} title="لا حساب دخول" description="الحضور يُسجَّل لحساب الموظف؛ افتح له حسابًا من «تعديل» ليظهر حضوره هنا." />
-                                ) : attendance.length === 0 ? (
+                                <CardHeader title="آخر الحضور والانصراف" subtitle="من جهاز البصمة أو اللوحة، والتسجيل اليدوي مع سببه" actions={can.attendance_manage && <Button size="sm" variant="outline" icon={<Plus className="size-3.5" />} onClick={() => setPunchOpen(true)}>تسجيل يدوي</Button>} />
+                                {attendance.length === 0 ? (
                                     <EmptyState icon={<Clock className="size-6" />} title="لا حضور مسجّل بعد" />
                                 ) : (
                                     <div className="overflow-x-auto">
@@ -382,7 +380,6 @@ interface StaffDeviceState {
     on_device: boolean;
     suspended: boolean;
     access: StaffDeviceStep[];
-    account_active: boolean;
     pin: string;
     devices: { id: number; name: string; online: boolean }[];
     steps: StaffDeviceStep[];
@@ -419,7 +416,7 @@ function StaffDeviceCard({ employeeId }: { employeeId: number }) {
         return () => window.clearInterval(timer);
     }, [running, accessRunning, load]);
 
-    if (!state || !state.account) return null;
+    if (!state) return null;
     const accessFailed = state.access.some((s) => s.status === 'failed' || s.status === 'expired');
 
     const resend = async () => {
@@ -454,7 +451,6 @@ function StaffDeviceCard({ employeeId }: { employeeId: number }) {
                 ) : (
                     <p className="text-sm text-muted">غير مسجّل على الجهاز بعد. رقمه في الجهاز سيكون <span className="num">{state.pin}</span>.</p>
                 )}
-                {!state.account_active && !state.ended && <p className="text-sm text-amber-700">حساب دخوله موقوف: الجهاز قد يُدخله، لكن بصمته لا تُسجَّل حضورًا حتى يُفعَّل الحساب.</p>}
             </div>
 
             {state.access.length > 0 && (

@@ -65,7 +65,7 @@ export function BranchesBody({ data, canFinancial }: { data: Branches; canFinanc
     const f = useFormats();
     const rows = data.branches;
     const metrics: { key: string; label: string; money?: boolean }[] = [
-        { key: 'new_members', label: 'أعضاء جدد' },
+        { key: 'new_members', label: 'مشتركين جدد' },
         { key: 'memberships_sold', label: 'عضويات مفعّلة' },
         { key: 'checkins', label: 'مرات الدخول' },
         { key: 'sessions', label: 'الحصص' },

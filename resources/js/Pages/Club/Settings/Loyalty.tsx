@@ -21,7 +21,7 @@ export default function LoyaltySettings({ settings, kinds }: { settings: Setting
     return (
         <SettingsScreen title="نقاط الولاء">
             <form onSubmit={submit} className="space-y-6">
-                <SettingsSection icon={Sparkles} title="تشغيل نقاط الولاء" description="تكسب العضوة نقاطًا على كل فاتورة تدفعها كاملة، وتستبدلها بكود خصم خاص بها">
+                <SettingsSection icon={Sparkles} title="تشغيل نقاط الولاء" description="تكسب المشتركة نقاطًا على كل فاتورة تدفعها كاملة، وتستبدلها بكود خصم خاص بها">
                     <Toggle checked={form.data.enabled} onChange={(v) => form.setData('enabled', v)} label="تفعيل نقاط الولاء" />
                 </SettingsSection>
 
@@ -32,7 +32,7 @@ export default function LoyaltySettings({ settings, kinds }: { settings: Setting
                         <Field label="أقل عدد نقاط للاستبدال" error={form.errors.min_redeem}><Input type="number" min="1" dir="ltr" value={form.data.min_redeem} onChange={(e) => form.setData('min_redeem', e.target.value)} /></Field>
                     </div>
                     <p className="mt-3 rounded-xl bg-[#f2f2f0] p-3 text-[13px]">
-                        مثال: اشتراك بـ 25 ريال يكسب <b className="num">{Math.floor(25 * perOmr)}</b> نقطة، قيمتها <b className="num">{((Math.floor(25 * perOmr) * per100) / 100).toFixed(3)}</b> ريال — أي يعود للعضوة نحو <b className="num">{back.toFixed(1)}%</b> مما تدفعه.
+                        مثال: اشتراك بـ 25 ريال يكسب <b className="num">{Math.floor(25 * perOmr)}</b> نقطة، قيمتها <b className="num">{((Math.floor(25 * perOmr) * per100) / 100).toFixed(3)}</b> ريال — أي يعود للمشتركة نحو <b className="num">{back.toFixed(1)}%</b> مما تدفعه.
                     </p>
                     <p className="mb-2 mt-4 text-[13px] font-medium">تُكتسب النقاط على:</p>
                     <div className="grid gap-2 sm:grid-cols-2">

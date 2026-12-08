@@ -471,7 +471,7 @@ function TopSearch({ className }: { className?: string }) {
                     if (e.key === 'Enter') { e.preventDefault(); go(hits[index]); }
                     if (e.key === 'Escape') { setOpen(false); input.current?.blur(); }
                 }}
-                placeholder="ابحث عن عضو، فاتورة، دفعة، منتج، موظف أو صفحة…"
+                placeholder="ابحث عن مشترك، فاتورة، دفعة، منتج، موظف أو صفحة…"
                 aria-label="بحث"
                 className="input pe-9 ps-9 [&::-webkit-search-cancel-button]:hidden"
             />

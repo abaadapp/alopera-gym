@@ -32,7 +32,7 @@ class PlanTypeRulesTest extends TestCase
 {
     use BuildsClubs, RefreshDatabase;
 
-    private const GYM_ONLY = 'باقة العضو لدخول النادي فقط، ولا تشمل الحصص.';
+    private const GYM_ONLY = 'باقة المشترك لدخول النادي فقط، ولا تشمل الحصص.';
 
     protected function setUp(): void
     {

@@ -96,7 +96,7 @@ final class PaidSales
             throw new BusinessRuleException('sale.reference', 'أدخلي رقم العملية من جهاز الشبكة.', 'reference');
         }
         if ($method === 'bank_transfer' && ! Auth::guard('web')->user()?->can('payments.confirm')) {
-            throw new BusinessRuleException('sale.transfer', 'البيع بتحويل بنكي يحتاج صلاحية تأكيد التحويلات، لأن المبلغ يجب أن يكون قد وصل الحساب. اطلبي من المالية، أو أرسلي للعضوة رابط دفع.', 'method');
+            throw new BusinessRuleException('sale.transfer', 'البيع بتحويل بنكي يحتاج صلاحية تأكيد التحويلات، لأن المبلغ يجب أن يكون قد وصل الحساب. اطلبي من المالية، أو أرسلي للمشتركة رابط دفع.', 'method');
         }
 
         $recorded = $this->payments->record($invoice, $invoice->balance(), $method, array_filter([

@@ -56,7 +56,7 @@ const MESSAGE_STATUS: Record<string, { label: string; tone: 'green' | 'amber' | 
 const SKIP_REASONS: Record<string, string> = {
     template_missing: 'لا يوجد قالب لهذا الحدث',
     template_not_approved: 'القالب غير معتمد',
-    opted_out: 'العضو أوقف رسائل واتساب',
+    opted_out: 'المشترك أوقف رسائل واتساب',
     no_marketing_consent: 'لا توجد موافقة تسويقية',
     no_phone: 'لا يوجد رقم',
     not_configured: 'واتساب غير مفعّل',
@@ -96,7 +96,7 @@ export default function WhatsAppIntegration({ integration, status, number: num, 
                         modeHint="«اختبار» مع رقم Meta التجريبي، و«إنتاج» مع رقم النادي."
                         vendors={vendors}
                         extra={(value, set, error) => (
-                            <Field label="رقم العرض (اختياري)" hint="الرقم الظاهر للأعضاء، للعرض فقط" error={error}>
+                            <Field label="رقم العرض (اختياري)" hint="الرقم الظاهر للمشتركين، للعرض فقط" error={error}>
                                 <Input dir="ltr" value={value} onChange={(e) => set(e.target.value)} placeholder="+968 9123 4567" />
                             </Field>
                         )}
@@ -177,14 +177,14 @@ export default function WhatsAppIntegration({ integration, status, number: num, 
                     <Card>
                         <CardHeader title="الموافقة والقواعد" />
                         <dl className="grid grid-cols-3 gap-3 text-center">
-                            <div className="rounded-xl bg-canvas p-3"><dt className="text-[11px] text-muted">الأعضاء</dt><dd className="num mt-1 font-semibold">{number(consent.members)}</dd></div>
+                            <div className="rounded-xl bg-canvas p-3"><dt className="text-[11px] text-muted">المشتركين</dt><dd className="num mt-1 font-semibold">{number(consent.members)}</dd></div>
                             <div className="rounded-xl bg-canvas p-3"><dt className="text-[11px] text-muted">يقبلون واتساب</dt><dd className="num mt-1 font-semibold">{number(consent.whatsapp)}</dd></div>
                             <div className="rounded-xl bg-canvas p-3"><dt className="text-[11px] text-muted">موافقة تسويقية</dt><dd className="num mt-1 font-semibold">{number(consent.marketing)}</dd></div>
                         </dl>
                         <ul className="mt-4 space-y-1.5 text-xs leading-6 text-muted">
-                            <li className="flex gap-2"><ShieldCheck className="mt-1 size-3.5 shrink-0" />الرسائل التلقائية بقوالب معتمدة من Meta فقط، والرد الحر خلال 24 ساعة من آخر رسالة للعضو.</li>
-                            <li className="flex gap-2"><ShieldCheck className="mt-1 size-3.5 shrink-0" />لا يُراسل عضو أوقف رسائل واتساب، ولا تُرسل حملة تسويقية إلا لمن وافق عليها.</li>
-                            <li className="flex gap-2"><ShieldCheck className="mt-1 size-3.5 shrink-0" />لا تتكرر رسالة الحدث الواحد لنفس العضو.</li>
+                            <li className="flex gap-2"><ShieldCheck className="mt-1 size-3.5 shrink-0" />الرسائل التلقائية بقوالب معتمدة من Meta فقط، والرد الحر خلال 24 ساعة من آخر رسالة للمشترك.</li>
+                            <li className="flex gap-2"><ShieldCheck className="mt-1 size-3.5 shrink-0" />لا يُراسل مشترك أوقف رسائل واتساب، ولا تُرسل حملة تسويقية إلا لمن وافق عليها.</li>
+                            <li className="flex gap-2"><ShieldCheck className="mt-1 size-3.5 shrink-0" />لا تتكرر رسالة الحدث الواحد لنفس المشترك.</li>
                         </ul>
                     </Card>
                 </div>

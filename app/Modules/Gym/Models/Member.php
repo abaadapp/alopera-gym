@@ -23,7 +23,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Support\Str;
 
 /**
- * A club member (عضو). Also the authenticatable model of the `member`
+ * A club member (مشترك). Also the authenticatable model of the `member`
  * guard used by the member portal.
  */
 #[UseFactory(MemberFactory::class)]

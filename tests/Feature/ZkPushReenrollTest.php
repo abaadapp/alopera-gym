@@ -84,7 +84,7 @@ class ZkPushReenrollTest extends TestCase
     {
         $account = $this->staff($club, 'reception', ['name' => 'منى']);
         $file = $this->asTenant($club, fn () => Employee::create(['name' => 'منى', 'user_id' => $account->id, 'basic_salary' => '300.000', 'status' => 'active', 'payment_method' => 'cash']));
-        $this->asTenant($club, fn () => app(ZkPushCommands::class)->enrollStaff($device, $account, null));
+        $this->asTenant($club, fn () => app(ZkPushCommands::class)->enrollStaff($device, $file, null));
         $this->runAll();
 
         return [$account, $file];
@@ -199,7 +199,7 @@ class ZkPushReenrollTest extends TestCase
 
         $line = $this->poll();
         $this->assertStringContainsString('ENROLL_BIO', $line);
-        $this->assertStringContainsString('PIN='.(900000 + $account->id), $line);
+        $this->assertStringContainsString('PIN='.(800000 + $file->id), $line);
         $this->assertStringContainsString('OVERWRITE=1', $line);
     }
 

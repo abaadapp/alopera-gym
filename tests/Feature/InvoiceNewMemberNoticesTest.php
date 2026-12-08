@@ -21,7 +21,7 @@ use Tests\Concerns\BuildsClubs;
 use Tests\TestCase;
 
 /**
- * «إشعارات العضو الجديد» on a new customer's invoice that registers them (owner's decision, 2026-11-21): consent to
+ * «إشعارات المشترك الجديد» on a new customer's invoice that registers them (owner's decision, 2026-11-21): consent to
  * service messages on WhatsApp kept on the member file (off unless ticked), the language of the messages, and — only
  * with that consent — the invoice and the welcome, each off unless ticked. Sent through the club's own notices
  * (InvoiceMessage, MemberNotifier: consent, approval, dedupe), once each, only once the invoice is issued and saved.
