@@ -157,6 +157,14 @@ return [
 
     'custom' => [],
 
+    // The words a date rule compares with (before:today, after:now), shown in its message (AppServiceProvider::registerDateWords).
+    'values' => [
+        'today' => 'آج',
+        'now' => 'ابھی',
+        'tomorrow' => 'آنے والا کل',
+        'yesterday' => 'گزشتہ کل',
+    ],
+
     'attributes' => [
         'about_body' => 'تعارفی متن',
         'about_image' => 'تعارفی تصویر',
@@ -186,6 +194,7 @@ return [
         'credential_type' => 'شناخت کی قسم',
         'current_password' => 'موجودہ پاس ورڈ',
         'customer_name' => 'گاہک کا نام',
+        'customer_phone' => 'گاہک کا فون',
         'date' => 'تاریخ',
         'date_of_birth' => 'تاریخ پیدائش',
         'days' => 'دن',
@@ -209,6 +218,9 @@ return [
         'file' => 'فائل',
         'full_name' => 'پورا نام',
         'gender' => 'جنس',
+        'giver_email' => 'تحفہ دینے والے کی ای میل',
+        'giver_name' => 'تحفہ دینے والے کا نام',
+        'giver_phone' => 'تحفہ دینے والے کا فون',
         'goals' => 'اہداف',
         'health_notes' => 'صحت سے متعلق نوٹس',
         'hero_cta_label' => 'بٹن کا متن',
@@ -272,6 +284,8 @@ return [
         'pt_package_id' => 'پرسنل ٹریننگ پیکج',
         'quantity' => 'مقدار',
         'reason' => 'وجہ',
+        'recipient_name' => 'وصول کنندہ کا نام',
+        'recipient_phone' => 'وصول کنندہ کا WhatsApp نمبر',
         'reference' => 'حوالہ',
         'reorder_level' => 'دوبارہ آرڈر کی حد',
         'reply' => 'جواب',

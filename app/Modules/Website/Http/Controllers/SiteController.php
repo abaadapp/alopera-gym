@@ -3,6 +3,7 @@
 namespace App\Modules\Website\Http\Controllers;
 
 use App\Core\Notifications\StaffAlerts;
+use App\Core\Support\Phone;
 use App\Core\Support\SiteLanguage;
 use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
@@ -141,13 +142,17 @@ class SiteController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
-            'phone' => ['nullable', 'string', 'max:32', 'required_without:email'],
+            'phone' => ['nullable', 'string', 'max:32', 'required_without:email', Phone::rule(SiteLanguage::word(Phone::INVALID))],
             'email' => ['nullable', 'email', 'max:255'],
             'subject' => ['nullable', 'string', 'max:160'],
             'message' => ['required', 'string', 'max:3000'],
             'website' => ['prohibited'], // honeypot
         ]);
         unset($data['website']);
+        // Kept as the panel calls and messages it (Website/Messages): international digits.
+        if (! empty($data['phone'])) {
+            $data['phone'] = Phone::normalize($data['phone']);
+        }
 
         app(StaffAlerts::class)->contact(ContactMessage::create($data + ['ip_address' => $request->ip()]));
 

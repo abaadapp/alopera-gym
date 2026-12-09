@@ -3,6 +3,7 @@
 namespace App\Modules\Integrations\Http\Controllers;
 
 use App\Core\Auth\PermissionRegistry;
+use App\Core\Support\Phone;
 use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
 use App\Models\TenantIntegration;
@@ -269,7 +270,7 @@ class IntegrationController extends Controller
             'credentials' => ['array'],
             'credentials.*' => ['nullable', 'string', 'max:2000'],
             'credentials.integration_ids' => ['nullable', 'string', 'max:200', 'regex:/^[\d\s,]*$/'],
-            'display_phone' => ['nullable', 'string', 'max:32'],
+            'display_phone' => ['nullable', 'string', 'max:32', Phone::rule()],
             'vendor' => ['nullable', 'in:'.implode(',', array_keys(MetaCloudGateway::VENDORS))],
         ], ['credentials.integration_ids.regex' => 'أرقام الربط أرقام فقط، مفصولة بفاصلة.']);
 
