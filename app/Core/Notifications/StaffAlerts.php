@@ -2,6 +2,7 @@
 
 namespace App\Core\Notifications;
 
+use App\Core\Support\ClubTime;
 use App\Core\Support\Money;
 use App\Core\Tenancy\BranchContext;
 use App\Core\Tenancy\TenantContext;
@@ -16,9 +17,11 @@ use App\Modules\Finance\Models\CreditNote;
 use App\Modules\Finance\Models\Expense;
 use App\Modules\Finance\Models\Invoice;
 use App\Modules\Finance\Models\Payment;
+use App\Modules\Gym\Models\ClassSchedule;
 use App\Modules\Gym\Models\GiftMembership;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
+use App\Modules\Gym\Models\PtSession;
 use App\Modules\Inventory\Models\Sale;
 use App\Modules\Messaging\Models\Conversation;
 use App\Modules\Messaging\Models\Message;
@@ -49,6 +52,8 @@ use Illuminate\Database\Eloquent\Model;
  * | a website sign-up paying at the desk    | memberships.sell, of her branch       | she is sold a membership         |
  * | a WhatsApp message (once a day per chat)| whoever may see the chat               | the chat is opened               |
  * | a finance record not in the books       | accounting.view, of its branch        | it reaches the books (the sync)  |
+ * | a timetable class left out: its trainer | classes.manage, of the slot's branch  | —                                |
+ * | has a PT session then                   |                                       |                                  |
  */
 final class StaffAlerts
 {
@@ -289,6 +294,21 @@ final class StaffAlerts
         $this->notifier->notify('whatsapp.manage_templates', 'wa-template:'.$template->id.':'.$template->status.':'.now()->format('YmdHi'), 'integration',
             $state.' Meta رسالة «'.$what.'»، فلا تُرسل حتى تُعدَّل وتُعتمد'.($template->rejection_reason ? ': '.$template->rejection_reason : '.'),
             route('club.settings.whatsapp-messages'));
+    }
+
+    /**
+     * CLS-02: the timetable's run left a class out, because its trainer has a personal-training session then (booked
+     * after the slot was saved). Whoever manages classes, in the slot's branch, may move one of the two. Once per class.
+     */
+    public function classSkipped(ClassSchedule $schedule, CarbonImmutable $startsAt, PtSession $pt): void
+    {
+        $schedule->loadMissing('program:id,name', 'trainer:id,name');
+        $this->notifier->notify('classes.manage', 'class-skipped:'.$schedule->id.':'.$startsAt->format('YmdHi'), 'class',
+            'لم تُنشأ حصة «'.($schedule->program?->name ?? 'حصة').'» يوم '.ClubTime::day($startsAt).' الساعة '.ClubTime::clock($startsAt)
+            .' ('.$startsAt->format('Y/m/d').'): المدرب'.($schedule->trainer ? ' «'.$schedule->trainer->name.'»' : '').' لديه جلسة تدريب شخصي في وقتها ('
+            .$pt->starts_at->format('H:i').'–'.$pt->ends_at->format('H:i').'). انقل الجلسة لتُنشأ الحصة تلقائيًا، أو أضف الحصة في موعد آخر.',
+            route('club.sessions.index', ['week' => $startsAt->toDateString()]),
+            fn (User $u) => $this->branches->allows($u, $schedule->branch_id ? (int) $schedule->branch_id : null));
     }
 
     /** The records the bell said were not in the books and that are now (the sync posted them, or a later save did). */
