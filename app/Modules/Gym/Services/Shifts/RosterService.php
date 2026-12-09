@@ -138,12 +138,22 @@ final class RosterService
         match ($employee->status) {
             'on_leave' => $future()->where('source', ShiftDay::PATTERN)->where('status', ShiftDay::WORK)->update(['status' => ShiftDay::LEAVE, 'updated_at' => now()]),
             'terminated' => $this->endService($employee, $future()),
-            default => $future()->where('source', ShiftDay::PATTERN)->where('status', ShiftDay::LEAVE)->update(['status' => ShiftDay::WORK, 'updated_at' => now()]),
+            default => $this->backAtWork($future),
         };
 
         if ($employee->status !== 'terminated') {
             $this->generate(self::today()->addDay(), $this->horizonEnd(self::today()));
         }
+    }
+
+    /** Back at work: leave days are work again, and days cancelled when her service ended come back (re-hired). */
+    private function backAtWork(callable $future): int
+    {
+        $future()->where('source', ShiftDay::PATTERN)->where('status', ShiftDay::LEAVE)->update(['status' => ShiftDay::WORK, 'updated_at' => now()]);
+        // Generated ones go, so the roster makes them again as it stands now; the others are her own days again.
+        $future()->where('status', ShiftDay::CANCELLED)->where('note', 'انتهت الخدمة')->where('source', ShiftDay::PATTERN)->delete();
+
+        return $future()->where('status', ShiftDay::CANCELLED)->where('note', 'انتهت الخدمة')->update(['status' => ShiftDay::WORK, 'note' => null, 'updated_at' => now()]);
     }
 
     /** The future rows of this shift on this weekday that the roster does not own (set by hand, a swap, a request). */

@@ -212,6 +212,21 @@ class ShiftRosterTest extends TestCase
         });
     }
 
+    public function test_a_rehired_employee_gets_her_future_days_back(): void
+    {
+        $this->at('2026-12-09 10:00');
+        $club = $this->club();
+        $shift = $this->shift($club, 'صباحي', '08:00', '12:30');
+        $ruqaya = $this->employee($club, 'رقية');
+        $this->onRoster($club, $shift, $ruqaya, self::ALL_WEEK);
+        $this->asTenant($club, fn () => $this->roster()->generate($this->d('2026-12-09'), $this->d('2026-12-20')));
+
+        $this->asTenant($club, fn () => $ruqaya->update(['status' => 'terminated']));
+        $this->asTenant($club, fn () => $ruqaya->update(['status' => 'active']));
+
+        $this->assertSame(['رقية'], $this->namesOn($club, $shift, '2026-12-15'));
+    }
+
     public function test_a_closed_day_keeps_its_rows_and_reads_cancelled(): void
     {
         $this->at('2026-12-09 10:00');

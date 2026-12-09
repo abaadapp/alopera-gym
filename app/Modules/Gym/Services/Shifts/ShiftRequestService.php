@@ -50,7 +50,8 @@ final class ShiftRequestService
 
             if ($type === ShiftRequest::SWAP) {
                 $theirs = ShiftDay::find($data['colleague_day_id'] ?? 0);
-                if (! $theirs || $theirs->employee_id === $me->id || $theirs->status !== ShiftDay::WORK || $theirs->date->toDateString() < RosterService::today()->toDateString()) {
+                if (! $theirs || $theirs->employee_id === $me->id || $theirs->status !== ShiftDay::WORK || $theirs->date->toDateString() < RosterService::today()->toDateString()
+                    || ($theirs->shift_id === $day->shift_id && $theirs->date->equalTo($day->date))) {
                     throw ValidationException::withMessages(['colleague_day_id' => 'اختاري يومًا قادمًا لزميلة.']);
                 }
                 $this->colleague($me, $theirs->employee_id, 'colleague_day_id');
@@ -77,10 +78,15 @@ final class ShiftRequestService
 
     public function answer(ShiftRequest $request, Employee $colleague, bool $accept): ShiftRequest
     {
-        if ($request->status !== ShiftRequest::AWAITING_COLLEAGUE || $request->colleague_id !== $colleague->id) {
-            throw ValidationException::withMessages(['request' => 'هذا الطلب لم يعد بانتظار ردّك.']);
-        }
-        $request->update(['status' => $accept ? ShiftRequest::PENDING : ShiftRequest::DECLINED, 'colleague_answered_at' => now()]);
+        $request = DB::transaction(function () use ($request, $colleague, $accept) {
+            $request = ShiftRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
+            if ($request->status !== ShiftRequest::AWAITING_COLLEAGUE || $request->colleague_id !== $colleague->id) {
+                throw ValidationException::withMessages(['request' => 'هذا الطلب لم يعد بانتظار ردّك.']);
+            }
+            $request->update(['status' => $accept ? ShiftRequest::PENDING : ShiftRequest::DECLINED, 'colleague_answered_at' => now()]);
+
+            return $request;
+        });
         $this->audit->log('shifts.request_answered', $request, ['colleague' => $colleague->name, 'accepted' => $accept]);
         $this->notifier->resolve('shift-request:'.$request->id.':colleague');
 
@@ -101,12 +107,17 @@ final class ShiftRequestService
                 throw ValidationException::withMessages(['request' => 'هذا الطلب لم يعد بانتظار الاعتماد.']);
             }
 
-            match ($request->type) {
-                ShiftRequest::SWAP => $this->applySwap($request, $by),
-                ShiftRequest::COVER => $this->applyCover($request, $by),
-                ShiftRequest::EMERGENCY => $this->applyEmergency($request, $by),
-                ShiftRequest::CORRECTION => $this->applyCorrection($request),
-            };
+            try {
+                match ($request->type) {
+                    ShiftRequest::SWAP => $this->applySwap($request, $by),
+                    ShiftRequest::COVER => $this->applyCover($request, $by),
+                    ShiftRequest::EMERGENCY => $this->applyEmergency($request, $by),
+                    ShiftRequest::CORRECTION => $this->applyCorrection($request),
+                };
+            } catch (ValidationException $e) {
+                // Whatever refused it (an overlapping punch, a time not yet come…) is said where the list shows it.
+                throw ValidationException::withMessages(['request' => collect($e->errors())->flatten()->first()]);
+            }
 
             $request->update(['status' => ShiftRequest::APPROVED, 'decided_by' => $by->id, 'decided_at' => now(), 'decision_note' => $note]);
             $this->audit->log('shifts.request_approved', $request, ['type' => $request->type, 'employee' => $request->employee?->name, 'note' => $note]);
@@ -121,10 +132,15 @@ final class ShiftRequestService
     public function reject(ShiftRequest $request, User $by, ?string $note = null): ShiftRequest
     {
         $this->authorize($request, $by);
-        if (! $request->isOpen()) {
-            throw ValidationException::withMessages(['request' => 'هذا الطلب لم يعد مفتوحًا.']);
-        }
-        $request->update(['status' => ShiftRequest::REJECTED, 'decided_by' => $by->id, 'decided_at' => now(), 'decision_note' => $note]);
+        $request = DB::transaction(function () use ($request, $by, $note) {
+            $request = ShiftRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
+            if (! $request->isOpen()) {
+                throw ValidationException::withMessages(['request' => 'هذا الطلب لم يعد مفتوحًا.']);
+            }
+            $request->update(['status' => ShiftRequest::REJECTED, 'decided_by' => $by->id, 'decided_at' => now(), 'decision_note' => $note]);
+
+            return $request;
+        });
         $this->audit->log('shifts.request_rejected', $request, ['type' => $request->type, 'employee' => $request->employee?->name, 'note' => $note]);
         $this->decided($request, 'رُفض');
 
@@ -133,10 +149,15 @@ final class ShiftRequestService
 
     public function withdraw(ShiftRequest $request, Employee $me): ShiftRequest
     {
-        if ($request->employee_id !== $me->id || ! $request->isOpen()) {
-            throw ValidationException::withMessages(['request' => 'لا يمكن سحب هذا الطلب الآن.']);
-        }
-        $request->update(['status' => ShiftRequest::WITHDRAWN]);
+        $request = DB::transaction(function () use ($request, $me) {
+            $request = ShiftRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
+            if ($request->employee_id !== $me->id || ! $request->isOpen()) {
+                throw ValidationException::withMessages(['request' => 'لا يمكن سحب هذا الطلب الآن.']);
+            }
+            $request->update(['status' => ShiftRequest::WITHDRAWN]);
+
+            return $request;
+        });
         $this->audit->log('shifts.request_withdrawn', $request, ['type' => $request->type, 'employee' => $me->name]);
         $this->notifier->resolve('shift-request:'.$request->id.':*');
 

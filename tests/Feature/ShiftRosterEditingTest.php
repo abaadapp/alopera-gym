@@ -111,6 +111,22 @@ class ShiftRosterEditingTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['tenant_id' => $club->id, 'event' => 'shifts.days_swapped']);
     }
 
+    public function test_swapping_two_people_of_the_same_cell_or_a_leave_day_is_refused(): void
+    {
+        $this->at('2026-12-09 10:00');
+        $club = $this->club();
+        $owner = $this->owner($club);
+        $noon = $this->shift($club, 'ظهر', '13:00', '16:00');
+        $a = $this->day($club, $noon, $this->employee($club, 'رقية'), '2026-12-10');
+        $b = $this->day($club, $noon, $this->employee($club, 'أميرة'), '2026-12-10');
+        $leave = $this->day($club, $this->shift($club, 'مسائي', '16:00', '20:00'), $this->employee($club, 'أميمة'), '2026-12-10', ['status' => 'leave']);
+
+        $this->actingAs($owner)->post(route('club.shifts.days.swap'), ['a' => $a->id, 'b' => $b->id])->assertSessionHasErrors('b');
+        $this->actingAs($owner)->post(route('club.shifts.days.swap'), ['a' => $a->id, 'b' => $leave->id])->assertSessionHasErrors('b');
+
+        $this->asTenant($club, fn () => $this->assertSame([ShiftDay::WORK, ShiftDay::WORK], [$a->fresh()->status, $b->fresh()->status]));
+    }
+
     public function test_changing_a_past_day_requires_a_reason_and_is_audited(): void
     {
         $this->at('2026-12-10 10:00');

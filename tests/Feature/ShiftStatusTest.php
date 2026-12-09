@@ -188,6 +188,44 @@ class ShiftStatusTest extends TestCase
         $this->assertSame([$break->id], $coverage['breaks']);
     }
 
+    public function test_an_old_open_punch_does_not_cover_later_days(): void
+    {
+        $club = $this->club();
+        $ruqaya = $this->employee($club, 'رقية');
+        $this->punch($club, $ruqaya, '2026-12-09 16:00'); // forgot to punch out yesterday
+        $day = $this->day($club, $this->shift($club, 'صباحي', '08:00', '12:30'), $ruqaya, '2026-12-10');
+        $this->at('2026-12-10 13:00');
+
+        $this->assertSame('absent', $this->statusOf($club, $day)['state']);
+    }
+
+    public function test_split_punches_on_back_to_back_shifts_keep_each_shifts_own_lateness_and_early_leave(): void
+    {
+        $club = $this->club();
+        $ruqaya = $this->employee($club, 'رقية');
+        $morning = $this->day($club, $this->shift($club, 'صباحي', '08:00', '12:30'), $ruqaya, '2026-12-10');
+        $noon = $this->day($club, $this->shift($club, 'ظهر', '13:00', '16:00'), $ruqaya, '2026-12-10');
+        $this->punch($club, $ruqaya, '2026-12-10 07:58', '2026-12-10 12:00');
+        $this->punch($club, $ruqaya, '2026-12-10 13:20', '2026-12-10 16:00');
+        $this->at('2026-12-10 17:00');
+
+        $this->assertEquals(['in' => '07:58', 'out' => '12:00', 'early' => 30], array_intersect_key($this->statusOf($club, $morning), ['in' => 1, 'out' => 1, 'early' => 1]));
+        $this->assertEquals(['in' => '13:20', 'late' => 20], array_intersect_key($this->statusOf($club, $noon), ['in' => 1, 'late' => 1]));
+    }
+
+    public function test_a_closed_club_day_has_no_gaps(): void
+    {
+        $club = $this->club();
+        $ruqaya = $this->employee($club, 'رقية');
+        $morning = $this->shift($club, 'صباحي', '08:00', '12:30');
+        $noon = $this->shift($club, 'ظهر', '13:00', '16:00');
+        $this->day($club, $morning, $ruqaya, '2026-12-18');
+        $this->day($club, $noon, $ruqaya, '2026-12-18');
+        $this->asTenant($club, fn () => ShiftClosure::create(['date' => '2026-12-18', 'shift_id' => null, 'reason' => 'العيد الوطني']));
+
+        $this->assertSame([], $this->coverage($club, '2026-12-18')['gaps']);
+    }
+
     private function coverage(Tenant $club, string $date): array
     {
         return $this->asTenant($club, function () use ($date) {

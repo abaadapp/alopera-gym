@@ -40,6 +40,19 @@ class MyShiftsTest extends TestCase
                 ->has('month'));
     }
 
+    public function test_the_week_shows_each_shifts_own_times_not_a_colleagues_changed_ones(): void
+    {
+        $this->at('2026-12-10 09:00');
+        $club = $this->club();
+        [$user, $amira] = $this->receptionist($club, 'أميرة');
+        $evening = $this->shift($club, 'مسائي', '16:00', '20:00');
+        $this->day($club, $evening, $this->employee($club, 'أميمة'), '2026-12-10', ['starts_at' => '17:30', 'source' => 'request']);
+        $this->day($club, $this->shift($club, 'ظهر', '13:00', '16:00'), $amira, '2026-12-10');
+
+        $this->actingAs($user)->get(route('club.my-shifts'))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('roster.2026-12-10', fn ($shifts) => collect($shifts)->firstWhere('name', 'مسائي')['starts_at'] === '16:00'));
+    }
+
     public function test_without_an_employee_file_my_shifts_is_404(): void
     {
         $club = $this->club();

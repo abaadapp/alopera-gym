@@ -42,7 +42,8 @@ final class ShiftStatus
         $to = $days->map(fn (ShiftDay $d) => $d->plannedEnd())->max()->addMinutes($margin);
         $punches = StaffAttendance::whereIn('employee_id', $days->pluck('employee_id')->unique())
             ->where('clock_in_at', '<', $to)
-            ->where(fn ($q) => $q->whereNull('clock_out_at')->orWhere('clock_out_at', '>', $from))
+            // A punch left open counts only from its own window: a forgotten checkout days ago covers nothing now.
+            ->where(fn ($q) => $q->where(fn ($q) => $q->whereNull('clock_out_at')->where('clock_in_at', '>=', $from))->orWhere('clock_out_at', '>', $from))
             ->get(['employee_id', 'clock_in_at', 'clock_out_at'])->groupBy('employee_id');
         $closures = ShiftClosure::whereIn('date', $days->map(fn (ShiftDay $d) => $d->date->toDateString())->unique()->values())->get();
 
@@ -77,7 +78,8 @@ final class ShiftStatus
 
         $gaps = [];
         $breaks = [];
-        if ($running->isNotEmpty()) {
+        // A closed club day warns of nothing.
+        if ($running->isNotEmpty() && ! $closed) {
             $span = [
                 $running->map(fn ($id) => self::minutes($shifts[$id]->starts_at))->min(),
                 $running->map(fn ($id) => self::minutes($shifts[$id]->ends_at))->max(),
@@ -118,7 +120,8 @@ final class ShiftStatus
         $end = $day->plannedEnd();
         $windowStart = $start->subMinutes(self::MARGIN_MINUTES);
         $windowEnd = $end->addMinutes(self::MARGIN_MINUTES);
-        $matching = $punches->filter(fn (StaffAttendance $p) => $p->clock_in_at->lessThan($windowEnd) && ($p->clock_out_at ?? $now)->greaterThan($windowStart));
+        $matching = $punches->filter(fn (StaffAttendance $p) => $p->clock_in_at->lessThan($windowEnd)
+            && ($p->clock_out_at ? $p->clock_out_at->greaterThan($windowStart) : $p->clock_in_at->greaterThanOrEqualTo($windowStart)));
 
         if ($matching->isEmpty()) {
             $state = $now->lessThan($start) ? 'upcoming' : ($now->lessThan($end) ? 'not_in_yet' : 'absent');
@@ -126,9 +129,16 @@ final class ShiftStatus
             return ['state' => $state] + $blank;
         }
 
-        $in = CarbonImmutable::instance($matching->min('clock_in_at'));
-        $open = $matching->contains(fn (StaffAttendance $p) => $p->clock_out_at === null);
-        $out = $open ? null : CarbonImmutable::instance($matching->max('clock_out_at'));
+        // Her arrival is the first punch still running at the planned start or after it; her leaving the last punch begun
+        // before the planned end: a punch that ended before this shift began (her morning shift) does not hide this
+        // shift's lateness, nor does one begun after it ended (her afternoon) hide an early leave.
+        $arriving = $matching->filter(fn (StaffAttendance $p) => ($p->clock_out_at ?? $now)->greaterThan($start));
+        $leaving = $matching->filter(fn (StaffAttendance $p) => $p->clock_in_at->lessThan($end));
+        $arriving = $arriving->isEmpty() ? $matching : $arriving;
+        $leaving = $leaving->isEmpty() ? $matching : $leaving;
+        $in = CarbonImmutable::instance($arriving->min('clock_in_at'));
+        $open = $leaving->contains(fn (StaffAttendance $p) => $p->clock_out_at === null);
+        $out = $open ? null : CarbonImmutable::instance($leaving->max('clock_out_at'));
         $state = $open ? ($now->lessThan($end) ? 'on_shift' : 'no_checkout') : 'done';
 
         $late = self::wholeMinutes($start, $in);

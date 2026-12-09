@@ -95,6 +95,12 @@ final class RosterEditor
         if ($a->employee_id === $b->employee_id) {
             throw ValidationException::withMessages(['b' => 'اختاري خانتين لموظفتين مختلفتين.']);
         }
+        if ($a->shift_id === $b->shift_id && $a->date->equalTo($b->date)) {
+            throw ValidationException::withMessages(['b' => 'الموظفتان في الخانة نفسها؛ اختاري خانة أخرى للتبديل.']);
+        }
+        if ($a->status !== ShiftDay::WORK || $b->status !== ShiftDay::WORK) {
+            throw ValidationException::withMessages(['b' => 'التبديل بين يومي دوام فقط؛ يوم الإجازة يُغيَّر من خانته.']);
+        }
         $this->reasonForPast(min($a->date, $b->date), $reason);
 
         DB::transaction(function () use ($a, $b, $reason, $by, $source) {

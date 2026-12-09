@@ -55,6 +55,23 @@ class ShiftPermissionsTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['tenant_id' => $club->id, 'event' => 'roles.synced']);
     }
 
+    public function test_the_migration_does_not_give_back_what_the_owner_took_from_the_manager(): void
+    {
+        $club = $this->club();
+        $this->asTenant($club, function () {
+            $manager = Role::where('key', SystemRoles::MANAGER)->firstOrFail();
+            $manager->forceFill(['permissions' => array_values(array_diff($manager->permissions, [...self::NEW, 'nutrition.view_all']))])->save();
+        });
+
+        (require base_path('database/migrations/2026_12_09_000200_grant_staff_shifts_to_manager.php'))->up();
+
+        $this->asTenant($club, function () {
+            $permissions = Role::where('key', SystemRoles::MANAGER)->firstOrFail()->permissions;
+            $this->assertContains('staff_shifts.view', $permissions);
+            $this->assertNotContains('nutrition.view_all', $permissions);
+        });
+    }
+
     public function test_running_the_role_sync_again_changes_nothing(): void
     {
         $club = $this->club();

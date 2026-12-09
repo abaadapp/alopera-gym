@@ -22,13 +22,15 @@ return new class extends Migration
             if (in_array('*', $stored, true)) {
                 return;
             }
-            $plan = SystemRoleSync::plan($role->key, $stored, $role->description);
-            if ($plan['added'] === []) {
+            // Only the two new ones: what the owner took off the manager earlier (nutrition, plans…) stays off.
+            $added = array_values(array_intersect(SystemRoleSync::plan($role->key, $stored, $role->description)['added'], self::PERMISSIONS));
+            if ($added === []) {
                 return;
             }
-            DB::table('roles')->where('id', $role->id)->update(['permissions' => json_encode($plan['permissions']), 'updated_at' => now()]);
-            $this->audit($role->tenant_id, 'role.updated', $role->id, ['permissions' => $stored], ['permissions' => $plan['permissions']]);
-            $this->audit($role->tenant_id, 'roles.synced', $role->id, null, null, ['role' => $role->key, 'added' => $plan['added'], 'removed' => $plan['removed']]);
+            $permissions = [...$stored, ...$added];
+            DB::table('roles')->where('id', $role->id)->update(['permissions' => json_encode($permissions), 'updated_at' => now()]);
+            $this->audit($role->tenant_id, 'role.updated', $role->id, ['permissions' => $stored], ['permissions' => $permissions]);
+            $this->audit($role->tenant_id, 'roles.synced', $role->id, null, null, ['role' => $role->key, 'added' => $added, 'removed' => []]);
         });
     }
 

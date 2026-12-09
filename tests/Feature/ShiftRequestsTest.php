@@ -251,6 +251,56 @@ class ShiftRequestsTest extends TestCase
         $this->actingAs($clerk)->post(route('club.shifts.requests.approve', $this->lastRequest($club)))->assertForbidden();
     }
 
+    public function test_a_swap_with_a_colleague_in_the_same_cell_is_refused(): void
+    {
+        $this->at('2026-12-09 10:00');
+        $club = $this->club();
+        [$amiraUser, $amira] = $this->receptionist($club, 'أميرة');
+        [, $omaima] = $this->receptionist($club, 'أميمة');
+        $noon = $this->shift($club, 'ظهر', '13:00', '16:00');
+        $mine = $this->day($club, $noon, $amira, '2026-12-10');
+        $hers = $this->day($club, $noon, $omaima, '2026-12-10');
+
+        $this->ask($amiraUser, ['type' => 'swap', 'shift_day_id' => $mine->id, 'colleague_day_id' => $hers->id])->assertSessionHasErrors('colleague_day_id');
+    }
+
+    public function test_a_correction_that_cannot_be_applied_says_why_under_request(): void
+    {
+        $this->at('2026-12-10 18:00');
+        $club = $this->club();
+        [$amiraUser, $amira] = $this->receptionist($club, 'أميرة');
+        $this->ask($amiraUser, ['type' => 'correction', 'change' => ['date' => '2026-12-09', 'in' => '13:00', 'out' => '16:00']]);
+        $this->punch($club, $amira, '2026-12-09 12:00', '2026-12-09 17:00'); // recorded meanwhile, overlapping
+
+        $this->actingAs($this->owner($club))->post(route('club.shifts.requests.approve', $this->lastRequest($club)))->assertSessionHasErrors('request');
+    }
+
+    public function test_an_impossible_time_is_refused_not_a_server_error(): void
+    {
+        $this->at('2026-12-09 10:00');
+        $club = $this->club();
+        [$amiraUser, $amira] = $this->receptionist($club, 'أميرة');
+        $day = $this->day($club, $this->shift($club, 'ظهر', '13:00', '16:00'), $amira, '2026-12-10');
+
+        $this->ask($amiraUser, ['type' => 'emergency', 'shift_day_id' => $day->id, 'change' => ['kind' => 'leave_at', 'time' => '13:99']])->assertSessionHasErrors('change.time');
+        $this->ask($amiraUser, ['type' => 'correction', 'change' => ['date' => '2026-12-08', 'in' => '25:00']])->assertSessionHasErrors('change.in');
+    }
+
+    public function test_a_decided_request_cannot_be_rejected_afterwards(): void
+    {
+        $this->at('2026-12-09 10:00');
+        $club = $this->club();
+        [$amiraUser, $amira] = $this->receptionist($club, 'أميرة');
+        $day = $this->day($club, $this->shift($club, 'ظهر', '13:00', '16:00'), $amira, '2026-12-10');
+        $this->ask($amiraUser, ['type' => 'emergency', 'shift_day_id' => $day->id, 'change' => ['kind' => 'absent']]);
+        $request = $this->lastRequest($club);
+        $owner = $this->owner($club);
+        $this->actingAs($owner)->post(route('club.shifts.requests.approve', $request))->assertSessionHasNoErrors();
+
+        $this->actingAs($owner)->post(route('club.shifts.requests.reject', $request))->assertSessionHasErrors('request');
+        $this->assertSame(ShiftRequest::APPROVED, $request->fresh()->status);
+    }
+
     public function test_an_account_without_an_employee_file_gets_404(): void
     {
         $this->at('2026-12-09 10:00');

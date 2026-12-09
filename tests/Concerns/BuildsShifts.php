@@ -44,7 +44,7 @@ trait BuildsShifts
 
     protected function day(Tenant $club, Shift $shift, Employee $employee, string $date, array $attributes = []): ShiftDay
     {
-        return $this->asTenant($club, fn () => ShiftDay::create(['date' => $date, 'shift_id' => $shift->id, 'employee_id' => $employee->id, 'starts_at' => $shift->starts_at, 'ends_at' => $shift->ends_at] + $attributes));
+        return $this->asTenant($club, fn () => ShiftDay::create($attributes + ['date' => $date, 'shift_id' => $shift->id, 'employee_id' => $employee->id, 'starts_at' => $shift->starts_at, 'ends_at' => $shift->ends_at]));
     }
 
     /** A punch pair in the club's zone: «2026-12-10 13:12» → «2026-12-10 15:50» (null: still in). */

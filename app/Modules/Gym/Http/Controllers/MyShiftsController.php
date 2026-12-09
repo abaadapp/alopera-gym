@@ -36,7 +36,7 @@ class MyShiftsController extends Controller
 
         $mine = ShiftDay::with('shift:id,name')->where('employee_id', $me->id)->whereDate('date', $today->toDateString())->where('status', '!=', ShiftDay::CANCELLED)->orderBy('starts_at')->get();
         $status = $statuses->for($mine);
-        $week = ShiftDay::with(['shift:id,name,color', 'employee:id,name'])->whereBetween('date', [$from->toDateString(), $to->toDateString()])
+        $week = ShiftDay::with(['shift:id,name,color,starts_at,ends_at', 'employee:id,name'])->whereBetween('date', [$from->toDateString(), $to->toDateString()])
             ->where('status', ShiftDay::WORK)->orderBy('starts_at')->get();
         $colleagues = Employee::whereKeyNot($me->id)->whereNotNull('user_id')->where('status', '!=', 'terminated')->orderBy('name')->get(['id', 'name']);
         $requestRows = fn ($q) => $q->with(['employee:id,name', 'colleague:id,name', 'day.shift:id,name', 'colleagueDay.shift:id,name', 'decider:id,name'])->get()
@@ -49,7 +49,8 @@ class MyShiftsController extends Controller
             'today' => $mine->map(fn (ShiftDay $d) => ['shift' => $d->shift?->name, 'status' => $d->status] + ShiftPresenter::person($d, $status[$d->id]))->values(),
             'roster' => $week->groupBy(fn (ShiftDay $d) => $d->date->toDateString())->map(fn ($rows) => $rows->groupBy('shift_id')->map(fn ($people) => [
                 'name' => $people->first()->shift?->name, 'color' => $people->first()->shift?->color,
-                'starts_at' => Shift::hm($people->first()->starts_at), 'ends_at' => Shift::hm($people->first()->ends_at),
+                // The shift's own times: a colleague's day changed for her alone is hers, not shown here.
+                'starts_at' => Shift::hm($people->first()->shift?->starts_at), 'ends_at' => Shift::hm($people->first()->shift?->ends_at),
                 'people' => $people->pluck('employee.name')->values()->all(), 'mine' => $people->contains('employee_id', $me->id),
             ])->values()),
             'from' => $from->toDateString(),
@@ -80,8 +81,15 @@ class MyShiftsController extends Controller
             'colleague_day_id' => ['nullable', 'integer'],
             'colleague_id' => ['nullable', 'integer'],
             'change' => ['nullable', 'array'],
+            // Each part named: validated() keeps only the parts with a rule.
+            'change.kind' => ['nullable', 'string', 'max:20'],
+            'change.staff_attendance_id' => ['nullable', 'integer'],
+            'change.date' => ['nullable', 'date_format:Y-m-d'],
+            'change.time' => ['nullable', 'date_format:H:i'],
+            'change.in' => ['nullable', 'date_format:H:i'],
+            'change.out' => ['nullable', 'date_format:H:i'],
             'reason' => ['required', 'string', 'max:255'],
-        ], [], ['reason' => 'السبب']);
+        ], [], ['reason' => 'السبب', 'change.date' => 'اليوم', 'change.time' => 'الساعة', 'change.in' => 'وقت الحضور', 'change.out' => 'وقت الانصراف']);
         $requests->create($me, $data, $request->user());
 
         return back()->with('success', 'أُرسل طلبك.');
