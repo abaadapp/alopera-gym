@@ -9,6 +9,8 @@ use App\Core\Tenancy\OwnedByBranch;
 use App\Models\Branch;
 use App\Models\User;
 use App\Modules\Gym\Models\DeviceCommand;
+use App\Modules\Gym\Models\ShiftDay;
+use App\Modules\Gym\Models\ShiftPattern;
 use App\Modules\Gym\Models\StaffAttendance;
 use App\Modules\Gym\Models\Trainer;
 use Illuminate\Database\Eloquent\Model;
@@ -71,6 +73,18 @@ class Employee extends Model implements BranchOwned
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);
+    }
+
+    /** Her days in the shift roster (2026-12-09). */
+    public function shiftDays(): HasMany
+    {
+        return $this->hasMany(ShiftDay::class);
+    }
+
+    /** Her lines in the weekly roster that repeats (2026-12-09). */
+    public function shiftPatterns(): HasMany
+    {
+        return $this->hasMany(ShiftPattern::class);
     }
 
     public function user(): BelongsTo
