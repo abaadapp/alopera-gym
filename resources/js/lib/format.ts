@@ -130,7 +130,6 @@ export const memberCount = (n: number | null | undefined) => arabicCount(n, { on
 /** «حجز واحد»، «حجزان»، «3 حجوزات»، «11 حجزًا»، «100 حجز». */
 export const bookingCount = (n: number | null | undefined) => arabicCount(n, { one: 'حجز واحد', two: 'حجزان', few: 'حجوزات', many: 'حجزًا', hundred: 'حجز' });
 
-/** For searching: Arabic-Indic digits as digits, the interchangeable letters folded and Latin in lower case, so «احمد» finds «أحمد». */
 /** «إضافة واحدة»، «إضافتان»، «3 إضافات»، «11 إضافة». */
 export function addonCount(value: number): string {
     if (currentLocale() === 'en') return `${number(value)} ${value === 1 ? 'add-on' : 'add-ons'}`;
@@ -140,24 +139,17 @@ export function addonCount(value: number): string {
     return `${number(value)} ${value >= 3 && value <= 10 ? 'إضافات' : 'إضافة'}`;
 }
 
-/** An Arabic count of a noun: «صنف واحد»، «صنفان»، «3 أصناف»، «11 صنفًا»، «100 صنف». */
-function arabicCount(value: number, [one, two, few, many, hundred]: [string, string, string, string, string]): string {
-    if (value === 1) return one;
-    if (value === 2) return two;
-    const rest = value % 100;
-    return `${number(value)} ${rest >= 3 && rest <= 10 ? few : rest >= 11 ? many : hundred}`;
-}
-
 /**
  * A point-of-sale basket's size (QA FIN-10): its lines (أصناف), and the pieces in them when they are more — «صنفان · 3 قطع».
  * The panel's Arabic only (the till is never on the English or Urdu website).
  */
 export function basketCount(lines: number, pieces: number): string {
     if (lines === 0) return 'لا أصناف';
-    const items = arabicCount(lines, ['صنف واحد', 'صنفان', 'أصناف', 'صنفًا', 'صنف']);
-    return pieces > lines ? `${items} · ${arabicCount(pieces, ['قطعة واحدة', 'قطعتان', 'قطع', 'قطعة', 'قطعة'])}` : items;
+    const items = arabicCount(lines, { one: 'صنف واحد', two: 'صنفان', few: 'أصناف', many: 'صنفًا', hundred: 'صنف' });
+    return pieces > lines ? `${items} · ${arabicCount(pieces, { one: 'قطعة واحدة', two: 'قطعتان', few: 'قطع', many: 'قطعة' })}` : items;
 }
 
+/** For searching: Arabic-Indic digits as digits, the interchangeable letters folded and Latin in lower case, so «احمد» finds «أحمد». */
 export function fold(text: string): string {
     return text
         .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
