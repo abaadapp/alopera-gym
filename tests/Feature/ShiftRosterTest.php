@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Modules\Gym\Models\ShiftClosure;
 use App\Modules\Gym\Models\ShiftDay;
 use App\Modules\Gym\Services\Shifts\RosterService;
+use App\Modules\Gym\Services\Shifts\ShiftStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
@@ -211,7 +212,7 @@ class ShiftRosterTest extends TestCase
         });
     }
 
-    public function test_a_closed_day_is_generated_cancelled(): void
+    public function test_a_closed_day_keeps_its_rows_and_reads_cancelled(): void
     {
         $this->at('2026-12-09 10:00');
         $club = $this->club();
@@ -221,7 +222,11 @@ class ShiftRosterTest extends TestCase
 
         $this->asTenant($club, fn () => $this->roster()->generate($this->d('2026-12-09'), $this->d('2026-12-20')));
 
-        $this->asTenant($club, fn () => $this->assertSame(ShiftDay::CANCELLED, ShiftDay::whereDate('date', '2026-12-18')->value('status')));
+        $this->asTenant($club, function () {
+            $day = ShiftDay::whereDate('date', '2026-12-18')->sole();
+            $this->assertSame(ShiftDay::WORK, $day->status);
+            $this->assertSame('cancelled', app(ShiftStatus::class)->for(collect([$day]))[$day->id]['state']);
+        });
     }
 
     public function test_a_break_shift_and_an_archived_shift_generate_nothing(): void

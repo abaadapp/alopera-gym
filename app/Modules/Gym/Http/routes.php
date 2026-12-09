@@ -13,6 +13,7 @@ use App\Modules\Gym\Http\Controllers\MemberDeviceController;
 use App\Modules\Gym\Http\Controllers\MemberDocumentController;
 use App\Modules\Gym\Http\Controllers\MemberNoteController;
 use App\Modules\Gym\Http\Controllers\MembershipController;
+use App\Modules\Gym\Http\Controllers\MyShiftsController;
 use App\Modules\Gym\Http\Controllers\NutritionController;
 use App\Modules\Gym\Http\Controllers\NutritionFileController;
 use App\Modules\Gym\Http\Controllers\NutritionVisitController;
@@ -21,8 +22,10 @@ use App\Modules\Gym\Http\Controllers\ProgramController;
 use App\Modules\Gym\Http\Controllers\PtController;
 use App\Modules\Gym\Http\Controllers\PtPackageController;
 use App\Modules\Gym\Http\Controllers\ReceptionController;
+use App\Modules\Gym\Http\Controllers\RosterController;
 use App\Modules\Gym\Http\Controllers\ScheduleController;
 use App\Modules\Gym\Http\Controllers\SessionController;
+use App\Modules\Gym\Http\Controllers\ShiftController;
 use App\Modules\Gym\Http\Controllers\StaffAttendanceController;
 use App\Modules\Gym\Http\Controllers\SubscriptionWizardController;
 use App\Modules\Gym\Http\Controllers\TrainerController;
@@ -171,6 +174,22 @@ Route::redirect('/devices', '/app/integrations/devices');
 Route::get('/staff-attendance', [StaffAttendanceController::class, 'index'])->middleware('can:staff_attendance.view')->name('staff-attendance.index');
 Route::post('/staff-attendance/punch', [StaffAttendanceController::class, 'punch'])->name('staff-attendance.punch');
 Route::put('/staff-attendance/{attendance}', [StaffAttendanceController::class, 'update'])->whereNumber('attendance')->middleware('can:staff_attendance.manage')->name('staff-attendance.update');
+
+// ─── Staff shifts (2026-12-09) ─────────────────────────────────────────
+// «دوامي»: any account linked to an employee file (the controller answers 404 without one); no permission.
+Route::get('/my-shifts', [MyShiftsController::class, 'index'])->name('my-shifts');
+Route::middleware('can:staff_shifts.manage')->group(function () {
+    Route::post('/shifts/definitions', [ShiftController::class, 'store'])->name('shifts.definitions.store');
+    Route::put('/shifts/definitions/{shift}', [ShiftController::class, 'update'])->whereNumber('shift')->name('shifts.definitions.update');
+    Route::post('/shifts/definitions/{shift}/archive', [ShiftController::class, 'archive'])->whereNumber('shift')->name('shifts.definitions.archive');
+    Route::put('/shifts/pattern', [RosterController::class, 'pattern'])->name('shifts.pattern');
+    Route::post('/shifts/days', [RosterController::class, 'assign'])->name('shifts.days.assign');
+    Route::post('/shifts/days/swap', [RosterController::class, 'swap'])->name('shifts.days.swap');
+    Route::patch('/shifts/days/{day}', [RosterController::class, 'update'])->whereNumber('day')->name('shifts.days.update');
+    Route::delete('/shifts/days/{day}', [RosterController::class, 'remove'])->whereNumber('day')->name('shifts.days.remove');
+    Route::post('/shifts/closures', [RosterController::class, 'close'])->name('shifts.closures.store');
+    Route::delete('/shifts/closures/{closure}', [RosterController::class, 'reopen'])->whereNumber('closure')->name('shifts.closures.destroy');
+});
 
 // Loyalty points: the rules, and a member's points.
 Route::get('/settings/loyalty', [LoyaltyController::class, 'edit'])->middleware('can:settings.manage')->name('settings.loyalty');

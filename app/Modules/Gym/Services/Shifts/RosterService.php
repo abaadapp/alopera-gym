@@ -6,12 +6,10 @@ use App\Core\Audit\AuditLogger;
 use App\Core\Tenancy\TenantContext;
 use App\Models\User;
 use App\Modules\Gym\Models\Shift;
-use App\Modules\Gym\Models\ShiftClosure;
 use App\Modules\Gym\Models\ShiftDay;
 use App\Modules\Gym\Models\ShiftPattern;
 use App\Modules\Payroll\Models\Employee;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -171,7 +169,8 @@ final class RosterService
 
     /**
      * The rows the roster wants between two dates: each active work shift's lines in force on each date, for employees
-     * still in service; leave for one on leave, cancelled where the shift or the club is closed that date.
+     * still in service; leave for one on leave. A closed shift or day keeps its rows as they are: the closure itself
+     * is what reads them cancelled (ShiftStatus), so reopening it is just removing it.
      *
      * @return list<array{date: string, shift_id: int, employee_id: int, branch_id: ?int, starts_at: string, ends_at: string, status: string}>
      */
@@ -187,13 +186,10 @@ final class RosterService
             ->where(fn ($q) => $q->whereNull('effective_to')->orWhereDate('effective_to', '>=', $from->toDateString()))
             ->get();
         $statuses = Employee::whereIn('id', $lines->pluck('employee_id')->unique())->pluck('status', 'id');
-        /** @var Collection<string, Collection<int, ShiftClosure>> $closures */
-        $closures = ShiftClosure::whereBetween('date', [$from->toDateString(), $to->toDateString()])->get()->groupBy(fn ($c) => $c->date->toDateString());
 
         $rows = [];
         for ($date = $from; $date->lessThanOrEqualTo($to); $date = $date->addDay()) {
             $day = $date->toDateString();
-            $closed = $closures->get($day, collect());
             foreach ($lines as $line) {
                 if ($line->weekday !== $date->dayOfWeek || $line->effective_from->greaterThan($date) || ($line->effective_to && $line->effective_to->lessThan($date))) {
                     continue;
@@ -203,11 +199,10 @@ final class RosterService
                     continue;
                 }
                 $shift = $shifts[$line->shift_id];
-                $isClosed = $closed->contains(fn (ShiftClosure $c) => $c->shift_id === null || $c->shift_id === $shift->id);
                 $rows[] = [
                     'date' => $day, 'shift_id' => $shift->id, 'employee_id' => $line->employee_id, 'branch_id' => $shift->branch_id,
                     'starts_at' => $shift->starts_at, 'ends_at' => $shift->ends_at,
-                    'status' => $isClosed ? ShiftDay::CANCELLED : ($status === 'on_leave' ? ShiftDay::LEAVE : ShiftDay::WORK),
+                    'status' => $status === 'on_leave' ? ShiftDay::LEAVE : ShiftDay::WORK,
                 ];
             }
         }
