@@ -470,7 +470,6 @@ final class ManualInvoices
         $messages = [
             'customer_name.required' => 'اسم العميل مطلوب: يُنشأ به ملف المشترك.',
             'customer_phone.required' => 'هاتف العميل مطلوب: يُنشأ به ملف المشترك.',
-            'customer_phone.regex' => 'رقم الهاتف غير صحيح.',
             'customer_email.unique' => 'البريد مسجّل لمشترك آخر.',
         ];
         Validator::make($input, ['customer_name' => $rules['full_name'], 'customer_phone' => $rules['phone']], $messages)->validate();

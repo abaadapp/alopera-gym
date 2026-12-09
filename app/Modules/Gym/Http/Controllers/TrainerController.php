@@ -120,7 +120,7 @@ class TrainerController extends Controller
             'role' => ['nullable', Rule::in(array_keys(Trainer::ROLES))],
             'title' => ['nullable', 'string', 'max:120'],
             'title_en' => ['nullable', 'string', 'max:120'],
-            'phone' => ['nullable', 'string', 'max:32'],
+            'phone' => ['nullable', 'string', 'max:32', Phone::rule()],
             'email' => ['nullable', 'email'],
             'bio' => ['nullable', 'string', 'max:2000'],
             'specialties' => ['nullable', 'array', 'max:10'],

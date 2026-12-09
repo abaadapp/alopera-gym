@@ -7,6 +7,7 @@ use App\Core\Auth\DemoAccounts;
 use App\Core\Auth\Grants;
 use App\Core\Auth\PermissionRegistry;
 use App\Core\Auth\SystemRoles;
+use App\Core\Support\Phone;
 use App\Core\Tenancy\TenantContext;
 use App\Core\Tenancy\TenantRule;
 use App\Http\Controllers\Controller;
@@ -203,10 +204,10 @@ class UserController extends Controller
             $request->merge(['email' => strtolower(trim($request->input('email')))]);
         }
 
-        return $request->validate([
+        $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user?->id), DemoAccounts::rule()],
-            'phone' => ['nullable', 'string', 'max:32'],
+            'phone' => ['nullable', 'string', 'max:32', Phone::rule()],
             'role_id' => ['required', TenantRule::exists('roles')],
             'branch_id' => ['nullable', TenantRule::exists('branches')],
             'is_active' => ['boolean'],
@@ -215,5 +216,11 @@ class UserController extends Controller
             'permissions' => ['array'],
             'permissions.*' => ['string', 'in:'.implode(',', PermissionRegistry::all())],
         ]);
+        // Stored as the user's own account page stores it (AccountController): international digits.
+        if (! empty($data['phone'])) {
+            $data['phone'] = Phone::normalize($data['phone']);
+        }
+
+        return $data;
     }
 }

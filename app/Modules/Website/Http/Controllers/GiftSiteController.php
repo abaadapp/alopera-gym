@@ -135,7 +135,7 @@ class GiftSiteController extends Controller
     {
         $data = $request->validate([
             'giver_name' => ['required', 'string', 'max:120'],
-            'giver_phone' => ['required', 'string', 'max:32', 'regex:/^[+0-9٠-٩\s-]{8,20}$/u'],
+            'giver_phone' => ['required', 'string', 'max:32', Phone::rule(SiteLanguage::word(Phone::INVALID))],
             'giver_email' => ['nullable', 'email', 'max:190'],
             'recipient_name' => ['required', 'string', 'max:120'],
             'recipient_phone' => ['required', 'string', Phone::mobileRule(SiteLanguage::word('أدخل رقم واتساب صحيحًا للمستلمة، مثل 9XXXXXXX أو ‎+968 9XXX XXXX.'))],
@@ -325,7 +325,7 @@ class GiftSiteController extends Controller
         $gift = $this->gift($token);
         $data = $request->validate([
             'full_name' => ['required', 'string', 'max:160'],
-            'phone' => ['required', 'string', 'max:32', 'regex:/^[+0-9٠-٩\s-]{8,20}$/u'],
+            'phone' => ['required', 'string', 'max:32', Phone::mobileRule(SiteLanguage::word(Phone::INVALID_MOBILE))],
             'email' => ['nullable', 'email', 'max:255', TenantRule::unique('gym_members', 'email')],
             'password' => ['required', 'confirmed', Password::min(8)],
             'accept_terms' => ['accepted'],

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Club;
 
+use App\Core\Support\Phone;
 use App\Core\Tenancy\TenantRule;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
@@ -63,7 +64,7 @@ class BranchController extends Controller
         return $request->validate([
             'name' => ['required', 'string', 'max:120', ...($kept ? [] : [TenantRule::unique('branches', 'name')->ignore($branch?->id)])],
             'code' => ['nullable', 'alpha_dash', 'max:20', TenantRule::unique('branches', 'code')->ignore($branch?->id)],
-            'phone' => ['nullable', 'string', 'max:32'],
+            'phone' => ['nullable', 'string', 'max:32', Phone::rule()],
             'address' => ['nullable', 'string', 'max:255'],
             'is_active' => ['boolean'],
         ], ['name.unique' => 'يوجد في النادي فرع بهذا الاسم. اختر اسمًا آخر.']);

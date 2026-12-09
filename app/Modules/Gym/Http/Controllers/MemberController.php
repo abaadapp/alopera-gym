@@ -9,6 +9,7 @@ use App\Core\Support\Images\ImageRule;
 use App\Core\Support\Images\ImageUpload;
 use App\Core\Support\ImageStore;
 use App\Core\Support\Money;
+use App\Core\Support\Phone;
 use App\Core\Tenancy\BranchContext;
 use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
@@ -384,7 +385,7 @@ class MemberController extends Controller
         return $request->validate([
             'full_name' => $identity['full_name'],
             'phone' => $identity['phone'],
-            'phone_alt' => ['nullable', 'string', 'max:32'],
+            'phone_alt' => ['nullable', 'string', 'max:32', Phone::rule()],
             'email' => $identity['email'],
             'gender' => ['nullable', 'in:female,male'],
             'date_of_birth' => ['nullable', 'date', 'before:today'],
@@ -392,7 +393,7 @@ class MemberController extends Controller
             'nationality' => ['nullable', 'string', 'size:2'],
             'address' => ['nullable', 'string', 'max:255'],
             'emergency_contact_name' => ['nullable', 'string', 'max:120'],
-            'emergency_contact_phone' => ['nullable', 'string', 'max:32'],
+            'emergency_contact_phone' => ['nullable', 'string', 'max:32', Phone::rule()],
             'health_notes' => ['nullable', 'string', 'max:2000'],
             'goals' => ['nullable', 'string', 'max:1000'],
             'source' => ['nullable', 'string', 'max:30'],

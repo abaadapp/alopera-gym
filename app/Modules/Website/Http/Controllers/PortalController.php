@@ -242,7 +242,7 @@ class PortalController extends Controller
         $data = $request->validate([
             'email' => ['nullable', 'email', 'max:255', TenantRule::unique('gym_members', 'email')->ignore($member->id)],
             'emergency_contact_name' => ['nullable', 'string', 'max:120'],
-            'emergency_contact_phone' => ['nullable', 'string', 'max:32'],
+            'emergency_contact_phone' => ['nullable', 'string', 'max:32', Phone::rule(SiteLanguage::word(Phone::INVALID))],
             'marketing_opt_in' => ['boolean'],
             'current_password' => ['nullable', 'required_with:password', 'current_password:member'],
             'password' => ['nullable', 'confirmed', Password::min(8)],

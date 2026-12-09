@@ -52,8 +52,10 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\Validator as ValidatorInstance;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -129,6 +131,7 @@ class AppServiceProvider extends ServiceProvider
 
         $this->registerGates();
         $this->registerRateLimiters();
+        $this->registerDateWords();
 
         Event::listen(Login::class, function (Login $event): void {
             if ($event->user instanceof User) {
@@ -136,6 +139,30 @@ class AppServiceProvider extends ServiceProvider
                 app(AuditLogger::class)->log('auth.login', $event->user, tenantId: $event->user->tenant_id);
             }
         });
+    }
+
+    /**
+     * «قبل اليوم», «بعد الآن» in the date rules' messages, not «today», «now»: Laravel looks a compared value up only per
+     * field (validation.values.<field>.today), so the words of validation.values (today, now, tomorrow, yesterday) are
+     * put in here for every field. A field compared with another still shows that field's name; a real date as written.
+     */
+    private function registerDateWords(): void
+    {
+        foreach (['after', 'after_or_equal', 'before', 'before_or_equal', 'date_equals'] as $dateRule) {
+            Validator::replacer($dateRule, function (string $message, string $attribute, string $rule, array $parameters, ValidatorInstance $validator): string {
+                $date = (string) ($parameters[0] ?? '');
+                if (! strtotime($date)) {
+                    return str_replace(':date', $validator->getDisplayableAttribute($date), $message);
+                }
+                $shown = $validator->getDisplayableValue($attribute, $date);
+                $key = 'validation.values.'.strtolower($date);
+                if ($shown === $date && preg_match('/^[a-z]+$/i', $date) && is_string($word = trans($key)) && $word !== $key) {
+                    $shown = $word;
+                }
+
+                return str_replace(':date', $shown, $message);
+            });
+        }
     }
 
     /**

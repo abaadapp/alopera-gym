@@ -69,7 +69,7 @@ class PortalAuthController extends Controller
         $data = $request->validate([
             'membership_plan_id' => ['required', TenantRule::exists('gym_membership_plans')->where('is_public', true)->where('is_active', true)->whereNull('deleted_at')],
             'full_name' => ['required', 'string', 'max:160'],
-            'phone' => ['required', 'string', 'max:32', 'regex:/^[+0-9٠-٩\s-]{8,20}$/u'],
+            'phone' => ['required', 'string', 'max:32', Phone::mobileRule(SiteLanguage::word(Phone::INVALID_MOBILE))],
             'email' => ['nullable', 'email', 'max:255', TenantRule::unique('gym_members', 'email')],
             'date_of_birth' => ['nullable', 'date', 'before:today'],
             'password' => ['required', 'confirmed', Password::min(8)],
