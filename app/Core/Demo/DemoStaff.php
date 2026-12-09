@@ -226,8 +226,11 @@ final class DemoStaff
         }
         $package = PtPackage::where('service', 'nutrition')->where('is_active', true)->orderBy('id')->first()
             ?? PtPackage::create(['name' => 'متابعة غذائية شهرية', 'service' => 'nutrition', 'sessions_count' => 4, 'session_minutes' => 30, 'price' => 25, 'validity_days' => 30]);
-        $members = Member::whereHas('memberships', fn ($q) => $q->where('status', Membership::ACTIVE))
-            ->whereDoesntHave('ptSubscriptions')->orderBy('id')->skip(($record->id * 3) % 40)->limit(3)->get();
+        // Members with an active membership and no package yet; each nutritionist starts at her own place among them.
+        $free = Member::whereHas('memberships', fn ($q) => $q->where('status', Membership::ACTIVE))
+            ->whereDoesntHave('ptSubscriptions')->orderBy('id')->pluck('id');
+        $start = $free->isEmpty() ? 0 : ($record->id * 3) % $free->count();
+        $members = Member::whereIn('id', $free->slice($start)->concat($free->take($start))->take(3)->all())->get();
 
         $owner = User::where('tenant_id', $record->tenant_id)->whereHas('role', fn ($q) => $q->where('key', SystemRoles::OWNER))->orderBy('id')->first();
         $previous = Auth::guard('web')->user();

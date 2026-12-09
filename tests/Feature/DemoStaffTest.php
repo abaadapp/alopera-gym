@@ -233,7 +233,7 @@ class DemoStaffTest extends TestCase
             $this->assertSame(Trainer::NUTRITIONIST, $record->role);
             $this->assertSame('مروة', $record->name);
             $this->assertGreaterThan(0, PtSubscription::where('trainer_id', $record->id)->count());
-            $this->assertSame(0, Invoice::where('member_id', '>', 0)->whereIn('status', [...Invoice::OPEN_STATUSES, Invoice::DRAFT])->count());
+            $this->assertSame(0, Invoice::whereIn('status', [...Invoice::OPEN_STATUSES, Invoice::DRAFT])->count());
         });
 
         $this->actingAs($account)->get(route('club.nutrition.index'))->assertOk()->assertInertia(fn ($page) => $page->where('linked', true)->etc());
