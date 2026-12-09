@@ -170,6 +170,7 @@ Route::prefix('integrations')->middleware('can:devices.manage')->group(function 
 Route::redirect('/devices', '/app/integrations/devices');
 Route::get('/staff-attendance', [StaffAttendanceController::class, 'index'])->middleware('can:staff_attendance.view')->name('staff-attendance.index');
 Route::post('/staff-attendance/punch', [StaffAttendanceController::class, 'punch'])->name('staff-attendance.punch');
+Route::put('/staff-attendance/{attendance}', [StaffAttendanceController::class, 'update'])->whereNumber('attendance')->middleware('can:staff_attendance.manage')->name('staff-attendance.update');
 
 // Loyalty points: the rules, and a member's points.
 Route::get('/settings/loyalty', [LoyaltyController::class, 'edit'])->middleware('can:settings.manage')->name('settings.loyalty');

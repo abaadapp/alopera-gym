@@ -21,6 +21,7 @@ use App\Models\User;
 use App\Modules\Gym\Access\ZkPush\ZkPushCommands;
 use App\Modules\Gym\Models\StaffAttendance;
 use App\Modules\Gym\Models\Trainer;
+use App\Modules\Gym\Services\Shifts\AttendanceCorrections;
 use App\Modules\Payroll\Models\Employee;
 use App\Modules\Payroll\Models\JobTitle;
 use App\Modules\Payroll\Models\PayrollItem;
@@ -308,7 +309,7 @@ class EmployeeController extends Controller
     }
 
     /** A manual attendance entry or correction on the employee's file, with or without an account (staff_attendance.manage). */
-    public function attendance(Request $request, Employee $employee, AuditLogger $audit): RedirectResponse
+    public function attendance(Request $request, Employee $employee): RedirectResponse
     {
         $data = $request->validate([
             'date' => ['required', 'date', 'before_or_equal:today'],
@@ -318,34 +319,10 @@ class EmployeeController extends Controller
         ], [], ['date' => 'التاريخ', 'in' => 'وقت الحضور', 'out' => 'وقت الانصراف', 'notes' => 'سبب التسجيل']);
         $in = CarbonImmutable::parse($data['date'].' '.$data['in']);
         $out = isset($data['out']) ? CarbonImmutable::parse($data['date'].' '.$data['out']) : null;
-        if ($in->isFuture()) {
-            throw ValidationException::withMessages(['in' => 'وقت الحضور لم يأتِ بعد.']);
-        }
-        if ($out && $out->isFuture()) {
-            throw ValidationException::withMessages(['out' => 'وقت الانصراف لم يأتِ بعد.']);
-        }
-
-        // A day left open (the checkout never punched) is closed by the correction rather than refused as overlapping:
-        // the punch stays as it was, and the checkout is the one given.
-        $open = $out ? StaffAttendance::where('employee_id', $employee->id)->whereNull('clock_out_at')
-            ->where('clock_in_at', '>=', $in->startOfDay())->where('clock_in_at', '<', $out)->latest('clock_in_at')->first() : null;
-        $overlap = StaffAttendance::where('employee_id', $employee->id)->when($open, fn ($q) => $q->whereKeyNot($open->id))
-            ->where('clock_in_at', '<', $out ?? $in->addMinute())
-            ->where(fn ($q) => $q->whereNull('clock_out_at')->where('clock_in_at', '>=', $in->startOfDay())->orWhere('clock_out_at', '>', $open ? min($in, $open->clock_in_at) : $in))->exists();
-        if ($overlap) {
-            throw ValidationException::withMessages(['in' => 'يتداخل مع حضور مسجّل في الوقت نفسه.']);
-        }
-        if ($open) {
-            $open->forceFill(['clock_out_at' => $out, 'notes' => trim(($open->notes ? $open->notes.' — ' : '').$data['notes'])])->save();
-            $audit->log('staff_attendance.corrected', $open, ['employee' => $employee->name, 'date' => $data['date'], 'closed' => true]);
-
+        [, $closed] = app(AttendanceCorrections::class)->record($employee, $in, $out, $data['notes']);
+        if ($closed) {
             return back()->with('success', 'سُجّل الانصراف للحضور المفتوح.');
         }
-        $row = StaffAttendance::create([
-            'employee_id' => $employee->id, 'user_id' => $employee->user_id, 'branch_id' => $employee->branch_id, 'clock_in_at' => $in, 'clock_out_at' => $out,
-            'method' => 'correction', 'notes' => $data['notes'],
-        ]);
-        $audit->log('staff_attendance.corrected', $row, ['employee' => $employee->name, 'date' => $data['date']]);
 
         return back()->with('success', 'سُجّل الحضور.');
     }
