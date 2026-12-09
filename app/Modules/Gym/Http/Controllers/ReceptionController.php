@@ -8,6 +8,7 @@ use App\Modules\Finance\Models\Payment;
 use App\Modules\Gym\Http\GymPresenter;
 use App\Modules\Gym\Models\CheckIn;
 use App\Modules\Gym\Models\ClassSession;
+use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Models\MembershipPlan;
 use App\Modules\Payments\Services\OnlinePaymentService;
@@ -35,6 +36,13 @@ class ReceptionController extends Controller
                 ->orderBy('ends_on')->limit(10)->get()->map(fn ($m) => ['member_id' => $m->member_id, 'member' => $m->member?->full_name, 'ends_on' => $m->ends_on->toDateString(), 'plan' => $m->plan_snapshot['name'] ?? '']),
             'pendingPayments' => BranchContext::scope(Membership::with(['member:id,full_name', 'invoice:id,number,total,paid_total']))->where('status', Membership::PENDING)->latest('id')->limit(10)->get()
                 ->map(fn ($m) => ['member_id' => $m->member_id, 'member' => $m->member?->full_name, 'invoice_id' => $m->invoice_id, 'number' => $m->invoice?->number, 'balance' => $m->invoice?->balance()]),
+            // Sign-ups from the website (or the WhatsApp assistant's link) that chose to pay here, of the last 30 days, not
+            // sold anything yet (WEB-01): the note the sign-up wrote for the desk (no staff author, a follow-up day) marks them.
+            'websiteSignups' => BranchContext::scope(Member::query())->whereIn('source', ['website', 'whatsapp'])
+                ->where('created_at', '>=', now()->subDays(30))->doesntHave('memberships')
+                ->whereHas('notesLog', fn ($q) => $q->where('channel', 'note')->whereNull('user_id')->whereNotNull('follow_up_on'))
+                ->latest('id')->limit(10)->get(['id', 'full_name', 'phone', 'created_at'])
+                ->map(fn (Member $m) => ['member_id' => $m->id, 'member' => $m->full_name, 'phone' => $m->phone, 'at' => $m->created_at->toDateString()]),
             'plans' => MembershipPlan::active()->orderBy('sort')->get()->map(fn ($p) => GymPresenter::plan($p)),
             'stats' => [
                 'checkins' => BranchContext::scope(CheckIn::query())->where('result', 'allowed')->where('checked_in_at', '>=', today())->count(),
