@@ -19,6 +19,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Modules\Gym\Models\NutritionMeasurement;
 use App\Modules\Gym\Models\NutritionPlan;
+use App\Modules\Payroll\Models\Employee;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Inertia\Middleware;
@@ -127,6 +128,8 @@ class HandleInertiaRequests extends Middleware
                 'email' => $user->email,
                 'role' => $user->role?->name,
                 'role_key' => $user->role?->key,
+                // Her own employee file (2026-12-09): «دوامي» shows for an account linked to one.
+                'employee_id' => app(TenantContext::class)->check() ? Employee::where('user_id', $user->id)->value('id') : null,
             ],
             'permissions' => $user->permissions(),
             'branch' => $this->branch($user),

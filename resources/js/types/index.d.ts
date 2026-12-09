@@ -6,6 +6,8 @@ export interface StaffUser {
     email: string;
     role: string | null;
     role_key: string | null;
+    /** Her own employee file, when the account is linked to one («دوامي»). */
+    employee_id: number | null;
 }
 
 /** The branch the panel shows: the current one (null = all), whether the user is tied to it, the choices. */
