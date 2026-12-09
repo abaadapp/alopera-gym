@@ -27,6 +27,9 @@ use Illuminate\Support\Str;
  *
  * A demo file remembers which gym file it came from (demo_mirror_links, table gym_employees), so running it again
  * adds who is new and keeps everyone's password, unless asked to give new ones. A rebuilt demo (--fresh) starts over.
+ *
+ * The owner may choose (2026-12-09) each one's sign-in email (her English name at gmail.com) and one password for all.
+ * An email another account already signs in with — the gym's included — is never given; it stays as it was.
  */
 final class DemoStaff
 {
@@ -47,12 +50,18 @@ final class DemoStaff
 
     public function __construct(private readonly TenantContext $tenants) {}
 
+    /** @var list<string> what was asked and not done: an email taken or wrong, a name not among the staff */
+    public array $warnings = [];
+
     /**
+     * @param  ?string  $password  one password for every copied account (the owner's choice for the demo)
+     * @param  array<string, string>  $emails  employee name => her sign-in email
      * @return list<array{name: string, role: string, email: string, password: string}> one row per employee, in the
      *                                                                                  gym's order; the password is shown once, or KEPT
      */
-    public function copy(Tenant $gym, Tenant $demo, bool $newPasswords = false): array
+    public function copy(Tenant $gym, Tenant $demo, bool $newPasswords = false, ?string $password = null, array $emails = []): array
     {
+        $this->warnings = [];
         if ($gym->is($demo) || ! $demo->setting('is_demo', false)) {
             throw new \LogicException('The gym\'s staff are copied to a club marked as the demo only.');
         }
@@ -63,11 +72,13 @@ final class DemoStaff
             ->map(fn (Employee $e) => ['id' => $e->id, 'name' => $e->name, 'title' => $e->jobTitle?->name, 'role' => $e->user?->role?->key, 'email' => $e->user?->email])
             ->values()->all());
 
-        return $this->tenants->run($demo, fn () => DB::transaction(fn () => $this->write($source, $newPasswords)));
+        $emails = collect($emails)->mapWithKeys(fn ($email, $name) => [trim((string) $name) => strtolower(trim((string) $email))])->all();
+
+        return $this->tenants->run($demo, fn () => DB::transaction(fn () => $this->write($source, $newPasswords, $password, $emails)));
     }
 
     /** @param  list<array{id: int, name: string, title: ?string, role: ?string, email: ?string}>  $source */
-    private function write(array $source, bool $newPasswords): array
+    private function write(array $source, bool $newPasswords, ?string $chosen, array $emails): array
     {
         JobTitle::ensureDefaults();
         $titles = JobTitle::pluck('id', 'name');
@@ -90,11 +101,17 @@ final class DemoStaff
 
             $email = '—';
             $password = '—';
+            $wanted = $emails[$person['name']] ?? null;
+            unset($emails[$person['name']]);
+            if ($role === null && $wanted !== null) {
+                $this->warnings[] = $person['name'].': ملف فقط بلا حساب، فلا بريد لها.';
+            }
             if ($role !== null) {
                 $account = $file->user_id ? User::find($file->user_id) : null;
+                $wanted = $wanted !== null && $this->usable($wanted, $account?->id, $person['name']) ? $wanted : null;
                 if (! $account) {
-                    $password = Str::password(12, symbols: false);
-                    $account = new User(['name' => $person['name'], 'email' => $this->emailFor($person), 'password' => $password]);
+                    $password = $chosen ?? Str::password(12, symbols: false);
+                    $account = new User(['name' => $person['name'], 'email' => $wanted ?? $this->emailFor($person), 'password' => $password]);
                     $account->tenant_id = $file->tenant_id;
                     $account->role_id = $roles[$role];
                     $account->email_verified_at = now();
@@ -103,11 +120,11 @@ final class DemoStaff
                     }
                     $account->save();
                     $file->forceFill(['user_id' => $account->id])->save();
-                } elseif ($newPasswords) {
-                    $password = Str::password(12, symbols: false);
-                    $account->forceFill(['password' => $password, 'remember_token' => Str::random(60)])->save();
                 } else {
-                    $password = self::KEPT;
+                    $password = $chosen ?? ($newPasswords ? Str::password(12, symbols: false) : self::KEPT);
+                    $change = $password !== self::KEPT ? ['password' => $password, 'remember_token' => Str::random(60)] : [];
+                    $wanted !== null && $wanted !== $account->email && $change += ['email' => $wanted];
+                    $change !== [] && $account->forceFill($change)->save();
                 }
                 $email = $account->email;
                 if ($role === SystemRoles::TRAINER) {
@@ -121,6 +138,9 @@ final class DemoStaff
             $rows[] = ['name' => $person['name'], 'role' => $role ? (string) ($labels[$role] ?? $role) : 'ملف فقط', 'email' => $email, 'password' => $password];
         }
 
+        foreach (array_keys($emails) as $name) {
+            $this->warnings[] = $name.': ليست بين موظفات النادي (اكتبي الاسم كما في الجدول).';
+        }
         $roster = app(RosterService::class);
         $roster->generate($today, $roster->horizonEnd($today));
 
@@ -151,6 +171,23 @@ final class DemoStaff
         $email = $local.'@'.self::DOMAIN;
 
         return User::where('email', $email)->exists() ? $local.'.'.$person['id'].'@'.self::DOMAIN : $email;
+    }
+
+    /** An email no other account signs in with (the gym's included), else a warning and null. */
+    private function usable(string $email, ?int $self, string $name): bool
+    {
+        if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            $this->warnings[] = $name.': «'.$email.'» ليس بريدًا صحيحًا، بقي بريدها كما هو.';
+
+            return false;
+        }
+        if (DB::table('users')->where('email', $email)->when($self, fn ($q, $id) => $q->where('id', '!=', $id))->exists()) {
+            $this->warnings[] = $name.': «'.$email.'» يدخل به حساب آخر (قد يكون في النادي نفسه)، بقي بريدها كما هو.';
+
+            return false;
+        }
+
+        return true;
     }
 
     /** A trainer sees classes and clients: she takes over a made-up coach no account has, else gets one of her own. */
