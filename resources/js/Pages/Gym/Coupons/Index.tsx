@@ -42,7 +42,7 @@ export default function CouponsIndex({ coupons, plans }: { coupons: Coupon[]; pl
         <ClubLayout title="الخصومات والعروض">
             <PageHeader
                 title="الخصومات والعروض"
-                subtitle="أكواد خصم تُستخدم عند بيع العضويات في الاستقبال أو التسجيل والتجديد أونلاين"
+                subtitle="أكواد خصم تُستخدم عند بيع الاشتراكات في الاستقبال أو التسجيل والتجديد أونلاين"
                 actions={<Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>كود جديد</Button>}
             />
 

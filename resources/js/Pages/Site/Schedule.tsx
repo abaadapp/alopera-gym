@@ -127,7 +127,7 @@ export default function Schedule({ site, seo, sessions }: { site: SiteInfo; seo:
                                         s.is_full ? (
                                             <span className="rounded-full border border-line px-4 py-2 text-xs text-muted">{t('مكتملة')}</span>
                                         ) : (
-                                            <Link href={bookHref} className="rounded-full bg-brand px-4 py-2 text-xs font-medium text-white hover:bg-brand-600">{t('احجز')}</Link>
+                                            <Link href={bookHref} className="rounded-full bg-brand px-4 py-2 text-xs font-medium text-white hover:bg-brand-600">{t('احجزي')}</Link>
                                         )
                                     }
                                 />
@@ -135,8 +135,8 @@ export default function Schedule({ site, seo, sessions }: { site: SiteInfo; seo:
                         </div>
                         {!member && (
                             <p className="mt-8 rounded-2xl bg-brand-50 p-4 text-center text-sm text-brand-900">
-                                {t('الحجز متاح للأعضاء.')} <Link href={route('portal.login')} className="font-medium underline">{t('سجّل الدخول')}</Link>
-                                {site.signup_enabled && <> {t('أو')} <Link href={route('site.join')} className="font-medium underline">{/* Mid-sentence: lower case in English (Arabic has no case, so it is unchanged). */ t('اشترك الآن').toLowerCase()}</Link></>}.
+                                {t('الحجز متاح للأعضاء.')} <Link href={route('portal.login')} className="font-medium underline">{t('سجّلي الدخول')}</Link>
+                                {site.signup_enabled && <> {t('أو')} <Link href={route('site.join')} className="font-medium underline">{/* Mid-sentence: lower case in English (Arabic has no case, so it is unchanged). */ t('اشتركي الآن').toLowerCase()}</Link></>}.
                             </p>
                         )}
                     </>

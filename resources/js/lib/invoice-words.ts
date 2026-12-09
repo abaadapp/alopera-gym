@@ -17,8 +17,8 @@ export function defaultRefundMethod(payments: PaidWith[], choices: string[]): st
 /** What a paid invoice brings to life, by its lines' kinds (InvoiceController::categoriesOf): null when nothing. */
 export function activatedBy(categories: string[] | undefined): string | null {
     const kinds = categories ?? [];
-    if (kinds.includes('membership') && kinds.includes('pt')) return 'العضوية وباقة التدريب';
-    if (kinds.includes('membership')) return 'العضوية';
+    if (kinds.includes('membership') && kinds.includes('pt')) return 'الاشتراك وباقة التدريب';
+    if (kinds.includes('membership')) return 'الاشتراك';
     if (kinds.includes('pt')) return 'باقة التدريب';
 
     return null;
@@ -28,7 +28,7 @@ export function activatedBy(categories: string[] | undefined): string | null {
 export function voidNote(categories: string[] | undefined): string | null {
     const kinds = categories ?? [];
     const parts = [
-        kinds.includes('membership') && 'العضوية المرتبطة بانتظار الدفع تُلغى أيضًا.',
+        kinds.includes('membership') && 'الاشتراك المرتبط بانتظار الدفع يُلغى أيضًا.',
         kinds.includes('pt') && 'باقة التدريب الشخصي بانتظار الدفع تُلغى أيضًا.',
         kinds.includes('gift') && 'الهدية غير المدفوعة تُلغى أيضًا.',
         kinds.includes('products') && 'المنتجات التي خرجت من المخزون بهذه الفاتورة تعود إليه.',

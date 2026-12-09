@@ -55,6 +55,6 @@ export default function PaymentPicker({ method, reference, onMethod, onReference
 /** The sale's one line of what happens next, by how it is paid. */
 export function paymentNote(method: SaleMethod | ''): string {
     return method === 'link'
-        ? 'لا يُسجَّل شيء الآن. يُنشأ رابط دفع ترسلينه للمشتركة، وعند دفعها تُصدر الفاتورة مدفوعة وتُفعَّل العضوية تلقائيًا.'
+        ? 'لا يُسجَّل شيء الآن. يُنشأ رابط دفع ترسلينه للمشتركة، وعند دفعها تُصدر الفاتورة مدفوعة ويُفعَّل الاشتراك تلقائيًا.'
         : 'يُسجَّل المبلغ كاملًا الآن، وتُصدر الفاتورة مدفوعة، وتُفعَّل مباشرة.';
 }

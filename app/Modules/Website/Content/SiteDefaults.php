@@ -30,9 +30,9 @@ final class SiteDefaults
         $own = fn (?string $value, string $starter) => ($value !== null && trim($value) !== '' && $value !== $starter) ? $value : null;
         $heroTitle = $own($site->hero_title, $tenant->name);
         $heroSubtitle = $own($site->hero_subtitle, 'ناديك للياقة والصحة — برامج متنوعة، فريق تدريب محترف، وأجواء تناسبك.');
-        $heroCta = $own($site->hero_cta_label, 'اشترك الآن');
+        $heroCta = $own($site->hero_cta_label, 'اشتركي الآن');
         $seoTitle = $own($site->seo_title, $tenant->name.' — نادٍ رياضي');
-        $seoDescription = $own($site->seo_description, 'اشترك في '.$tenant->name.': باقات مرنة، حصص جماعية، تدريب شخصي، وحجز أونلاين.');
+        $seoDescription = $own($site->seo_description, 'اشتركي في '.$tenant->name.': باقات مرنة، حصص جماعية، تدريب شخصي، وحجز أونلاين.');
         $facts = collect($site->features ?? [])->take(4)->map(fn ($f) => [
             'id' => Str::lower(Str::random(8)),
             'title' => mb_substr((string) ($f['title'] ?? ''), 0, 40),
@@ -51,7 +51,7 @@ final class SiteDefaults
                 'title' => $heroTitle ?? 'قوّتكِ',
                 'title_2' => $heroTitle ? '' : 'تبدأ هنا.',
                 'subtitle' => $heroSubtitle ?? '',
-                'primary' => ['label' => $heroCta ?? 'ابدئي عضويتكِ', 'href' => '@join'],
+                'primary' => ['label' => $heroCta ?? 'ابدئي اشتراككِ', 'href' => '@join'],
                 'image' => $legacyImage($site->hero_image_path),
                 'facts' => $facts,
             ]),
@@ -73,7 +73,7 @@ final class SiteDefaults
             $section('gallery', 'gallery', ['eyebrow' => 'معرض الصور', 'title' => 'صور النادي', 'items' => self::galleryItems($register)]),
             $section('shop', 'products', ['eyebrow' => 'المتجر', 'title' => 'منتجات النادي']),
             $section('register', 'join', [
-                'eyebrow' => 'التسجيل', 'title' => 'ابدئي عضويتكِ',
+                'eyebrow' => 'التسجيل', 'title' => 'ابدئي اشتراككِ',
                 'subtitle' => 'سجّلي بياناتكِ واختاري باقتكِ، ثم أكملي اشتراككِ.',
                 'steps' => collect(['بياناتكِ', 'الباقة', 'التأكيد'])->map(fn ($t) => ['id' => Str::lower(Str::random(8)), 'text' => $t])->all(),
             ]),

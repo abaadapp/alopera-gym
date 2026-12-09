@@ -81,7 +81,7 @@ export default function CampaignsIndex({ campaigns, templates, segments, plans, 
 
             <Card padded={false}>
                 {campaigns.data.length === 0 ? (
-                    <EmptyState icon={<Megaphone className="size-6" />} title="لا توجد حملات بعد" description="مثال: عرض تجديد للمشتركين الذين انتهت عضويتهم خلال آخر 30 يومًا." action={<Button onClick={() => setOpen(true)}>إنشاء حملة</Button>} />
+                    <EmptyState icon={<Megaphone className="size-6" />} title="لا توجد حملات بعد" description="مثال: عرض تجديد للمشتركين الذين انتهى اشتراكهم خلال آخر 30 يومًا." action={<Button onClick={() => setOpen(true)}>إنشاء حملة</Button>} />
                 ) : (
                     <div className="overflow-x-auto">
                         <table className="table-base">

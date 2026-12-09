@@ -51,7 +51,7 @@ final class IntegrationHub
                 'name' => 'Paymob',
                 'subtitle' => 'الدفع الإلكتروني',
                 'site' => 'paymob.com',
-                'line' => 'دفع العضويات والباقات وفواتير النادي وطلبات متجر الموقع بالبطاقة. لا يُعتمد أي دفع إلا بإشعار Paymob الموقّع.',
+                'line' => 'دفع الاشتراكات والباقات وفواتير النادي وطلبات متجر الموقع بالبطاقة. لا يُعتمد أي دفع إلا بإشعار Paymob الموقّع.',
                 'route' => 'club.integrations.paymob',
                 'can' => $user->can('integrations.manage'),
                 'status' => $this->paymob($rows->get(TenantIntegration::PAYMOB)),

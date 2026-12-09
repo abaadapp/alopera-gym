@@ -26,7 +26,7 @@ class ExportsAuditSecurityTest extends TestCase
         $csv = $response->streamedContent();
 
         $this->assertStringStartsWith("\xEF\xBB\xBF", $csv);
-        $this->assertStringContainsString('رقم العضوية', $csv);
+        $this->assertStringContainsString('رقم المشترك', $csv);
         $this->assertStringContainsString("'=HYPERLINK", $csv);
         $this->assertSame("'@x", TableExporter::cell('@x'));
         $this->assertSame('-5', TableExporter::cell('-5'));

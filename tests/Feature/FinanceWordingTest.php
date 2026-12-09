@@ -47,6 +47,6 @@ class FinanceWordingTest extends TestCase
         $membership = $this->asTenant($club, fn () => app(MembershipService::class)->sell($this->member($club), $this->plan($club))->invoice);
 
         $this->transfer($other, '20')->assertSessionHas('success', 'تم تسجيل التحويل بانتظار تأكيد المالية.');
-        $this->transfer($membership, $membership->total)->assertSessionHas('success', 'تم تسجيل التحويل بانتظار تأكيد المالية. تُفعّل العضوية بعد التأكيد.');
+        $this->transfer($membership, $membership->total)->assertSessionHas('success', 'تم تسجيل التحويل بانتظار تأكيد المالية. يتم تفعيل الاشتراك بعد التأكيد.');
     }
 }

@@ -36,7 +36,7 @@ const FILTERS = [
 ];
 
 /*
- * العضويات on the panel's one list table: the status tabs (with their counts), the member search, the plan and kind, the
+ * الاشتراكات on the panel's one list table: the status tabs (with their counts), the member search, the plan and kind, the
  * order and the page are in the address and read by the server; the files take the same filters.
  */
 export default function MembershipsIndex({ memberships, counts, plans, filters, seesMoney }: { memberships: Paginated<Row>; counts: Record<string, number>; plans: Option[]; filters: Record<string, string | undefined>; seesMoney: boolean }) {
@@ -81,11 +81,11 @@ export default function MembershipsIndex({ memberships, counts, plans, filters, 
     ];
 
     return (
-        <ClubLayout title="العضويات">
+        <ClubLayout title="الاشتراكات">
             <PageHeader
-                title="العضويات"
+                title="الاشتراكات"
                 subtitle="متابعة الاشتراكات حسب الحالة: النشطة، القريبة من الانتهاء، المنتظرة للدفع، المجمّدة والمنتهية"
-                actions={<ExportMenu href={can('members.export') ? route('club.memberships.export') : null} params={exportParams} title="العضويات" formats={['xlsx', 'csv']} />}
+                actions={<ExportMenu href={can('members.export') ? route('club.memberships.export') : null} params={exportParams} title="الاشتراكات" formats={['xlsx', 'csv']} />}
             />
 
             <DataTable
@@ -97,7 +97,7 @@ export default function MembershipsIndex({ memberships, counts, plans, filters, 
                 search={{ placeholder: 'اسم المشترك أو رقمه أو هاتفه' }}
                 filters={tableFilters}
                 sorts={[{ key: 'ends_on', label: 'تاريخ الانتهاء' }, { key: 'starts_on', label: 'تاريخ البدء' }, ...(seesMoney ? [{ key: 'total', label: 'الإجمالي' }] : [])]}
-                empty="لا توجد عضويات"
+                empty="لا توجد اشتراكات"
                 card={(m) => (
                     <div className="space-y-1.5 px-4 py-3 text-[13px]">
                         <div className="flex items-start justify-between gap-3"><Member m={m} /><Status m={m} /></div>

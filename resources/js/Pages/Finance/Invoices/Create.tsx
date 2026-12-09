@@ -58,7 +58,7 @@ interface Services {
     price_programs: boolean;
 }
 
-const SERVICE_LABEL: Record<ServiceKind, string> = { plan: 'باقة عضوية', pt: 'تدريب شخصي', program: 'حصة أو برنامج' };
+const SERVICE_LABEL: Record<ServiceKind, string> = { plan: 'باقة اشتراك', pt: 'تدريب شخصي', program: 'حصة أو برنامج' };
 
 interface Line {
     product_id: string;
@@ -130,7 +130,7 @@ const METHOD_LABEL: Record<Method, string> = { credit: 'آجل — لا يُقب
 const ACCEPT = '.jpg,.jpeg,.png,.pdf,.webp,.heic';
 const N = (v: string) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 /** Shown with the form and its preview when issuing will register a new customer as a member (owner's wording). */
-const NEW_MEMBER_NOTICE = 'سيتم إنشاء ملف مشترك تلقائيًا عند إصدار الفاتورة، وستُفعّل العضوية بعد السداد الكامل';
+const NEW_MEMBER_NOTICE = 'سيتم إنشاء ملف مشترك تلقائيًا عند إصدار الفاتورة، وسيُفعَّل الاشتراك بعد السداد الكامل';
 
 interface NewMemberNotices {
     whatsapp_opt_in: boolean;
@@ -490,7 +490,7 @@ export default function InvoiceCreate({ products, catalog_truncated, addons, ser
                                         <Checkbox label="موافقة العميل على استقبال رسائل الخدمة عبر واتساب" checked={notices.whatsapp_opt_in} onChange={(e) => consent(e.target.checked)} />
                                         <Checkbox label="إرسال الفاتورة عبر واتساب" disabled={!notices.whatsapp_opt_in || !whatsapp.on} checked={notices.send_invoice} onChange={(e) => setNotices((n) => ({ ...n, send_invoice: e.target.checked }))} className="has-[:disabled]:opacity-50" />
                                         {errors['new_member.send_invoice'] && <p className="text-[12px] text-[#b91c1c]">{errors['new_member.send_invoice']}</p>}
-                                        <Checkbox label="إرسال رسالة الترحيب بالعضوية" disabled={!notices.whatsapp_opt_in || !whatsapp.on || !whatsapp.welcome} checked={notices.welcome} onChange={(e) => setNotices((n) => ({ ...n, welcome: e.target.checked }))} className="has-[:disabled]:opacity-50" />
+                                        <Checkbox label="إرسال رسالة الترحيب" disabled={!notices.whatsapp_opt_in || !whatsapp.on || !whatsapp.welcome} checked={notices.welcome} onChange={(e) => setNotices((n) => ({ ...n, welcome: e.target.checked }))} className="has-[:disabled]:opacity-50" />
                                         {errors['new_member.welcome'] && <p className="text-[12px] text-[#b91c1c]">{errors['new_member.welcome']}</p>}
                                     </div>
                                     <Field label="لغة الرسائل" error={errors['new_member.message_language']}>
@@ -530,7 +530,7 @@ export default function InvoiceCreate({ products, catalog_truncated, addons, ser
                             <Notice tone="amber" icon={<Info />} className="mb-3">إنشاء ملف مشترك للعميل الجديد يتطلب صلاحية «إدارة المشتركين»: اختر مشتركًا مسجّلًا.</Notice>
                         )}
                         {needsMember && d.customer_mode === 'walk_in' && (
-                            <Notice tone="amber" icon={<Info />} className="mb-3">العضوية والتدريب الشخصي يُباعان لمشترك: اختر مشتركًا، أو «عميل جديد» فيُنشأ له ملف مشترك عند إصدار الفاتورة، وتُفعَّل بعد سدادها كاملة.</Notice>
+                            <Notice tone="amber" icon={<Info />} className="mb-3">الاشتراك والتدريب الشخصي يُباعان لمشترك: اختر مشتركًا، أو «عميل جديد» فيُنشأ له ملف مشترك عند إصدار الفاتورة، ويُفعَّلان بعد سدادها كاملة.</Notice>
                         )}
                         {/* The lines fit the card at any width: one row each where there is room (a header over them), else
                             the description on one row and the quantity, price, discount and total under it. */}
@@ -890,7 +890,7 @@ type CatalogTab = 'products' | 'addons' | ServiceKind;
 const CATALOG_TABS: { key: CatalogTab; label: string }[] = [
     { key: 'products', label: 'منتجات المتجر' },
     { key: 'addons', label: 'الإضافات' },
-    { key: 'plan', label: 'باقات العضوية' },
+    { key: 'plan', label: 'باقات الاشتراك' },
     { key: 'pt', label: 'التدريب الشخصي' },
     { key: 'program', label: 'الحصص والبرامج' },
 ];
@@ -1032,7 +1032,7 @@ function ProductDialog({ open, onClose, products, truncated, picked, addonsOf, r
                                             className={cn('flex w-full items-center gap-3 rounded-[8px] px-3 py-2 text-start text-[13px] disabled:cursor-not-allowed disabled:opacity-50', i === active ? 'bg-[#f1f1ef]' : 'hover:bg-[#f7f7f5]')}>
                                             <span className="min-w-0 flex-1">
                                                 <span className="block truncate text-ink">{s.name}</span>
-                                                <span className="block truncate text-[11px] text-[#9ca3af]">{s.detail}{s.note ? ` · ${s.note}` : ''}{tab === 'plan' && blocked ? ' · عضوية واحدة في الفاتورة' : ''}</span>
+                                                <span className="block truncate text-[11px] text-[#9ca3af]">{s.detail}{s.note ? ` · ${s.note}` : ''}{tab === 'plan' && blocked ? ' · اشتراك واحد في الفاتورة' : ''}</span>
                                             </span>
                                             {taken && <span className="shrink-0 rounded-full bg-[#eff6ff] px-2 py-0.5 text-[11px] text-[#1d4ed8]">في الفاتورة</span>}
                                             <span className="shrink-0 tabular-nums text-[#6b7280]">{s.price !== null ? money(s.price, currency) : services.price_programs ? 'يُسعَّر هنا' : 'بلا سعر'}</span>

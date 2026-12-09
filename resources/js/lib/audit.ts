@@ -1,7 +1,7 @@
 /**
  * The audit log in words (QA ADM-08). Every event the server writes by name (AuditLogger::log/logChanges), and every
  * record type it names (the morph map's aliases, else the model's class name). An Auditable model's
- * <model>.created|updated|deleted is read from its parts («تعديل عضوية»); anything else unknown shows its key.
+ * <model>.created|updated|deleted is read from its parts («تعديل اشتراك»); anything else unknown shows its key.
  */
 export const AUDIT_EVENTS: Record<string, string> = {
     // Sign-in
@@ -11,7 +11,7 @@ export const AUDIT_EVENTS: Record<string, string> = {
     'settings.club_updated': 'تعديل إعدادات النادي', 'settings.notifications_updated': 'تعديل قواعد الإشعارات', 'settings.finance_updated': 'تعديل الإعدادات المالية',
     'settings.club_contact_from_site': 'تعديل بيانات التواصل من الموقع', 'club.client_setup': 'إعداد النادي', 'tenant.provisioned': 'إنشاء النادي',
     'platform.demo_deactivated': 'إيقاف حسابات تجريبية', 'papers.updated': 'تعديل قالب مستند', 'papers.reset': 'إعادة قالب مستند للأصل', 'paper.printed': 'طباعة مستند أو تنزيله PDF',
-    'report.exported': 'تصدير تقرير', 'members.exported': 'تصدير المشتركين', 'memberships.exported': 'تصدير العضويات', 'sales.exported': 'تصدير المبيعات', 'payroll.exported': 'تصدير الرواتب',
+    'report.exported': 'تصدير تقرير', 'members.exported': 'تصدير المشتركين', 'memberships.exported': 'تصدير الاشتراكات', 'sales.exported': 'تصدير المبيعات', 'payroll.exported': 'تصدير الرواتب',
     'branch.created': 'إضافة فرع', 'branch.updated': 'تعديل فرع', 'branch.deleted': 'حذف فرع',
     'site_setting.created': 'إنشاء إعدادات الموقع', 'site_setting.updated': 'تعديل إعدادات الموقع', 'site_setting.deleted': 'حذف إعدادات الموقع',
     'tenant_integration.created': 'إضافة تكامل', 'tenant_integration.updated': 'تعديل تكامل', 'tenant_integration.deleted': 'حذف تكامل',
@@ -49,10 +49,10 @@ export const AUDIT_EVENTS: Record<string, string> = {
     'shifts.closed': 'إغلاق يوم أو دوام', 'shifts.reopened': 'إعادة فتح يوم أو دوام',
     'shifts.request_created': 'طلب على الدوام', 'shifts.request_answered': 'رد الزميلة على طلب دوام', 'shifts.request_approved': 'اعتماد طلب دوام', 'shifts.request_rejected': 'رفض طلب دوام', 'shifts.request_withdrawn': 'سحب طلب دوام',
     // Members, memberships, training
-    'membership.created': 'بيع عضوية', 'membership.activated': 'تفعيل عضوية', 'membership.started': 'بدء عضوية', 'membership.expired': 'انتهاء عضوية', 'membership.cancelled': 'إلغاء عضوية',
-    'membership.frozen': 'تجميد عضوية', 'membership.resumed': 'استئناف عضوية', 'membership.freeze_scheduled': 'جدولة تجميد', 'membership.freeze_cancelled': 'إلغاء تجميد مجدول',
-    'membership.upgraded': 'ترقية عضوية', 'membership.moved': 'نقل فترة عضوية',
-    'membership.checkout_opened': 'فتح دفع إلكتروني لعضوية', 'membership.checkout_completed': 'اكتمال دفع إلكتروني لعضوية', 'membership.checkout_cancelled': 'إلغاء دفع إلكتروني لعضوية',
+    'membership.created': 'بيع اشتراك', 'membership.activated': 'تفعيل اشتراك', 'membership.started': 'بدء اشتراك', 'membership.expired': 'انتهاء اشتراك', 'membership.cancelled': 'إلغاء اشتراك',
+    'membership.frozen': 'تجميد اشتراك', 'membership.resumed': 'استئناف اشتراك', 'membership.freeze_scheduled': 'جدولة تجميد', 'membership.freeze_cancelled': 'إلغاء تجميد مجدول',
+    'membership.upgraded': 'ترقية اشتراك', 'membership.moved': 'نقل فترة اشتراك',
+    'membership.checkout_opened': 'فتح دفع إلكتروني لاشتراك', 'membership.checkout_completed': 'اكتمال دفع إلكتروني لاشتراك', 'membership.checkout_cancelled': 'إلغاء دفع إلكتروني لاشتراك',
     'member.marketing_opt_out': 'إيقاف الرسائل التسويقية', 'member.portal_password_set': 'تعيين كلمة مرور البوابة', 'member.qr_rotated': 'تغيير رمز دخول المشتركة',
     'pt_subscription.activated': 'تفعيل باقة تدريب شخصي', 'pt.closed_early': 'إقفال جلسة تدريب مبكرًا',
     'class_session.cancelled': 'إلغاء حصة', 'class_session.completed': 'إقفال حصة',
@@ -89,7 +89,7 @@ export const AUDIT_EVENTS: Record<string, string> = {
  * (PayrollRun → payroll_run). The Auditable models are all here, so their created/updated/deleted read in words.
  */
 export const AUDIT_SUBJECTS: Record<string, string> = {
-    tenant: 'النادي', user: 'مستخدم', member: 'مشتركة', membership: 'عضوية', gift_membership: 'هدية', pt_subscription: 'باقة تدريب شخصي', membership_plan: 'باقة عضوية',
+    tenant: 'النادي', user: 'مستخدم', member: 'مشتركة', membership: 'اشتراك', gift_membership: 'هدية', pt_subscription: 'باقة تدريب شخصي', membership_plan: 'باقة اشتراك',
     pt_package: 'باقة تدريب', program: 'برنامج', pt_session: 'جلسة تدريب', booking: 'حجز', class_session: 'حصة', invoice: 'فاتورة', payment: 'دفعة', credit_note: 'إشعار دائن',
     product: 'منتج', product_addon: 'إضافة منتج', sale: 'عملية بيع', purchase_order: 'أمر شراء', goods_receipt: 'استلام بضاعة', supplier_bill: 'سند مورد', supplier_payment: 'دفعة مورد',
     supplier: 'مورد', stocktake: 'جرد', stock_transfer: 'نقل مخزون', supply_request: 'طلب توريد', pos_device: 'جهاز نقطة بيع', business_document: 'مستند',

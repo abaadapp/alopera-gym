@@ -232,6 +232,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('shifts.requests', fn (User $user) => $user->canAny(['staff_shifts.view', 'staff_attendance.manage']));
         // The WhatsApp section: whoever sees a chat (theirs or every one); its settings: whoever holds them or the
         // integrations. Each conversation is checked again on its own (ConversationAccess).
+        // The website's contact messages: whoever handles them (the desk), or whoever manages the website.
+        Gate::define('website.inbox', fn (User $user) => $user->canAny(['website.messages', 'website.manage']));
         Gate::define('whatsapp.access', fn (User $user) => $user->canAny(['whatsapp.view_all', 'whatsapp.view_assigned']));
         Gate::define('whatsapp.settings', fn (User $user) => $user->canAny(['whatsapp.manage_settings', 'integrations.manage']));
         // A provider's keys: WhatsApp's with whatsapp.settings, the others with the integrations.

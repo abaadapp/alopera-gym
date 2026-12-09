@@ -353,11 +353,11 @@ final class ManualInvoices
         $refusal = match (true) {
             $item === null => ['item_id', 'هذا الصنف لم يعد في الكتالوج — احذف البند.'],
             ! $item->is_active => ['item_id', '«'.$item->name.'» غير متاح للبيع.'],
-            $type === 'plan' && ! $user?->can('memberships.sell') => ['item_id', 'بيع العضويات يتطلب صلاحية «بيع وتجديد العضويات».'],
+            $type === 'plan' && ! $user?->can('memberships.sell') => ['item_id', 'بيع الاشتراكات يتطلب صلاحية «بيع وتجديد الاشتراكات».'],
             $type === 'pt' && ! $user?->can('pt.sell') => ['item_id', 'بيع باقات التدريب الشخصي يتطلب صلاحية «بيع باقات التدريب الشخصي».'],
             $type !== 'program' && $member === null && ! $newCustomer => ['item_id', '«'.$item->name.'» يُباع لمشترك: اختر مشتركًا، أو «عميل جديد» فيُنشأ له ملف مشترك عند الإصدار، وتُفعَّل بعد السداد الكامل.'],
             $type !== 'program' && $member === null && ! $user?->can('members.manage') => ['item_id', 'إنشاء ملف مشترك للعميل الجديد يتطلب صلاحية «إدارة المشتركين»: اختر مشتركًا مسجّلًا.'],
-            $type === 'plan' && $rows->filter(fn ($l) => ($l['item_type'] ?? null) === 'plan')->count() > 1 => ['item_id', 'عضوية واحدة في الفاتورة: للمشترك اشتراك واحد بانتظار الدفع.'],
+            $type === 'plan' && $rows->filter(fn ($l) => ($l['item_type'] ?? null) === 'plan')->count() > 1 => ['item_id', 'اشتراك واحد في الفاتورة: للمشترك اشتراك واحد بانتظار الدفع.'],
             $type === 'pt' && $same > 1 => ['item_id', '«'.$item->name.'» مكررة في الفاتورة: باقة واحدة منها بانتظار الدفع.'],
             $type !== 'program' && abs($quantity - 1) > 0.0001 => ['quantity', 'الكمية واحدة: يُباع «'.$item->name.'» مرة في الفاتورة.'],
             $type === 'program' && $item->price === null && ! ($user?->can('classes.manage') && Money::toMinor($typed) > 0) => ['unit_price', 'لا سعر لـ«'.$item->name.'» في الكتالوج: حدّده من صفحة البرامج أولًا (أو يسعّره هنا من يدير البرامج).'],

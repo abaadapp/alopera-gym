@@ -48,7 +48,7 @@ use Illuminate\Database\Eloquent\Model;
  * | over what the invoice still owed)       |                                       | back in full                     |
  * | memberships ending within 7 days (daily)| memberships.view                      | —                                |
  * | an integration error (once a day)       | integrations.manage                   | the next successful check        |
- * | a contact-form message                  | website.manage                        | marked read                      |
+ * | a contact-form message                  | website.messages, website.manage      | marked read                      |
  * | a website sign-up paying at the desk    | memberships.sell, of her branch       | she is sold a membership         |
  * | a WhatsApp message (once a day per chat)| whoever may see the chat               | the chat is opened               |
  * | a finance record not in the books       | accounting.view, of its branch        | it reaches the books (the sync)  |
@@ -173,7 +173,7 @@ final class StaffAlerts
                 continue;
             }
             $this->notifier->notify('memberships.view', 'memberships-expiring:'.$today->toDateString().':'.($branch ?? 'all'), 'membership',
-                $n === 1 ? 'عضوية واحدة تنتهي خلال 7 أيام' : $n.' عضويات تنتهي خلال 7 أيام',
+                $n === 1 ? 'اشتراك واحد ينتهي خلال 7 أيام' : $n.' اشتراكات تنتهي خلال 7 أيام',
                 route('club.memberships.index', ['filter' => 'expiring']),
                 fn (User $u) => ($u->branch_id ? (int) $u->branch_id : null) === $branch);
         }
@@ -189,7 +189,7 @@ final class StaffAlerts
 
     public function contact(ContactMessage $message): void
     {
-        $this->notifier->notify('website.manage', 'contact:'.$message->id, 'contact',
+        $this->notifier->notify(['website.messages', 'website.manage'], 'contact:'.$message->id, 'contact',
             'رسالة جديدة من '.$message->name.' عبر نموذج التواصل', route('club.website.messages'));
     }
 

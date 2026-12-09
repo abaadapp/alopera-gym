@@ -62,7 +62,7 @@ final class SystemRoles
             ],
             self::RECEPTION => [
                 'name' => 'الاستقبال',
-                'description' => 'العمل اليومي: المشتركين والعضويات والحجوزات والدخول، بيع التدريب الشخصي والتغذية والمنتجات والهدايا، الفواتير والتحصيل والطباعة. دون لوحة التحكم والأرقام المالية والرواتب والإعدادات.',
+                'description' => 'العمل اليومي: المشتركين والاشتراكات والحجوزات والدخول، بيع التدريب الشخصي والتغذية والمنتجات والهدايا، الفواتير والتحصيل والطباعة. دون لوحة التحكم والأرقام المالية والرواتب والإعدادات.',
                 // Never: dashboard.view, reports.financial, accounting.*, expenses, payroll.*, users/roles, settings, and
                 // undoing money (void, credit, refund, cancel) — SystemRoleSync::NEVER keeps them off the stored role.
                 'permissions' => [
@@ -76,6 +76,8 @@ final class SystemRoles
                     'pos.sell', 'orders.manage', 'papers.print',
                     // The chats assigned to reception, answered; templates to a member from the profile.
                     'whatsapp.view_assigned', 'whatsapp.reply', 'whatsapp.send',
+                    // The website's contact messages reach the desk (owner's decision, 2026-12-09); the site stays the owner's.
+                    'website.messages',
                 ],
                 'home' => 'club.reception',
             ],
@@ -98,7 +100,7 @@ final class SystemRoles
             ],
             self::TRAINER => [
                 'name' => 'المدرب',
-                'description' => 'عرض فقط: المشتركين والعضويات والباقات والحصص وجداولها، وجلساته واشتراكاته في التدريب الشخصي، وتسجيل حضور مشتركيه.',
+                'description' => 'عرض فقط: المشتركين والاشتراكات والباقات والحصص وجداولها، وجلساته واشتراكاته في التدريب الشخصي، وتسجيل حضور مشتركيه.',
                 'permissions' => ['members.view', 'memberships.view', 'plans.view', 'classes.view', 'pt.view', 'attendance.mark'],
                 'home' => 'club.trainer',
             ],
@@ -110,7 +112,7 @@ final class SystemRoles
             ],
             self::CASHIER => [
                 'name' => 'موظف المبيعات ونقطة البيع',
-                'description' => 'البيع من نقطة البيع: المنتجات والعضويات وتجديدها والتدريب الشخصي، وطباعة الإيصالات.',
+                'description' => 'البيع من نقطة البيع: المنتجات والاشتراكات وتجديدها والتدريب الشخصي، وطباعة الإيصالات.',
                 'permissions' => ['pos.sell', 'members.view', 'memberships.sell', 'pt.sell', 'papers.print'],
                 'home' => 'club.pos.index',
             ],

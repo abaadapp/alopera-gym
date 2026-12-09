@@ -58,7 +58,7 @@ final class SiteDataHints
 
     private function plans(): ?string
     {
-        return $this->rows(MembershipPlan::query(), 'باقات عضوية', 'الباقات والأسعار', [['is_public', 'تظهر في الموقع'], ['is_active', 'نشطة للبيع']]);
+        return $this->rows(MembershipPlan::query(), 'باقات اشتراك', 'الباقات والأسعار', [['is_public', 'تظهر في الموقع'], ['is_active', 'نشطة للبيع']]);
     }
 
     private function join(): ?string

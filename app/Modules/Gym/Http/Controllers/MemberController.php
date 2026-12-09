@@ -316,7 +316,7 @@ class MemberController extends Controller
     public function destroy(Member $member): RedirectResponse
     {
         if ($member->memberships()->whereIn('status', [Membership::ACTIVE, Membership::FROZEN, Membership::SCHEDULED])->exists()) {
-            return back()->with('error', 'لا يمكن حذف مشترك لديه عضوية سارية. ألغِ العضوية أولًا.');
+            return back()->with('error', 'لا يمكن حذف مشترك لديه اشتراك ساري. ألغِ الاشتراك أولًا.');
         }
         // A sale waiting for payment (its invoice and payment link stay live) or training still ahead would outlive
         // the file: they are settled first.
@@ -372,7 +372,7 @@ class MemberController extends Controller
             }
         };
 
-        return TableExporter::download('members', ['رقم العضوية', 'الاسم', 'الهاتف', 'البريد', 'الحالة', 'تاريخ الانضمام', 'الباقة الحالية', 'حالة العضوية', 'تنتهي في', 'موافقة تسويق', 'آخر دخول'], $rows(), $format);
+        return TableExporter::download('members', ['رقم المشترك', 'الاسم', 'الهاتف', 'البريد', 'الحالة', 'تاريخ الانضمام', 'الباقة الحالية', 'حالة الاشتراك', 'تنتهي في', 'موافقة تسويق', 'آخر دخول'], $rows(), $format);
     }
 
     /** @return array<string, mixed> */

@@ -12,7 +12,7 @@ final class MessageGuide
 {
     /** The groups, in the order the page shows them. */
     public const GROUPS = [
-        'membership' => 'الاشتراك والعضوية',
+        'membership' => 'الاشتراكات',
         'payments' => 'الفواتير والدفع',
         'classes' => 'الحصص والحجوزات',
         'gifts' => 'هدايا الاشتراك',
@@ -21,7 +21,7 @@ final class MessageGuide
 
     /** @var array<string, array{group: string, purpose: string, when: string, how: string, to: string}> */
     public const MESSAGES = [
-        'member_welcome' => ['group' => 'membership', 'purpose' => 'الترحيب بالمشتركة الجديدة وإعطاؤها رقم عضويتها.', 'when' => 'فور تسجيل مشتركة جديدة في النظام.', 'how' => 'تلقائيًا', 'to' => 'المشتركة'],
+        'member_welcome' => ['group' => 'membership', 'purpose' => 'الترحيب بالمشتركة الجديدة وإعطاؤها رقمها في النادي.', 'when' => 'فور تسجيل مشتركة جديدة في النظام.', 'how' => 'تلقائيًا', 'to' => 'المشتركة'],
         'membership_activated' => ['group' => 'membership', 'purpose' => 'تأكيد أن الاشتراك صار فعّالًا، مع الباقة وتاريخَي البداية والنهاية.', 'when' => 'فور دفع اشتراك جديد بالكامل وتفعيله.', 'how' => 'تلقائيًا', 'to' => 'المشتركة'],
         'membership_renewed' => ['group' => 'membership', 'purpose' => 'تأكيد تجديد الاشتراك وتاريخ نهايته الجديد.', 'when' => 'فور دفع التجديد بالكامل وتفعيله.', 'how' => 'تلقائيًا', 'to' => 'المشتركة'],
         'membership_expiring' => ['group' => 'membership', 'purpose' => 'تذكير المشتركة بقرب انتهاء اشتراكها مع رابط التجديد.', 'when' => 'قبل نهاية الاشتراك بالأيام المحددة في «الرسائل التلقائية»، إن لم تجدد.', 'how' => 'تلقائيًا كل يوم في الساعة المحددة', 'to' => 'المشتركة'],
@@ -61,7 +61,7 @@ final class MessageGuide
     public const VALUES = [
         'member_name' => ['اسم العضوة', 'سارة'],
         'club_name' => ['اسم النادي', 'Alopera Gym'],
-        'member_no' => ['رقم العضوية', 'M-00012'],
+        'member_no' => ['رقم المشترك', 'M-00012'],
         'invoice_number' => ['رقم الفاتورة', 'INV-2026-000123'],
         'amount' => ['المبلغ', '25.000 ر.ع'],
         'payment_link' => ['رابط الدفع', 'https://aloperagym.om/pay/abc'],
