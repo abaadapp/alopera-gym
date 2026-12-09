@@ -6,6 +6,8 @@ export interface StaffUser {
     email: string;
     role: string | null;
     role_key: string | null;
+    /** Her own employee file, when the account is linked to one («دوامي»). */
+    employee_id: number | null;
 }
 
 /** The branch the panel shows: the current one (null = all), whether the user is tied to it, the choices. */
@@ -20,7 +22,7 @@ export interface BranchState {
 /** One notification of the bell / the notifications page (App\Http\Controllers\Club\NotificationController::row). */
 export interface StaffNotification {
     id: number;
-    kind: 'document' | 'order' | 'payment' | 'membership' | 'integration' | 'contact' | 'inbox' | 'ledger' | 'payroll' | 'supplier' | 'backup';
+    kind: 'document' | 'order' | 'payment' | 'membership' | 'integration' | 'contact' | 'inbox' | 'ledger' | 'payroll' | 'supplier' | 'backup' | 'shift';
     kind_label: string;
     text: string;
     read: boolean;

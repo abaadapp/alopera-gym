@@ -1,6 +1,6 @@
 import { usePage } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
-import { Apple, BarChart3, Blocks, Boxes, Briefcase, CalendarCheck, CalendarDays, ClipboardList, DoorOpen, Dumbbell, FolderOpen, Globe, LayoutGrid, MessageCircle, Package, ScanLine, Settings, ShoppingBag, Store, Ticket, UserRound, Users, Wallet } from 'lucide-react';
+import { Apple, BarChart3, Blocks, Boxes, Briefcase, CalendarCheck, CalendarDays, ClipboardList, Clock, DoorOpen, Dumbbell, FolderOpen, Globe, LayoutGrid, MessageCircle, Package, ScanLine, Settings, ShoppingBag, Store, Ticket, UserRound, Users, Wallet } from 'lucide-react';
 import { useCan, useShared } from '@/hooks/useShared';
 
 /**
@@ -13,13 +13,13 @@ import { useCan, useShared } from '@/hooks/useShared';
  *  `multiBranch` shows a tab only in a club with more than one open branch; `clubWide` (the whole club's money) hides
  *  it from a user tied to a branch unless they hold accounting.all_branches; `menuOnly` is where the menu leads
  *  whoever lacks the section's other pages, never a tab of its own. */
-export type NavTab = { label: string; route: string; params?: Record<string, string>; permission?: string | string[]; match?: string | string[]; roleKey?: string; multiBranch?: boolean; clubWide?: boolean; menuOnly?: boolean };
+export type NavTab = { label: string; route: string; params?: Record<string, string>; permission?: string | string[]; match?: string | string[]; roleKey?: string; multiBranch?: boolean; clubWide?: boolean; menuOnly?: boolean; employeeOnly?: boolean };
 export type NavSection = { label: string; icon: LucideIcon; tabs: NavTab[]; match?: string[] };
 /** A run of sections between two thin separators; the `footer` group sits at the bottom of the menu. */
 export type NavGroup = { sections: NavSection[]; footer?: boolean };
 
 /** Each report's own permission (ReportCatalog::PERMISSIONS): holding any one of them shows the reports page. */
-const REPORT_PERMISSIONS = ['reports.view', 'reports.financial', 'accounting.view', 'dues.view', 'sales.view', 'memberships.view', 'checkin.view', 'staff_attendance.view', 'payroll.reports', 'documents.view'];
+const REPORT_PERMISSIONS = ['reports.view', 'reports.financial', 'accounting.view', 'dues.view', 'sales.view', 'memberships.view', 'checkin.view', 'staff_attendance.view', 'staff_shifts.view', 'payroll.reports', 'documents.view'];
 
 /** Settings screens live behind the settings hub; none of them appears in the main menu. */
 const SETTINGS_PERMISSIONS = ['settings.manage', 'branches.manage', 'users.manage', 'roles.manage', 'audit.view', 'backups.manage', 'accounting.manage', 'documents.manage', 'pos_devices.manage', 'papers.manage', 'whatsapp.manage_templates'];
@@ -34,6 +34,8 @@ export const NAV: NavGroup[] = [
         sections: [
             { label: 'لوحة التحكم', icon: LayoutGrid, tabs: [{ label: 'لوحة التحكم', route: 'club.dashboard', permission: 'dashboard.view' }] },
             { label: 'الاستقبال', icon: ScanLine, tabs: [{ label: 'الاستقبال', route: 'club.reception', permission: 'checkin.perform' }] },
+            // Her own shifts and requests (2026-12-09): any account linked to an employee file.
+            { label: 'دوامي', icon: Clock, tabs: [{ label: 'دوامي', route: 'club.my-shifts', employeeOnly: true }] },
         ],
     },
     {
@@ -135,11 +137,21 @@ export const NAV: NavGroup[] = [
                 ],
             },
             {
+                // Staff shifts (2026-12-09): today's board, the roster, the staff's requests, and the punch log.
+                label: 'الحضور والموظفات',
+                icon: Clock,
+                tabs: [
+                    { label: 'اليوم', route: 'club.shifts.today', permission: 'staff_shifts.view' },
+                    { label: 'الجدول', route: 'club.shifts.roster', permission: 'staff_shifts.view' },
+                    { label: 'الطلبات', route: 'club.shifts.requests', permission: ['staff_shifts.view', 'staff_attendance.manage'] },
+                    { label: 'السجل والكشوف', route: 'club.staff-attendance.index', permission: 'staff_attendance.view', match: 'club.staff-attendance.*' },
+                ],
+            },
+            {
                 label: 'الرواتب والموظفون',
                 icon: Briefcase,
                 tabs: [
-                    // Staff attendance opens from the employees page (and each employee's file); it keeps that tab lit.
-                    { label: 'الموظفون', route: 'club.employees.index', permission: 'employees.view', match: ['club.employees.*', 'club.staff-attendance.*'] },
+                    { label: 'الموظفون', route: 'club.employees.index', permission: 'employees.view', match: 'club.employees.*' },
                     { label: 'مسيرات الرواتب', route: 'club.payroll.index', permission: ['payroll.prepare', 'payroll.edit', 'payroll.approve', 'payroll.pay', 'payroll.payslips', 'payroll.reports'], match: 'club.payroll.print', clubWide: true },
                     { label: 'صرف الرواتب', route: 'club.payroll.payouts', permission: ['payroll.pay', 'payroll.payslips', 'payroll.reports'], clubWide: true },
                     { label: 'المسميات الوظيفية', route: 'club.job-titles.index', permission: 'employees.view', match: 'club.job-titles.*' },
@@ -271,7 +283,8 @@ export function useNavigation() {
     const allowed = (permission?: string | string[]) => !permission || list(permission).some(can);
     // The trainer screen is for trainers (and whoever manages classes); a trainer lands on it.
     const visible = (tab: NavTab) => allowed(tab.permission) && (!tab.roleKey || roleKey === tab.roleKey || can('classes.manage')) && (!tab.multiBranch || Boolean(auth?.branch?.multi))
-        && (!tab.clubWide || !auth?.branch?.locked || can('accounting.all_branches'));
+        && (!tab.clubWide || !auth?.branch?.locked || can('accounting.all_branches'))
+        && (!tab.employeeOnly || Boolean(auth?.user.employee_id));
     const onTab = (tab: NavTab) => route().current(tab.route) && Object.entries(tab.params ?? {}).every(([key, value]) => query.get(key) === value);
 
     const groups = NAV.map((group) => ({
@@ -289,7 +302,7 @@ export function useNavigation() {
 }
 
 /** A button of the phone's bottom bar: one screen, shown to whoever holds its permission. */
-export type PhoneTab = { label: string; icon: LucideIcon; route: string; permission: string | string[]; match?: string | string[]; roleKey?: string; module?: 'sales' };
+export type PhoneTab = { label: string; icon: LucideIcon; route: string; permission?: string | string[]; match?: string | string[]; roleKey?: string; module?: 'sales'; employeeOnly?: boolean };
 
 const PHONE_TABS = {
     dashboard: { label: 'الرئيسية', icon: LayoutGrid, route: 'club.dashboard', permission: 'dashboard.view' },
@@ -303,15 +316,19 @@ const PHONE_TABS = {
     nutrition: { label: 'مشتركاتي', icon: Apple, route: 'club.nutrition.index', permission: ['nutrition.view', 'nutrition.view_all'], match: 'club.nutrition.*' },
     memberships: { label: 'العضويات', icon: Ticket, route: 'club.memberships.index', permission: 'memberships.view', match: 'club.memberships.*' },
     sales: { label: 'المبيعات', icon: ShoppingBag, route: 'club.invoices.index', permission: 'invoices.view', match: ['club.invoices.*', 'club.credit-notes.*'] },
+    // Her shifts (2026-12-09): shown to an account linked to an employee file, whatever its permissions.
+    mine: { label: 'دوامي', icon: Clock, route: 'club.my-shifts', employeeOnly: true },
 } satisfies Record<string, PhoneTab>;
 type PhoneTabKey = keyof typeof PHONE_TABS;
 
 /** Each role's own day first; a custom role, the owner and the manager get the first screens they hold. */
 const PHONE_TABS_BY_ROLE: Record<string, PhoneTabKey[]> = {
-    reception: ['reception', 'members', 'pos', 'checkins'],
-    trainer: ['trainer', 'schedule', 'pt', 'members'],
-    nutritionist: ['nutrition'],
-    cashier: ['pos', 'members', 'memberships'],
+    // «دوامي» takes the fourth place for an account with an employee file (2026-12-09); without one, the screen it
+    // displaced comes back; either way what is not on the bar stays one tap away in «المزيد».
+    reception: ['reception', 'members', 'pos', 'mine', 'checkins'],
+    trainer: ['trainer', 'schedule', 'pt', 'mine', 'members'],
+    nutritionist: ['nutrition', 'mine'],
+    cashier: ['pos', 'members', 'memberships', 'mine'],
 };
 const PHONE_TABS_FALLBACK: PhoneTabKey[] = ['dashboard', 'reception', 'members', 'pos', 'trainer', 'nutrition', 'schedule', 'memberships', 'sales', 'checkins', 'pt'];
 
@@ -327,7 +344,7 @@ export function usePhoneTabs(): { tabs: (PhoneTab & { href: string; active: bool
     const can = useCan();
     const roleKey = auth?.user.role_key ?? '';
 
-    const visible = (tab: PhoneTab) => list(tab.permission).some(can)
+    const visible = (tab: PhoneTab) => (tab.employeeOnly ? Boolean(auth?.user.employee_id) : list(tab.permission).some(can))
         && (!tab.roleKey || tab.roleKey === roleKey || can('classes.manage'))
         && (!tab.module || modules[tab.module]);
 
