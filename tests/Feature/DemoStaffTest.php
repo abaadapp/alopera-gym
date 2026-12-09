@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Core\Tenancy\TenantContext;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Modules\Gym\Models\Program;
 use App\Modules\Gym\Models\Shift;
 use App\Modules\Gym\Models\ShiftDay;
 use App\Modules\Gym\Models\ShiftPattern;
@@ -151,6 +152,15 @@ class DemoStaffTest extends TestCase
         $second = $this->printed(Artisan::output())['hind.r@demo.aloperagym.om']['password'];
         $this->assertNotSame($first, $second);
         $this->assertTrue(Hash::check($second, User::where('email', 'hind.r@demo.aloperagym.om')->sole()->password));
+    }
+
+    /** The gym's own class of three (copied into the demo) still gets its upcoming bookings (seen on the live server, 2026-12-09). */
+    public function test_a_gym_class_smaller_than_four_still_gets_upcoming_bookings(): void
+    {
+        [$gym] = $this->gymWithStaff();
+        $this->asTenant($gym, fn () => Program::create(['name' => 'تدريب خاص', 'slug' => 'private-small', 'category' => 'class', 'default_capacity' => 3, 'duration_minutes' => 45, 'is_active' => true]));
+
+        $this->buildDemo();
     }
 
     public function test_it_refuses_without_a_demo_club(): void

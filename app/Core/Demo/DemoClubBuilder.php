@@ -699,7 +699,9 @@ final class DemoClubBuilder
         $sessions = ClassSession::where('status', ClassSession::SCHEDULED)->where('starts_at', '>', now())->where('starts_at', '<', now()->addDays(10))->get();
         $memberIds = Membership::where('status', Membership::ACTIVE)->pluck('member_id')->unique();
         foreach ($sessions as $session) {
-            foreach ($memberIds->shuffle()->take(mt_rand(4, $session->capacity)) as $memberId) {
+            // Four or more where the class has room; a smaller class (the gym's own, of three) up to its size.
+            $capacity = max(0, (int) $session->capacity);
+            foreach ($memberIds->shuffle()->take(mt_rand(min(4, $capacity), $capacity)) as $memberId) {
                 try {
                     DB::transaction(fn () => $service->book(Member::find($memberId), $session, mt_rand(0, 1) ? 'portal' : 'reception'));
                     $n++;
