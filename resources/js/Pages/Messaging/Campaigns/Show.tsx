@@ -2,7 +2,7 @@
 import { CheckCheck, Eye, Send, Users, XCircle } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
 import { Badge, Card, CardHeader, ConfirmAction, EmptyState, PageHeader, StatCard, BackLink } from '@/Components/ui';
-import { number } from '@/lib/format';
+import { memberCount, number } from '@/lib/format';
 import { label, messageStatus } from '@/lib/labels';
 import { CAMPAIGN_STATUS, type Audience } from './Index';
 
@@ -55,7 +55,7 @@ export default function CampaignShow({ campaign, messages }: Props) {
                             <ConfirmAction
                                 url={route('club.campaigns.launch', campaign.id)}
                                 title={campaign.scheduled_at ? 'جدولة الحملة' : 'إطلاق الحملة الآن'}
-                                message={`سيتم إرسال القالب إلى ${number(campaign.audience_size ?? 0)} مشترك موافق على التسويق. لا يمكن التراجع عن الرسائل المرسلة.`}
+                                message={`سيُرسَل القالب إلى ${memberCount(campaign.audience_size ?? 0)} (الموافقات على التسويق فقط). لا يمكن التراجع عن الرسائل المرسلة.`}
                                 confirmLabel={campaign.scheduled_at ? 'جدولة' : 'إطلاق'}
                                 variant="primary"
                                 size="md"

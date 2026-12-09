@@ -137,10 +137,10 @@ export default function Dashboard({ site, seo, profile, current, next, upcoming,
                             <Dumbbell className="mx-auto size-10 text-brand-300" />
                             <p className="mt-3 font-display text-lg font-semibold">{t('لا توجد عضوية نشطة')}</p>
                             {/* Without online payment nothing is sold here: she subscribes at the desk (WEB-02), no button to a dead end. */}
-                            <p className="mt-1 text-sm text-muted">{next?.status === 'pending' ? t('لديك اشتراك بانتظار الدفع.') : onlinePayments ? t('اختر باقة وابدأ الآن.') : t('الدفع الإلكتروني غير متاح حاليًا: اشتركي أو جدّدي في الاستقبال.')}</p>
+                            <p className="mt-1 text-sm text-muted">{next?.status === 'pending' ? t('لديك اشتراك بانتظار الدفع.') : onlinePayments ? t('اختاري باقة وابدئي الآن.') : t('الدفع الإلكتروني غير متاح حاليًا: اشتركي أو جدّدي في الاستقبال.')}</p>
                             {onlinePayments && (
                                 <Link href={route('portal.renew')} className="mt-5 inline-flex items-center gap-2 rounded-full bg-brand px-6 py-2.5 text-sm font-medium text-white hover:bg-brand-600">
-                                    <RefreshCw className="size-4" /> {t('اشترك / جدد')}
+                                    <RefreshCw className="size-4" /> {t('اشتركي / جدّدي')}
                                 </Link>
                             )}
                         </div>
@@ -148,8 +148,8 @@ export default function Dashboard({ site, seo, profile, current, next, upcoming,
 
                     {expiringSoon && (
                         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4">
-                            <p className="flex items-center gap-2 text-sm text-amber-800"><CalendarClock className="size-5 shrink-0" /><span>{rich(onlinePayments ? t('عضويتك تنتهي بعد :days. جدد الآن دون أن تفقد أي يوم.') : t('عضويتكِ تنتهي بعد :days. جدّديها في الاستقبال دون أن تفقدي أي يوم.'), { days: <span className="num font-semibold">{dayCount(current?.days_left)}</span> })}</span></p>
-                            {onlinePayments && <Link href={route('portal.renew')} className="rounded-full bg-amber-500 px-4 py-2 text-sm font-medium text-white hover:bg-amber-600">{t('جدد الآن')}</Link>}
+                            <p className="flex items-center gap-2 text-sm text-amber-800"><CalendarClock className="size-5 shrink-0" /><span>{rich(onlinePayments ? t('عضويتكِ تنتهي بعد :days. جدّديها الآن دون أن تفقدي أي يوم.') : t('عضويتكِ تنتهي بعد :days. جدّديها في الاستقبال دون أن تفقدي أي يوم.'), { days: <span className="num font-semibold">{dayCount(current?.days_left)}</span> })}</span></p>
+                            {onlinePayments && <Link href={route('portal.renew')} className="rounded-full bg-amber-500 px-4 py-2 text-sm font-medium text-white hover:bg-amber-600">{t('جدّدي الآن')}</Link>}
                         </div>
                     )}
 
@@ -188,10 +188,10 @@ export default function Dashboard({ site, seo, profile, current, next, upcoming,
                                         </div>
                                         {onlinePayments ? (
                                             <button onClick={() => pay(inv.id)} disabled={paying === inv.id} className="rounded-full bg-brand px-4 py-2 text-xs font-medium text-white hover:bg-brand-600 disabled:opacity-60">
-                                                {paying === inv.id ? t('جارٍ التحويل…') : t('ادفع الآن')}
+                                                {paying === inv.id ? t('جارٍ التحويل…') : t('ادفعي الآن')}
                                             </button>
                                         ) : (
-                                            <span className="text-xs text-muted">{t('ادفع في الاستقبال')}</span>
+                                            <span className="text-xs text-muted">{t('ادفعي في الاستقبال')}</span>
                                         )}
                                     </li>
                                 ))}
@@ -202,7 +202,7 @@ export default function Dashboard({ site, seo, profile, current, next, upcoming,
                     <section className="rounded-2xl border border-line bg-white p-5">
                         <div className="flex items-center justify-between">
                             <h2 className="flex items-center gap-2 font-display text-lg font-semibold"><CalendarCheck className="size-5 text-brand" /> {t('حصصي القادمة')}</h2>
-                            {current?.books_classes !== false && <Link href={route('portal.classes')} className="text-sm text-brand">{t('احجز حصة')}</Link>}
+                            {current?.books_classes !== false && <Link href={route('portal.classes')} className="text-sm text-brand">{t('احجزي حصة')}</Link>}
                         </div>
                         {upcoming.length === 0 ? (
                             <p className="py-6 text-center text-sm text-muted">{t('لا توجد حجوزات قادمة.')}</p>
@@ -230,10 +230,10 @@ export default function Dashboard({ site, seo, profile, current, next, upcoming,
                                 <div className="mx-auto mt-4 w-fit rounded-2xl border border-line bg-white p-4">
                                     <QRCode value={profile.qr_token} size={176} level="M" fgColor="#2a1f2d" title={t('رمز الدخول إلى النادي')} />
                                 </div>
-                                <p className="mt-3 text-xs text-muted">{t('اعرض الرمز على قارئ الدخول أو في الاستقبال. يُسمح بالدخول تلقائيًا ما دامت عضويتك سارية.')}</p>
+                                <p className="mt-3 text-xs text-muted">{t('اعرضي الرمز على قارئ الدخول أو في الاستقبال. يُسمح بالدخول تلقائيًا ما دامت عضويتكِ سارية.')}</p>
                             </>
                         ) : (
-                            <p className="mt-4 text-sm text-muted">{t('رمز الدخول غير متاح حاليًا. تواصل مع الاستقبال.')}</p>
+                            <p className="mt-4 text-sm text-muted">{t('رمز الدخول غير متاح حاليًا. تواصلي مع الاستقبال.')}</p>
                         )}
                     </div>
 

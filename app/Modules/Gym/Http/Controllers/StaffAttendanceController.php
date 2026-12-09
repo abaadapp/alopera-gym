@@ -2,6 +2,7 @@
 
 namespace App\Modules\Gym\Http\Controllers;
 
+use App\Core\Support\ClubTime;
 use App\Core\Support\Period;
 use App\Core\Tenancy\BranchContext;
 use App\Http\Controllers\Controller;
@@ -70,10 +71,20 @@ class StaffAttendanceController extends Controller
         return back()->with('success', 'عُدّلت البصمة.');
     }
 
-    /** Any staff member can punch herself in/out from the panel. */
+    /**
+     * Any staff member can punch herself in/out from the panel. A second press within the punch window is the same
+     * punch (staffPunch gives the record back untouched): she is told which one was recorded and when, not «recorded»
+     * again as if it counted twice.
+     */
     public function punch(Request $request, AccessControlService $access): RedirectResponse
     {
         $record = $access->staffPunch($request->user(), null, 'manual');
+
+        if (! $record->wasRecentlyCreated && ! $record->wasChanged('clock_out_at')) {
+            return back()->with('success', $record->clock_out_at
+                ? 'سُجّل انصرافكِ قبل لحظات ('.ClubTime::clock($record->clock_out_at).')، فلم تُحسب بصمة ثانية.'
+                : 'سُجّل حضوركِ قبل لحظات ('.ClubTime::clock($record->clock_in_at).')، فلم تُحسب بصمة ثانية.');
+        }
 
         return back()->with('success', $record->clock_out_at ? 'تم تسجيل الانصراف.' : 'تم تسجيل الحضور.');
     }

@@ -46,7 +46,7 @@ export default function Renew({ site, seo, plans, current, hasPending, onlinePay
 
             {hasPending ? (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-5">
-                    <p className="flex items-center gap-2 text-sm text-amber-800"><AlertCircle className="size-5" /> {t('لديك طلب اشتراك بانتظار الدفع. أكمل دفعه أولًا.')}</p>
+                    <p className="flex items-center gap-2 text-sm text-amber-800"><AlertCircle className="size-5" /> {t('لديكِ طلب اشتراك بانتظار الدفع. أكملي دفعه أولًا.')}</p>
                     <Link href={route('portal.invoices')} className="rounded-full bg-amber-500 px-4 py-2 text-sm font-medium text-white hover:bg-amber-600">{t('الذهاب للفواتير')}</Link>
                 </div>
             ) : !onlinePayments ? (
@@ -66,7 +66,7 @@ export default function Renew({ site, seo, plans, current, hasPending, onlinePay
                     <p className="mb-4 flex items-start gap-2 rounded-2xl bg-brand-50/70 p-4 text-sm text-brand-900">
                         <Info className="mt-0.5 size-4 shrink-0" />
                         {running && current
-                            ? t('يبدأ التجديد مباشرة بعد انتهاء عضويتك الحالية في :date — لن تفقد أي يوم.', { date: date(current.ends_on) })
+                            ? t('يبدأ التجديد مباشرة بعد انتهاء عضويتكِ الحالية في :date — لن تفقدي أي يوم.', { date: date(current.ends_on) })
                             : t('يبدأ اشتراكك الجديد من تاريخ تأكيد الدفع.')}
                     </p>
                     {form.errors.membership_plan_id && <p className="mb-3 text-sm text-red-600">{form.errors.membership_plan_id}</p>}

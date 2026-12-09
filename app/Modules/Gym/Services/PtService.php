@@ -175,12 +175,15 @@ final class PtService
         return DB::transaction(function () use ($subscription, $startsAt, $trainerId, $notes) {
             $subscription = PtSubscription::whereKey($subscription->id)->lockForUpdate()->firstOrFail();
             $trainerId ??= $subscription->trainer_id;
+            $package = PtPackage::withTrashed()->whereKey($subscription->pt_package_id)->first();
+            // A nutrition follow-up is booked with a nutritionist, for a member: its messages say so.
+            $nutrition = $package?->serviceKind() === 'nutrition';
 
             if ($subscription->status !== PtSubscription::ACTIVE) {
-                $this->fail('pt.inactive', 'باقة التدريب الشخصي غير نشطة.');
+                $this->fail('pt.inactive', $nutrition ? 'باقة المتابعة الغذائية غير نشطة.' : 'باقة التدريب الشخصي غير نشطة.');
             }
             if (! $trainerId) {
-                $this->fail('pt.no_trainer', 'اختر المدرب.');
+                $this->fail('pt.no_trainer', $nutrition ? 'اختاري الأخصائية.' : 'اختر المدرب.');
             }
             if ($startsAt->isPast()) {
                 $this->fail('pt.past', 'لا يمكن جدولة جلسة في وقت مضى.');
@@ -198,7 +201,7 @@ final class PtService
                 $this->fail('pt.no_sessions', 'تم جدولة أو استهلاك كل جلسات الباقة.');
             }
 
-            $minutes = (int) (PtPackage::withTrashed()->whereKey($subscription->pt_package_id)->value('session_minutes') ?: 60);
+            $minutes = (int) ($package?->session_minutes ?: 60);
             $endsAt = $startsAt->addMinutes($minutes);
 
             // One booking at a time for this trainer and for this member, until this transaction ends: without it two
@@ -208,8 +211,8 @@ final class PtService
             DB::select('select pg_advisory_xact_lock(?, ?)', [self::TRAINER_LOCKS, $trainerId]);
             DB::select('select pg_advisory_xact_lock(?, ?)', [self::MEMBER_LOCKS, $subscription->member_id]);
 
-            $this->assertTrainerFree($trainerId, $startsAt, $endsAt);
-            $this->assertMemberFree($subscription->member_id, $startsAt, $endsAt);
+            $this->assertTrainerFree($trainerId, $startsAt, $endsAt, nutrition: $nutrition);
+            $this->assertMemberFree($subscription->member_id, $startsAt, $endsAt, $nutrition);
 
             return PtSession::create([
                 // Where the package was sold (its invoice's branch), else where it is booked.
@@ -225,7 +228,7 @@ final class PtService
         });
     }
 
-    public function assertTrainerFree(int $trainerId, CarbonImmutable $start, CarbonImmutable $end, ?int $ignoreSessionId = null): void
+    public function assertTrainerFree(int $trainerId, CarbonImmutable $start, CarbonImmutable $end, ?int $ignoreSessionId = null, bool $nutrition = false): void
     {
         $windows = TrainerAvailability::where('trainer_id', $trainerId)->where('weekday', $start->dayOfWeek)->get();
         $inside = $windows->contains(function (TrainerAvailability $w) use ($start, $end) {
@@ -236,7 +239,7 @@ final class PtService
         });
 
         if (! $inside) {
-            $this->fail('pt.outside_availability', 'الموعد خارج أوقات توفر المدرب.');
+            $this->fail('pt.outside_availability', $nutrition ? 'الموعد خارج أوقات توفر الأخصائية.' : 'الموعد خارج أوقات توفر المدرب.');
         }
 
         $ptClash = PtSession::where('trainer_id', $trainerId)->where('status', PtSession::SCHEDULED)
@@ -246,17 +249,17 @@ final class PtService
             ->where('starts_at', '<', $end)->where('ends_at', '>', $start)->exists();
 
         if ($ptClash || $classClash) {
-            $this->fail('pt.trainer_busy', 'المدرب لديه موعد آخر في هذا الوقت.');
+            $this->fail('pt.trainer_busy', $nutrition ? 'لدى الأخصائية موعد آخر في هذا الوقت.' : 'المدرب لديه موعد آخر في هذا الوقت.');
         }
     }
 
-    private function assertMemberFree(int $memberId, CarbonImmutable $start, CarbonImmutable $end): void
+    private function assertMemberFree(int $memberId, CarbonImmutable $start, CarbonImmutable $end, bool $nutrition = false): void
     {
         $clash = PtSession::where('member_id', $memberId)->where('status', PtSession::SCHEDULED)
             ->where('starts_at', '<', $end)->where('ends_at', '>', $start)->exists();
 
         if ($clash) {
-            $this->fail('pt.member_busy', 'لدى المشترك جلسة أخرى في هذا الوقت.');
+            $this->fail('pt.member_busy', $nutrition ? 'لدى المشتركة جلسة أخرى في هذا الوقت.' : 'لدى المشترك جلسة أخرى في هذا الوقت.');
         }
     }
 

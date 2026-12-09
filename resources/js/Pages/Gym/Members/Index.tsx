@@ -6,7 +6,7 @@ import { Badge, Button, Checkbox, DataTable, Modal, PageHeader, type Column, typ
 import ExportMenu from '@/Components/Reports/ExportMenu';
 import { useCan } from '@/hooks/useShared';
 import { postJson } from '@/lib/http';
-import { date } from '@/lib/format';
+import { date, memberCount } from '@/lib/format';
 import { label, memberStatus, membershipStatus } from '@/lib/labels';
 import type { Paginated } from '@/types';
 
@@ -93,7 +93,7 @@ export default function MembersIndex({ members, filters }: { members: Paginated<
         <ClubLayout title="المشتركين">
             <PageHeader
                 title="المشتركين"
-                subtitle={`${members.total} مشترك`}
+                subtitle={memberCount(members.total)}
                 actions={
                     <>
                         <ExportMenu href={can('members.export') ? route('club.members.export') : null} params={exportFilters(filters)} title="المشتركين" formats={['xlsx', 'csv']} />

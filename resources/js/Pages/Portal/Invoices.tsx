@@ -78,10 +78,10 @@ export default function Invoices({ site, seo, invoices, onlinePayments, history 
                                     {open && (
                                         onlinePayments ? (
                                             <button onClick={() => pay(inv.id)} disabled={paying === inv.id} className="rounded-full bg-brand px-5 py-2 text-sm font-medium text-white hover:bg-brand-600 disabled:opacity-60">
-                                                {paying === inv.id ? t('جارٍ التحويل…') : rich(t('ادفع :amount'), { amount: <span className="num">{money(inv.balance, currency)}</span> })}
+                                                {paying === inv.id ? t('جارٍ التحويل…') : rich(t('ادفعي :amount'), { amount: <span className="num">{money(inv.balance, currency)}</span> })}
                                             </button>
                                         ) : (
-                                            <span className="text-sm text-muted">{rich(t('المتبقي :amount — ادفع في الاستقبال'), { amount: <span className="num">{money(inv.balance, currency)}</span> })}</span>
+                                            <span className="text-sm text-muted">{rich(t('المتبقي :amount — ادفعي في الاستقبال'), { amount: <span className="num">{money(inv.balance, currency)}</span> })}</span>
                                         )
                                     )}
                                 </div>
