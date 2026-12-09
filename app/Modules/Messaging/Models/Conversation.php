@@ -8,6 +8,7 @@ use App\Modules\Gym\Models\Member;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * A WhatsApp chat with one phone number. New until someone takes it up, open while it is being answered, «قيد
@@ -54,6 +55,12 @@ class Conversation extends Model
     public function messages(): HasMany
     {
         return $this->hasMany(Message::class);
+    }
+
+    /** The newest message sent to the customer: its state is the tick the inbox list shows. */
+    public function lastOutbound(): HasOne
+    {
+        return $this->hasOne(Message::class)->ofMany(['id' => 'max'], fn ($q) => $q->where('direction', 'outbound'));
     }
 
     public function events(): HasMany

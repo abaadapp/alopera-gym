@@ -187,7 +187,7 @@ export default function GiftBuy({ site, seo, plan, package: pkg = null, summary,
                         <label className="-mt-1 flex cursor-pointer items-start gap-3 text-[15px] leading-6 sm:col-span-2">
                             <input type="checkbox" name="is_anonymous" checked={form.data.is_anonymous} onChange={(e) => form.setData('is_anonymous', e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-[#C9A042]" />
                             <span className="flex flex-col">
-                                <span className="font-semibold">{t('إخفاء اسمي عن مستلم الهدية')}</span>
+                                <span className="font-semibold">{t('إخفاء اسمي عن مستلمة الهدية')}</span>
                                 <span className="text-[13px] text-[#7A7060]">{t('تقرأ المستلمة «شخص يفضّل عدم ذكر اسمه» بدل اسمك، في الرسالة وبطاقة الهدية. يبقى اسمك في فاتورتك لدى النادي.')}</span>
                             </span>
                         </label>

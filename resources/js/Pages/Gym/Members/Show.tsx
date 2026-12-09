@@ -13,7 +13,7 @@ import { BackLink, Badge, Button, Card, CardHeader, ChoiceCard, ConfirmAction, E
 import SendInvoiceWhatsApp from '@/Components/Messaging/SendInvoiceWhatsApp';
 import { Dropdown, DropdownItem, DropdownSeparator } from '@/Components/ui/Dropdown';
 import { useCan, useCurrency } from '@/hooks/useShared';
-import { date, money, whatsappUrl, dayCount, isoDate } from '@/lib/format';
+import { bookingCount, date, money, whatsappUrl, dayCount, isoDate, time, timesCount } from '@/lib/format';
 import { bookingStatus, checkinReason, invoiceStatus, invoiceType, label, memberStatus, membershipKind, membershipStatus, messageStatus, paymentMethod, paymentStatus } from '@/lib/labels';
 import type { Option } from '@/types';
 import { roleForService, teamFor, type TeamOption } from '@/lib/team';
@@ -455,9 +455,9 @@ function MembershipsTab({ memberships, events, plans, member, onSell }: Props & 
                             )}
 
                             <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
-                                {m.freezes_count > 0 && <span>تجميد: <span className="num">{m.freezes_count}</span> مرة / <span className="num">{m.freeze_days_used}</span> يوم</span>}
+                                {m.freezes_count > 0 && <span>تجميد: <span className="num">{timesCount(m.freezes_count)}</span> / <span className="num">{dayCount(m.freeze_days_used)}</span></span>}
                                 {m.freeze_allowed && (m.max_freeze_days > 0 || (m.max_freezes ?? 0) > 0) && (
-                                    <span>المسموح: {(m.max_freezes ?? 0) > 0 ? <><span className="num">{m.max_freezes}</span> مرات</> : 'مرات غير محدودة'}{m.max_freeze_days > 0 && <> · <span className="num">{m.max_freeze_days}</span> يوم</>}</span>
+                                    <span>المسموح: {(m.max_freezes ?? 0) > 0 ? <span className="num">{timesCount(m.max_freezes)}</span> : 'مرات غير محدودة'}{m.max_freeze_days > 0 && <> · <span className="num">{dayCount(m.max_freeze_days)}</span></>}</span>
                                 )}
                                 {m.activated_at && <span>فُعّلت {m.activated_at}</span>}
                                 {m.cancel_reason && <span className="text-red-600">سبب الإلغاء: {m.cancel_reason === 'upgraded' ? 'تغيير الباقة' : m.cancel_reason === 'invoice_voided' ? 'إلغاء الفاتورة' : m.cancel_reason}</span>}
@@ -942,7 +942,7 @@ function AttendanceTab({ bookings, checkins }: Props) {
         <div className="grid gap-6 lg:grid-cols-2">
             <Card padded={false}>
                 <div className="p-5 pb-0">
-                    <CardHeader title="الحجوزات" subtitle={rate !== null ? `نسبة الحضور ${rate}% (آخر ${bookings.length} حجز)` : undefined} />
+                    <CardHeader title="الحجوزات" subtitle={rate !== null ? `نسبة الحضور ${rate}% (آخر ${bookingCount(bookings.length)})` : undefined} />
                 </div>
                 {bookings.length === 0 ? <EmptyState title="لا حجوزات" /> : (
                     <div className="overflow-x-auto">
@@ -1457,7 +1457,7 @@ function LoyaltyTab({ memberId, loyalty }: { memberId: number; loyalty: Extract<
                             <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-[13px]">
                                 <div className="min-w-0">
                                     <p className="font-medium">{e.label}{e.note && <span className="text-muted"> · {e.note}</span>}</p>
-                                    <p className="text-[12px] text-muted"><span className="num">{e.at}</span>{e.by && ` · ${e.by}`}{e.expires_on && <> · تنتهي <span className="num">{date(e.expires_on)}</span></>}</p>
+                                    <p className="text-[12px] text-muted"><span className="num">{date(e.at)} · {time(e.at)}</span>{e.by && ` · ${e.by}`}{e.expires_on && <> · تنتهي <span className="num">{date(e.expires_on)}</span></>}</p>
                                 </div>
                                 <span className={`num font-semibold ${e.points > 0 ? 'text-green-700' : 'text-red-600'}`} dir="ltr">{e.points > 0 ? '+' : ''}{e.points}</span>
                             </li>

@@ -4,7 +4,7 @@ import { Ban, Clock, MapPin, Pencil, Phone, UserCheck, UserRound, Users, UserX, 
 import ClubLayout from '@/Layouts/ClubLayout';
 import { Badge, Button, Card, CardHeader, ConfirmAction, EmptyState, Field, Input, MemberPicker, Modal, PageHeader, Select, Stat, BackLink } from '@/Components/ui';
 import { useCan } from '@/hooks/useShared';
-import { dayName, phone as fmtPhone, time } from '@/lib/format';
+import { bookingCount, dayName, phone as fmtPhone, time } from '@/lib/format';
 import { bookingStatus, label, sessionStatus } from '@/lib/labels';
 import { cn } from '@/lib/cn';
 import { teamFor, type TeamOption } from '@/lib/team';
@@ -62,6 +62,7 @@ export default function SessionShow({ session, bookings, trainers, now }: { sess
     const live = bookings.filter((b) => b.status !== 'cancelled');
     const cancelled = bookings.filter((b) => b.status === 'cancelled');
     const attended = live.filter((b) => b.status === 'attended').length;
+    const booked = live.filter((b) => b.status === 'booked').length;
     const [statusLabel, statusTone] = label(sessionStatus, session.status);
 
     const form = useForm({ trainer_id: (session.trainer_id ?? '') as number | string, room: session.room ?? '', capacity: session.capacity as number | string, starts_at: session.starts_at.replace(' ', 'T') });
@@ -90,8 +91,8 @@ export default function SessionShow({ session, bookings, trainers, now }: { sess
                             <ConfirmAction
                                 url={route('club.sessions.cancel', session.id)}
                                 title="إلغاء الحصة"
-                                message={`سيُلغى ${live.length} حجز وتُستعاد حصصهم ويُبلَّغون عبر واتساب.`}
-                                reason="سبب الإلغاء (يصل للمشتركين)"
+                                message={booked > 0 ? `سيُلغى ${bookingCount(booked)}، وتعود الحصة إلى رصيد كل مشتركة، وتُبلَّغ عبر واتساب.` : 'لا حجوزات على هذه الحصة، فلن تُرسل رسائل لأحد.'}
+                                reason={booked > 0 ? 'سبب الإلغاء (يصل للمشتركات)' : 'سبب الإلغاء'}
                                 confirmLabel="إلغاء الحصة"
                                 size="md"
                                 icon={<Ban className="size-4" />}
@@ -121,7 +122,7 @@ export default function SessionShow({ session, bookings, trainers, now }: { sess
                         <div className="mt-5">
                             <div className="mb-1.5 flex items-center justify-between text-sm">
                                 <span className="inline-flex items-center gap-1 text-muted"><Users className="size-4" /> المحجوز</span>
-                                {session.is_full ? <Badge tone="red">مكتملة</Badge> : <span className="text-muted">متبقي <span className="num font-medium text-ink">{session.seats_left}</span> مقعد</span>}
+                                {!scheduled ? null : session.is_full ? <Badge tone="red">مكتملة</Badge> : <span className="text-muted">متبقي <span className="num font-medium text-ink">{session.seats_left}</span> مقعد</span>}
                             </div>
                             <div className="h-2.5 overflow-hidden rounded-full bg-brand-50">
                                 <div className={cn('h-full rounded-full', session.is_full ? 'bg-red-500' : 'bg-brand')} style={{ width: `${Math.min(100, (session.booked / Math.max(1, session.capacity)) * 100)}%` }} />
@@ -147,11 +148,11 @@ export default function SessionShow({ session, bookings, trainers, now }: { sess
                     <div className="p-5 pb-0">
                         <CardHeader
                             title={`الحجوزات (${live.length})`}
-                            subtitle={attendanceOpen && scheduled ? 'سجّل الحضور والغياب' : upcoming ? 'يُفتح تسجيل الحضور قبل الحصة بنصف ساعة' : undefined}
+                            subtitle={!scheduled ? undefined : attendanceOpen ? 'سجّلي الحضور والغياب' : upcoming ? 'يُفتح تسجيل الحضور قبل الحصة بنصف ساعة' : undefined}
                         />
                     </div>
                     {live.length === 0 ? (
-                        <EmptyState icon={<Users className="size-6" />} title="لا حجوزات بعد" />
+                        <EmptyState icon={<Users className="size-6" />} title={session.status === 'cancelled' ? 'لا حجوزات قائمة' : scheduled ? 'لا حجوزات بعد' : 'لم تُحجز هذه الحصة'} description={session.status === 'cancelled' && cancelled.length > 0 ? 'أُلغيت حجوزاتها مع الحصة، وهي في «حجوزات ملغاة» أدناه.' : undefined} />
                     ) : (
                         <ul className="divide-y divide-line">
                             {live.map((b) => {
@@ -178,7 +179,7 @@ export default function SessionShow({ session, bookings, trainers, now }: { sess
                                                 </>
                                             )}
                                             {can('bookings.manage') && b.status === 'booked' && upcoming && (
-                                                <ConfirmAction url={route('club.bookings.cancel', b.id)} title="إلغاء الحجز" message="ستُستعاد الحصة لرصيد المشترك ويُبلَّغ." reason="السبب" confirmLabel="إلغاء الحجز" variant="ghost" icon={<X className="size-3.5" />}>
+                                                <ConfirmAction url={route('club.bookings.cancel', b.id)} title="إلغاء الحجز" message="تعود الحصة إلى رصيد المشتركة، وتُبلَّغ عبر واتساب." reason="السبب" confirmLabel="إلغاء الحجز" variant="ghost" icon={<X className="size-3.5" />}>
                                                     إلغاء
                                                 </ConfirmAction>
                                             )}

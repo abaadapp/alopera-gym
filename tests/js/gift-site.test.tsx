@@ -160,7 +160,7 @@ describe('buying a gift: the policy before payment (#192)', () => {
         const hide = container.querySelector<HTMLInputElement>('input[type="checkbox"][name="is_anonymous"]');
         expect(hide).toBeTruthy();
         expect(hide?.checked).toBe(false);
-        expect(screen.getByText('إخفاء اسمي عن مستلم الهدية')).toBeTruthy();
+        expect(screen.getByText('إخفاء اسمي عن مستلمة الهدية')).toBeTruthy();
         // Right under the giver's name.
         const giver = screen.getByText('اسمك (المُهدي)').closest('label') as HTMLElement;
         expect(giver.nextElementSibling?.contains(hide as Node)).toBe(true);
@@ -175,7 +175,7 @@ describe('buying a gift: the policy before payment (#192)', () => {
         for (const text of [
             'لغة رسالة الإهداء',
             'لغة رسالة واتساب التي تصل المستلمة. اختيارك لا يتغير بتغيير لغة الموقع.',
-            'إخفاء اسمي عن مستلم الهدية',
+            'إخفاء اسمي عن مستلمة الهدية',
             'تقرأ المستلمة «شخص يفضّل عدم ذكر اسمه» بدل اسمك، في الرسالة وبطاقة الهدية. يبقى اسمك في فاتورتك لدى النادي.',
             'سياسة الهدية',
             'صالحة للاستلام :days من تاريخ الدفع (حتى :date إن تمّ الدفع اليوم).',

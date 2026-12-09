@@ -63,6 +63,22 @@ export function time(value: string | null | undefined): string {
 export const WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
 /**
+ * The day before a clock time, when it is not today on this device: «غدًا »، «أمس » or the date, so «حتى 13:49»
+ * after midnight reads «حتى غدًا 13:49». Empty for today.
+ */
+export function dayPrefix(iso: string | null | undefined, now: Date = new Date()): string {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const day = (x: Date) => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()) / 86400000;
+    const diff = day(d) - day(now);
+    if (diff === 0) return '';
+    if (diff === 1) return 'غدًا ';
+    if (diff === -1) return 'أمس ';
+    return `${date(isoDate(d))} `;
+}
+
+/**
  * A stored phone (international digits, 96891234567) as people read it. One «+» whatever was stored: an employee's
  * number was kept as typed («+968…») before it was normalized. Something with no digits at all is shown as it is.
  */
@@ -90,7 +106,30 @@ export function dayCount(value: number | null | undefined): string {
     return n === 0 ? '0 يوم' : `${n} يومًا`;
 }
 
-/** For searching: Arabic-Indic digits as digits, the interchangeable letters folded and Latin in lower case, so «احمد» finds «أحمد». */
+/**
+ * A count with Arabic number agreement, for the panel: 1 and 2 by their own words («مرة واحدة»، «مرتان»), 3–10 with the
+ * plural («3 مرات»), 11–99 with the singular in the accusative («11 حجزًا»), and a round hundred with the plain singular
+ * («100 حجز»); past 100 by the last two digits («103 حجوزات»، «102 حجز»). 0 takes the plain singular.
+ */
+export function arabicCount(value: number | null | undefined, forms: { one: string; two: string; few: string; many: string; hundred?: string }): string {
+    const n = Math.trunc(Number(value ?? 0));
+    if (n === 1) return forms.one;
+    if (n === 2) return forms.two;
+    const tail = n % 100;
+    if (tail >= 3 && tail <= 10) return `${number(n)} ${forms.few}`;
+    if (tail >= 11) return `${number(n)} ${forms.many}`;
+    return `${number(n)} ${forms.hundred ?? forms.many}`;
+}
+
+/** «مرة واحدة»، «مرتان»، «3 مرات»، «11 مرة». */
+export const timesCount = (n: number | null | undefined) => arabicCount(n, { one: 'مرة واحدة', two: 'مرتان', few: 'مرات', many: 'مرة' });
+
+/** Members are women: «مشتركة واحدة»، «مشتركتان»، «3 مشتركات»، «11 مشتركة». */
+export const memberCount = (n: number | null | undefined) => arabicCount(n, { one: 'مشتركة واحدة', two: 'مشتركتان', few: 'مشتركات', many: 'مشتركة' });
+
+/** «حجز واحد»، «حجزان»، «3 حجوزات»، «11 حجزًا»، «100 حجز». */
+export const bookingCount = (n: number | null | undefined) => arabicCount(n, { one: 'حجز واحد', two: 'حجزان', few: 'حجوزات', many: 'حجزًا', hundred: 'حجز' });
+
 /** «إضافة واحدة»، «إضافتان»، «3 إضافات»، «11 إضافة». */
 export function addonCount(value: number): string {
     if (currentLocale() === 'en') return `${number(value)} ${value === 1 ? 'add-on' : 'add-ons'}`;
@@ -100,24 +139,17 @@ export function addonCount(value: number): string {
     return `${number(value)} ${value >= 3 && value <= 10 ? 'إضافات' : 'إضافة'}`;
 }
 
-/** An Arabic count of a noun: «صنف واحد»، «صنفان»، «3 أصناف»، «11 صنفًا»، «100 صنف». */
-function arabicCount(value: number, [one, two, few, many, hundred]: [string, string, string, string, string]): string {
-    if (value === 1) return one;
-    if (value === 2) return two;
-    const rest = value % 100;
-    return `${number(value)} ${rest >= 3 && rest <= 10 ? few : rest >= 11 ? many : hundred}`;
-}
-
 /**
  * A point-of-sale basket's size (QA FIN-10): its lines (أصناف), and the pieces in them when they are more — «صنفان · 3 قطع».
  * The panel's Arabic only (the till is never on the English or Urdu website).
  */
 export function basketCount(lines: number, pieces: number): string {
     if (lines === 0) return 'لا أصناف';
-    const items = arabicCount(lines, ['صنف واحد', 'صنفان', 'أصناف', 'صنفًا', 'صنف']);
-    return pieces > lines ? `${items} · ${arabicCount(pieces, ['قطعة واحدة', 'قطعتان', 'قطع', 'قطعة', 'قطعة'])}` : items;
+    const items = arabicCount(lines, { one: 'صنف واحد', two: 'صنفان', few: 'أصناف', many: 'صنفًا', hundred: 'صنف' });
+    return pieces > lines ? `${items} · ${arabicCount(pieces, { one: 'قطعة واحدة', two: 'قطعتان', few: 'قطع', many: 'قطعة' })}` : items;
 }
 
+/** For searching: Arabic-Indic digits as digits, the interchangeable letters folded and Latin in lower case, so «احمد» finds «أحمد». */
 export function fold(text: string): string {
     return text
         .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))

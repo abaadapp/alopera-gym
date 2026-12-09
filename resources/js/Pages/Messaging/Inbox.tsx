@@ -7,7 +7,7 @@ import ClubLayout from '@/Layouts/ClubLayout';
 import { Badge, Button, EmptyState, MemberPicker, Notice } from '@/Components/ui';
 import { useCan } from '@/hooks/useShared';
 import { cn } from '@/lib/cn';
-import { money } from '@/lib/format';
+import { date, dayCount, dayPrefix, memberCount, money } from '@/lib/format';
 import { postJson, xsrf } from '@/lib/http';
 import { label, membershipStatus } from '@/lib/labels';
 
@@ -29,6 +29,8 @@ interface Row {
     unread: number;
     preview: string | null;
     last_direction: 'inbound' | 'outbound' | null;
+    /** The state of the club's last reply, when the club wrote last. */
+    last_status: string | null;
     last_at: string | null;
     assignee: { id: number; name: string } | null;
     is_member: boolean;
@@ -353,7 +355,7 @@ export default function Inbox(props: Props) {
                                                     </span>
                                                     <span className="mt-0.5 flex items-center justify-between gap-2">
                                                         <span className="flex min-w-0 items-center gap-1 text-[12.5px] text-muted">
-                                                            {r.last_direction === 'outbound' && <CheckCheck className="size-3.5 shrink-0" />}
+                                                            {r.last_direction === 'outbound' && <span className="inline-flex shrink-0"><StatusTick status={r.last_status} /></span>}
                                                             <span className="truncate">{r.preview ?? r.phone}</span>
                                                         </span>
                                                         {r.unread > 0 && <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-emerald-600 px-1.5 text-[11px] font-semibold text-white num">{r.unread}</span>}
@@ -490,8 +492,12 @@ function FragmentWith({ before, children }: { before: ReactNode; children: React
 }
 
 function Ticks({ m }: { m: Msg }) {
-    if (m.direction !== 'outbound') return null;
-    switch (m.status) {
+    return m.direction === 'outbound' ? <StatusTick status={m.status} /> : null;
+}
+
+/** A reply's state as WhatsApp shows it: a clock while waiting, one tick sent, two delivered, two blue read. */
+function StatusTick({ status }: { status: string | null }) {
+    switch (status) {
         case 'queued':
         case 'scheduled':
         case 'sending':
@@ -666,7 +672,7 @@ function Composer({ thread, windowOpen, onSent, onChanged }: { thread: Thread; w
                     </button>
                 )}
                 {mode === 'reply' && windowOpen && thread.window_closes_at && (
-                    <span className="ms-auto text-[11.5px] text-muted">نافذة الرد مفتوحة حتى <span className="num">{clock(thread.window_closes_at)}</span></span>
+                    <span className="ms-auto text-[11.5px] text-muted">نافذة الرد مفتوحة حتى {dayPrefix(thread.window_closes_at)}<span className="num">{clock(thread.window_closes_at)}</span></span>
                 )}
             </div>
 
@@ -762,7 +768,7 @@ function Details({ thread, assignees, onClose, onChanged }: { thread: Thread; as
                         <>
                             <p className="mb-1">عميل جديد — غير مرتبط بمشترك.</p>
                             {thread.members_sharing !== null && thread.members_sharing > 1 && (
-                                <p className="mb-2 flex items-start gap-1 text-[12.5px] text-amber-700"><Users className="mt-0.5 size-3.5 shrink-0" />هذا الرقم مسجّل لـ {thread.members_sharing} مشتركين، فاختر المقصود منهم.</p>
+                                <p className="mb-2 flex items-start gap-1 text-[12.5px] text-amber-700"><Users className="mt-0.5 size-3.5 shrink-0" />هذا الرقم مسجّل لأكثر من مشتركة ({memberCount(thread.members_sharing)})، فاختاري المقصودة منهن.</p>
                             )}
                             {thread.can.link && (linking ? (
                                 <div className="space-y-2">
@@ -787,7 +793,7 @@ function Details({ thread, assignees, onClose, onChanged }: { thread: Thread; as
                                         <span>{member.membership.plan}</span>
                                         <Badge tone={label(membershipStatus, member.membership.status)[1]}>{label(membershipStatus, member.membership.status)[0]}</Badge>
                                     </div>
-                                    <div className="mt-1 text-[12px] text-muted">من <span className="num">{member.membership.starts_on}</span> إلى <span className="num">{member.membership.ends_on}</span>{member.membership.status === 'active' && <> · باقٍ <span className="num">{member.membership.days_left}</span> يوم</>}</div>
+                                    <div className="mt-1 text-[12px] text-muted">من <span className="num">{date(member.membership.starts_on)}</span> إلى <span className="num">{date(member.membership.ends_on)}</span>{member.membership.status === 'active' && <> · باقٍ <span className="num">{dayCount(member.membership.days_left)}</span></>}</div>
                                 </div>
                             ) : <p className="text-[12.5px] text-muted">لا اشتراك.</p>)}
                             {member.owed !== undefined && Number(member.owed) > 0 && <p className="text-[12.5px] text-red-700">مستحق: {money(member.owed)} ({member.open_invoices} فاتورة)</p>}

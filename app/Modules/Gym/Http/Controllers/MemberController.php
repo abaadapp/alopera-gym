@@ -84,11 +84,14 @@ class MemberController extends Controller
             // The order the table asks for (its headings and «ترتيب»), newest first otherwise.
             ->tap(function ($q) use ($request) {
                 $dir = $request->string('dir')->toString() === 'desc' ? 'desc' : 'asc';
+                $ends = Membership::select('ends_on')->whereColumn('gym_memberships.member_id', 'gym_members.id')
+                    ->whereIn('status', [Membership::ACTIVE, Membership::FROZEN, Membership::SCHEDULED, Membership::PENDING])->orderByDesc('ends_on')->limit(1);
                 match ($request->string('sort')->toString()) {
                     'name' => $q->orderBy('full_name', $dir),
                     'joined' => $q->orderBy('joined_on', $dir)->orderBy('id', $dir),
-                    'ends_on' => $q->orderBy(Membership::select('ends_on')->whereColumn('gym_memberships.member_id', 'gym_members.id')
-                        ->whereIn('status', [Membership::ACTIVE, Membership::FROZEN, Membership::SCHEDULED, Membership::PENDING])->orderByDesc('ends_on')->limit(1), $dir),
+                    // Members with no current membership have no end date: at the bottom either way (PostgreSQL puts
+                    // them first when descending), the newest of them first.
+                    'ends_on' => $q->orderByRaw('('.$ends->toSql().') '.$dir.' nulls last', $ends->getBindings())->orderByDesc('gym_members.id'),
                     default => $q->latest('id'),
                 };
             });

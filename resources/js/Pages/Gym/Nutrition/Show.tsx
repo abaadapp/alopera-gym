@@ -9,7 +9,7 @@ import ProfileForm from '@/Components/Gym/Nutrition/ProfileForm';
 import SessionActions from '@/Components/Gym/Nutrition/SessionActions';
 import { changeSince, emptyPlan, GOALS, planFrom, type Measurement, type Plan, type PlanForm, type Profile } from '@/Components/Gym/Nutrition/nutritionLabels';
 import { BackLink, Badge, Button, Card, EmptyState, Field, Input, Notice, PageHeader, StatCard, StatGrid, Tabs } from '@/Components/ui';
-import { date, dayName, phone as fmtPhone, time } from '@/lib/format';
+import { date, dayName, phone as fmtPhone, time, WEEKDAYS } from '@/lib/format';
 import { NUTRITION_STATUS, type NutritionRow } from './Index';
 
 type Visit = { adherence: number | null; notes: string | null; measurement_id: number | null; plan_version: number | null };
@@ -19,11 +19,14 @@ type Version = { id: number; version: number; starts_on: string | null; created_
 const SESSION_STATUS: Record<string, [string, 'blue' | 'green' | 'red' | 'gray']> = {
     scheduled: ['مجدولة', 'blue'],
     completed: ['تمت', 'green'],
-    no_show: ['غاب', 'red'],
+    no_show: ['غابت', 'red'],
     cancelled: ['ملغاة', 'gray'],
 };
 
 type Tab = 'profile' | 'measurements' | 'plan' | 'sessions';
+
+/** «الأربعاء» alone: the date beside it already gives the day and month. */
+const weekday = (at: string) => WEEKDAYS[new Date(`${at.slice(0, 10)}T00:00:00`).getDay()];
 
 type Props = {
     subscription: NutritionRow & { session_minutes: number | null; member_id: number };
@@ -211,7 +214,7 @@ function SessionsTab({ subscription: s, sessions, can_run, can_close, can_book }
                         return (
                             <li key={p.id} className="rounded-[12px] border border-line p-3">
                                 <div className="flex items-start justify-between gap-2">
-                                    <p className="text-sm font-medium">{dayName(p.starts_at.slice(0, 10))} · <span className="num">{date(p.starts_at.slice(0, 10))}</span> · {time(p.starts_at)}</p>
+                                    <p className="text-sm font-medium">{weekday(p.starts_at)} · <span className="num">{date(p.starts_at.slice(0, 10))}</span> · {time(p.starts_at)}</p>
                                     <Badge tone={ptone}>{pl}</Badge>
                                 </div>
                                 {p.visit ? (

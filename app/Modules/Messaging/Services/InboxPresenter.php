@@ -36,7 +36,7 @@ final class InboxPresenter
         $digits = preg_replace('/\D/', '', strtr($term, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']));
 
         return $this->access->scope(Conversation::query(), $user)
-            ->with(['member:id,full_name,member_no', 'assignee:id,name'])
+            ->with(['member:id,full_name,member_no', 'assignee:id,name', 'lastOutbound:id,conversation_id,status'])
             ->when(isset(Conversation::STATUSES[$status]), fn ($q) => $q->where('status', $status))
             ->when($assignee === 'me', fn ($q) => $q->where('assigned_to', $user->id))
             ->when($assignee === 'none', fn ($q) => $q->whereNull('assigned_to'))
@@ -63,6 +63,8 @@ final class InboxPresenter
             'unread' => (int) $c->unread_count,
             'preview' => $c->last_preview,
             'last_direction' => $c->last_direction,
+            // The state of the reply the preview shows (queued, sent, delivered, read, failed…), when the club wrote last.
+            'last_status' => $c->last_direction === 'outbound' ? $c->lastOutbound?->status : null,
             'last_at' => $c->last_message_at?->toIso8601String(),
             'assignee' => $c->assignee ? ['id' => $c->assignee->id, 'name' => $c->assignee->name] : null,
             'is_member' => $c->member_id !== null,
