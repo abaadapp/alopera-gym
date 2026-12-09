@@ -302,7 +302,7 @@ final class GiftController extends Controller
     public function members(Request $request): JsonResponse
     {
         return response()->json(Member::with(['currentMembership', 'upcomingMembership'])->search($request->string('q')->toString())->limit(10)->get()
-            ->map(fn (Member $m) => GymPresenter::memberRow($m)));
+            ->map(fn (Member $m) => GymPresenter::memberRow($m, GymPresenter::seesMembershipMoney($request->user()))));
     }
 
     /** @return list<array<string, mixed>> */

@@ -30,7 +30,10 @@ interface CampaignRow {
 
 interface TemplateOption {
     id: number;
+    /** Its name in WhatsApp Manager (alopera_…). */
     name: string;
+    /** What it is for, as staff read it (the event's Arabic name, or the club's own template's name), once in the list. */
+    label: string;
     key: string;
     status: string;
     category: string;
@@ -96,7 +99,7 @@ export default function CampaignsIndex({ campaigns, templates, segments, plans, 
                                                 <p className="text-xs text-muted">{c.scheduled_at ? <>مجدولة <span className="num">{c.scheduled_at}</span></> : <span className="num">{c.created_at}</span>}</p>
                                             </td>
                                             <td className="text-xs">{segments[c.audience?.segment] ?? c.audience?.segment}{c.audience?.days ? <> (<span className="num">{c.audience.days}</span> يوم)</> : null}</td>
-                                            <td className="text-xs" dir="ltr">{c.template}</td>
+                                            <td className="text-xs" dir="auto">{c.template}</td>
                                             <td><Badge tone={tone}>{st}</Badge></td>
                                             <td className="num">{number(c.recipients_count)}</td>
                                             <td className="num">{rate(c.delivered_count)}%</td>
@@ -174,10 +177,10 @@ function CampaignModal({ onClose, templates, segments, plans, programs }: Omit<P
                     <Input value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} placeholder="مثال: عرض العودة — أكتوبر" />
                 </Field>
 
-                <Field label="القالب" error={errors.message_template_id} required>
-                    <Select value={form.data.message_template_id} onChange={(e) => form.setData('message_template_id', e.target.value)} placeholder="اختر قالبًا">
+                <Field label="القالب" error={errors.message_template_id} hint={templates.length === 0 ? 'لا قالب تسويقي بعد: أنشئه من «القوالب ← قالب تسويقي جديد». الحملات لا تُرسل رسائل الخدمة.' : 'القوالب التسويقية فقط.'} required>
+                    <Select value={form.data.message_template_id} onChange={(e) => form.setData('message_template_id', e.target.value)} placeholder="اختر قالبًا تسويقيًا" clearable={false}>
                         {templates.map((t) => (
-                            <option key={t.id} value={t.id}>{t.name}{t.status !== 'approved' ? ' (غير معتمد)' : ''}</option>
+                            <option key={t.id} value={t.id}>{t.label}{t.status !== 'approved' ? ' (غير معتمد)' : ''}</option>
                         ))}
                     </Select>
                 </Field>

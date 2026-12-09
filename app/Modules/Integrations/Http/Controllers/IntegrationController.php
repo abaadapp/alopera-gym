@@ -27,6 +27,7 @@ use App\Modules\Payments\Services\OnlinePaymentService;
 use App\Modules\Payments\Services\PaymentLinks;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -321,6 +322,13 @@ class IntegrationController extends Controller
             // WhatsApp webhooks are routed to the club by its phone number id.
             'public_identifier' => $provider === 'whatsapp' ? ($credentials['phone_number_id'] ?? null) : null,
         ]);
+        // Switched on without the keys, WhatsApp «works» and sends nothing (a campaign said it started): refused, with
+        // nothing saved, so the keys typed so far stay in the form.
+        if ($provider === 'whatsapp' && $integration->is_enabled && ! MetaCloudGateway::hasKeys($integration)) {
+            throw ValidationException::withMessages(['is_enabled' => ($settings['vendor'] ?? null) === MetaCloudGateway::VENDOR_360DIALOG
+                ? 'لا يُفعَّل واتساب قبل إدخال API key من 360dialog. أدخله، أو احفظ دون تفعيل.'
+                : 'لا يُفعَّل واتساب قبل إدخال Phone number ID وAccess token. أدخلهما، أو احفظ دون تفعيل.']);
+        }
         $integration->save();
 
         return back()->with('success', $changed ? 'تم حفظ الإعدادات. اضغط «اختبار الاتصال» للتحقق من المفاتيح.' : 'تم حفظ الإعدادات.');
