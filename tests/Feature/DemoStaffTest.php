@@ -5,6 +5,10 @@ namespace Tests\Feature;
 use App\Core\Tenancy\TenantContext;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Modules\Finance\Models\Invoice;
+use App\Modules\Gym\Models\Program;
+use App\Modules\Gym\Models\PtPackage;
+use App\Modules\Gym\Models\PtSubscription;
 use App\Modules\Gym\Models\Shift;
 use App\Modules\Gym\Models\ShiftDay;
 use App\Modules\Gym\Models\ShiftPattern;
@@ -13,9 +17,11 @@ use App\Modules\Gym\Models\StaffAttendance;
 use App\Modules\Gym\Models\Trainer;
 use App\Modules\Payroll\Models\Employee;
 use App\Modules\Payroll\Models\JobTitle;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Tests\Concerns\BuildsClubs;
 use Tests\TestCase;
 
@@ -34,7 +40,7 @@ class DemoStaffTest extends TestCase
     {
         $gym = $this->club('Alopera');
         config(['gym.home_club' => $gym->slug, 'gym.demo_club' => 'demo']);
-        $hind = $this->staff($gym, 'reception', ['name' => 'هند', 'email' => 'Hind.R@aloperagym.om']);
+        $hind = $this->staff($gym, 'reception', ['name' => 'هند', 'email' => 'hind.r@aloperagym.om']);
         $reem = $this->staff($gym, 'trainer', ['name' => 'ريم', 'email' => 'reem@gmail.com']);
         $files = $this->asTenant($gym, function () use ($gym, $hind, $reem) {
             JobTitle::ensureDefaults();
@@ -151,6 +157,91 @@ class DemoStaffTest extends TestCase
         $second = $this->printed(Artisan::output())['hind.r@demo.aloperagym.om']['password'];
         $this->assertNotSame($first, $second);
         $this->assertTrue(Hash::check($second, User::where('email', 'hind.r@demo.aloperagym.om')->sole()->password));
+    }
+
+    /** The gym's own class of three (copied into the demo) still gets its upcoming bookings (seen on the live server, 2026-12-09). */
+    public function test_a_gym_class_smaller_than_four_still_gets_upcoming_bookings(): void
+    {
+        [$gym] = $this->gymWithStaff();
+        $this->asTenant($gym, fn () => Program::create(['name' => 'تدريب خاص', 'slug' => 'private-small', 'category' => 'class', 'default_capacity' => 3, 'duration_minutes' => 45, 'is_active' => true]));
+
+        $this->buildDemo();
+    }
+
+    /** The owner's choice for the demo (2026-12-09): her English name at gmail.com, one easy password for everyone. */
+    public function test_the_owner_sets_each_ones_email_and_one_password_for_all(): void
+    {
+        [$gym, $files] = $this->gymWithStaff();
+        $demo = $this->buildDemo();
+        Artisan::call('gym:demo-staff');
+
+        $code = Artisan::call('gym:demo-staff', ['--password' => '12345678', '--email' => ['هند=Hind@Gmail.com', 'سعاد=suad@gmail.com', 'ريم=reem@gmail.com', 'أحد آخر=x@gmail.com']]);
+        $output = Artisan::output();
+        $this->assertSame(0, $code, $output);
+        $printed = $this->printed($output);
+
+        $this->assertSame('12345678', $printed['hind@gmail.com']['password']);
+        $this->assertSame('12345678', $printed['suad@gmail.com']['password']);
+        // The gym's own ريم already signs in with reem@gmail.com: never given to a demo account.
+        $this->assertArrayHasKey('reem@demo.aloperagym.om', $printed);
+        $this->assertStringContainsString('reem@gmail.com', $output);
+        $this->assertStringContainsString('أحد آخر', $output);
+        $this->assertSame($gym->id, User::where('email', 'reem@gmail.com')->sole()->tenant_id);
+        $this->asTenant($demo, fn () => $this->assertTrue(Hash::check('12345678', User::where('email', 'reem@demo.aloperagym.om')->sole()->password)));
+
+        $this->post(route('login'), ['email' => 'hind@gmail.com', 'password' => '12345678'])->assertRedirect();
+        $this->assertAuthenticatedAs(User::where('email', 'hind@gmail.com')->sole());
+        $this->assertSame($demo->id, auth()->user()->tenant_id);
+
+        // A password shorter than 8 is refused, and nothing changes.
+        $this->assertSame(1, Artisan::call('gym:demo-staff', ['--password' => '1234']));
+        $this->assertTrue(Hash::check('12345678', User::where('email', 'hind@gmail.com')->sole()->password));
+    }
+
+    /** «نسيت كلمة المرور» never mails a demo account: its address may be someone else's real inbox. */
+    public function test_forgot_password_sends_nothing_for_a_demo_account(): void
+    {
+        $this->gymWithStaff();
+        $this->buildDemo();
+        Artisan::call('gym:demo-staff', ['--email' => ['هند=hind@gmail.com']]);
+        Notification::fake();
+
+        $this->post(route('password.email'), ['email' => 'hind@gmail.com'])->assertSessionHas('success');
+        Notification::assertNothingSent();
+
+        // The gym's own accounts still get their link.
+        $this->post(route('password.email'), ['email' => 'hind.r@aloperagym.om'])->assertSessionHas('success');
+        Notification::assertSentTo(User::where('email', 'hind.r@aloperagym.om')->sole(), ResetPassword::class);
+    }
+
+    /** A nutritionist sees her page linked, with clients of her own (seen on the live demo, 2026-12-09). */
+    public function test_a_nutritionist_is_linked_to_her_nutritionist_record_with_clients(): void
+    {
+        [$gym] = $this->gymWithStaff();
+        $marwa = $this->staff($gym, 'nutritionist', ['name' => 'مروة', 'email' => 'marwa.n@aloperagym.om']);
+        $this->asTenant($gym, function () use ($marwa) {
+            Employee::create(['name' => 'مروة', 'user_id' => $marwa->id, 'basic_salary' => '500.000', 'payment_method' => 'cash']);
+            PtPackage::create(['name' => 'متابعة شهرية', 'service' => 'nutrition', 'sessions_count' => 4, 'price' => 30, 'validity_days' => 30]);
+        });
+        $demo = $this->buildDemo();
+
+        Artisan::call('gym:demo-staff', ['--password' => '12345678', '--email' => ['مروة=marwa@gmail.com']]);
+
+        $account = User::where('email', 'marwa@gmail.com')->sole();
+        $this->asTenant($demo, function () use ($account) {
+            $record = Trainer::where('user_id', $account->id)->sole();
+            $this->assertSame(Trainer::NUTRITIONIST, $record->role);
+            $this->assertSame('مروة', $record->name);
+            $this->assertGreaterThan(0, PtSubscription::where('trainer_id', $record->id)->count());
+            $this->assertSame(0, Invoice::whereIn('status', [...Invoice::OPEN_STATUSES, Invoice::DRAFT])->count());
+        });
+
+        $this->actingAs($account)->get(route('club.nutrition.index'))->assertOk()->assertInertia(fn ($page) => $page->where('linked', true)->etc());
+
+        // Run again: still one record, no more clients made up.
+        $count = $this->asTenant($demo, fn () => PtSubscription::count());
+        Artisan::call('gym:demo-staff');
+        $this->asTenant($demo, fn () => $this->assertSame([1, $count], [Trainer::where('user_id', $account->id)->count(), PtSubscription::count()]));
     }
 
     public function test_it_refuses_without_a_demo_club(): void
