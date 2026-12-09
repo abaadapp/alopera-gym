@@ -1,6 +1,6 @@
 import { usePage } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
-import { Apple, BarChart3, Blocks, Boxes, Briefcase, CalendarCheck, CalendarDays, ClipboardList, DoorOpen, Dumbbell, FolderOpen, Globe, LayoutGrid, MessageCircle, Package, ScanLine, Settings, ShoppingBag, Store, Ticket, UserRound, Users, Wallet } from 'lucide-react';
+import { Apple, BarChart3, Blocks, Boxes, Briefcase, CalendarCheck, CalendarDays, ClipboardList, Clock, DoorOpen, Dumbbell, FolderOpen, Globe, LayoutGrid, MessageCircle, Package, ScanLine, Settings, ShoppingBag, Store, Ticket, UserRound, Users, Wallet } from 'lucide-react';
 import { useCan, useShared } from '@/hooks/useShared';
 
 /**
@@ -135,11 +135,21 @@ export const NAV: NavGroup[] = [
                 ],
             },
             {
+                // Staff shifts (2026-12-09): today's board, the roster, the staff's requests, and the punch log.
+                label: 'الحضور والموظفات',
+                icon: Clock,
+                tabs: [
+                    { label: 'اليوم', route: 'club.shifts.today', permission: 'staff_shifts.view' },
+                    { label: 'الجدول', route: 'club.shifts.roster', permission: 'staff_shifts.view' },
+                    { label: 'الطلبات', route: 'club.shifts.requests', permission: ['staff_shifts.view', 'staff_attendance.manage'] },
+                    { label: 'السجل والكشوف', route: 'club.staff-attendance.index', permission: 'staff_attendance.view', match: 'club.staff-attendance.*' },
+                ],
+            },
+            {
                 label: 'الرواتب والموظفون',
                 icon: Briefcase,
                 tabs: [
-                    // Staff attendance opens from the employees page (and each employee's file); it keeps that tab lit.
-                    { label: 'الموظفون', route: 'club.employees.index', permission: 'employees.view', match: ['club.employees.*', 'club.staff-attendance.*'] },
+                    { label: 'الموظفون', route: 'club.employees.index', permission: 'employees.view', match: 'club.employees.*' },
                     { label: 'مسيرات الرواتب', route: 'club.payroll.index', permission: ['payroll.prepare', 'payroll.edit', 'payroll.approve', 'payroll.pay', 'payroll.payslips', 'payroll.reports'], match: 'club.payroll.print', clubWide: true },
                     { label: 'صرف الرواتب', route: 'club.payroll.payouts', permission: ['payroll.pay', 'payroll.payslips', 'payroll.reports'], clubWide: true },
                     { label: 'المسميات الوظيفية', route: 'club.job-titles.index', permission: 'employees.view', match: 'club.job-titles.*' },

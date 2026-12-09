@@ -3,6 +3,7 @@
 namespace App\Modules\Gym\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Gym\Http\ShiftPresenter;
 use App\Modules\Gym\Models\ShiftRequest;
 use App\Modules\Gym\Services\Shifts\ShiftRequestService;
 use Illuminate\Http\RedirectResponse;
@@ -16,9 +17,19 @@ use Inertia\Response;
  */
 class ShiftRequestController extends Controller
 {
+    /** Open requests first (waiting for management, then for a colleague), then the last decided. Without staff_shifts.view: corrections only. */
     public function index(Request $request): Response
     {
-        return Inertia::render('Gym/Shifts/Requests', []);
+        $user = $request->user();
+        $base = fn () => ShiftRequest::with(['employee:id,name', 'colleague:id,name', 'day.shift:id,name', 'colleagueDay.shift:id,name', 'decider:id,name'])
+            ->when(! $user->can('staff_shifts.view'), fn ($q) => $q->where('type', ShiftRequest::CORRECTION));
+        $rows = fn ($q) => $q->get()->map(fn (ShiftRequest $r) => ShiftPresenter::request($r, $user))->values();
+
+        return Inertia::render('Gym/Shifts/Requests', [
+            'pending' => $rows($base()->where('status', ShiftRequest::PENDING)->oldest()),
+            'awaiting' => $rows($base()->where('status', ShiftRequest::AWAITING_COLLEAGUE)->oldest()),
+            'done' => $rows($base()->whereNotIn('status', [ShiftRequest::PENDING, ShiftRequest::AWAITING_COLLEAGUE])->latest('updated_at')->limit(50)),
+        ]);
     }
 
     public function approve(Request $request, ShiftRequest $shiftRequest, ShiftRequestService $requests): RedirectResponse

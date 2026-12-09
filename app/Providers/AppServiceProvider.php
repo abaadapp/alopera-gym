@@ -201,6 +201,8 @@ class AppServiceProvider extends ServiceProvider
         // Deciding staff requests (2026-12-09): the shifts' manager, or whoever corrects punches (corrections only —
         // ShiftRequestService::mayDecide checks each request's type).
         Gate::define('shifts.decide', fn (User $user) => $user->canAny(['staff_shifts.manage', 'staff_attendance.manage']));
+        // The requests page: whoever sees the roster, or corrects punches (who then sees the punch corrections only).
+        Gate::define('shifts.requests', fn (User $user) => $user->canAny(['staff_shifts.view', 'staff_attendance.manage']));
         // The WhatsApp section: whoever sees a chat (theirs or every one); its settings: whoever holds them or the
         // integrations. Each conversation is checked again on its own (ConversationAccess).
         Gate::define('whatsapp.access', fn (User $user) => $user->canAny(['whatsapp.view_all', 'whatsapp.view_assigned']));

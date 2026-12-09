@@ -182,7 +182,9 @@ Route::get('/my-shifts', [MyShiftsController::class, 'index'])->name('my-shifts'
 Route::post('/my-shifts/requests', [MyShiftsController::class, 'store'])->middleware('throttle:30,1')->name('my-shifts.requests.store');
 Route::post('/my-shifts/requests/{shiftRequest}/answer', [MyShiftsController::class, 'answer'])->whereNumber('shiftRequest')->name('my-shifts.requests.answer');
 Route::post('/my-shifts/requests/{shiftRequest}/withdraw', [MyShiftsController::class, 'withdraw'])->whereNumber('shiftRequest')->name('my-shifts.requests.withdraw');
-Route::get('/shifts/requests', [ShiftRequestController::class, 'index'])->middleware('can:staff_shifts.view')->name('shifts.requests');
+Route::get('/shifts', [RosterController::class, 'today'])->middleware('can:staff_shifts.view')->name('shifts.today');
+Route::get('/shifts/roster', [RosterController::class, 'index'])->middleware('can:staff_shifts.view')->name('shifts.roster');
+Route::get('/shifts/requests', [ShiftRequestController::class, 'index'])->middleware('can:shifts.requests')->name('shifts.requests');
 // Decided by staff_shifts.manage, a punch correction by staff_attendance.manage (ShiftRequestService::mayDecide).
 Route::post('/shifts/requests/{shiftRequest}/approve', [ShiftRequestController::class, 'approve'])->whereNumber('shiftRequest')->middleware('can:shifts.decide')->name('shifts.requests.approve');
 Route::post('/shifts/requests/{shiftRequest}/reject', [ShiftRequestController::class, 'reject'])->whereNumber('shiftRequest')->middleware('can:shifts.decide')->name('shifts.requests.reject');
