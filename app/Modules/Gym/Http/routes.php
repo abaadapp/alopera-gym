@@ -26,6 +26,7 @@ use App\Modules\Gym\Http\Controllers\RosterController;
 use App\Modules\Gym\Http\Controllers\ScheduleController;
 use App\Modules\Gym\Http\Controllers\SessionController;
 use App\Modules\Gym\Http\Controllers\ShiftController;
+use App\Modules\Gym\Http\Controllers\ShiftRequestController;
 use App\Modules\Gym\Http\Controllers\StaffAttendanceController;
 use App\Modules\Gym\Http\Controllers\SubscriptionWizardController;
 use App\Modules\Gym\Http\Controllers\TrainerController;
@@ -178,6 +179,13 @@ Route::put('/staff-attendance/{attendance}', [StaffAttendanceController::class, 
 // ─── Staff shifts (2026-12-09) ─────────────────────────────────────────
 // «دوامي»: any account linked to an employee file (the controller answers 404 without one); no permission.
 Route::get('/my-shifts', [MyShiftsController::class, 'index'])->name('my-shifts');
+Route::post('/my-shifts/requests', [MyShiftsController::class, 'store'])->middleware('throttle:30,1')->name('my-shifts.requests.store');
+Route::post('/my-shifts/requests/{shiftRequest}/answer', [MyShiftsController::class, 'answer'])->whereNumber('shiftRequest')->name('my-shifts.requests.answer');
+Route::post('/my-shifts/requests/{shiftRequest}/withdraw', [MyShiftsController::class, 'withdraw'])->whereNumber('shiftRequest')->name('my-shifts.requests.withdraw');
+Route::get('/shifts/requests', [ShiftRequestController::class, 'index'])->middleware('can:staff_shifts.view')->name('shifts.requests');
+// Decided by staff_shifts.manage, a punch correction by staff_attendance.manage (ShiftRequestService::mayDecide).
+Route::post('/shifts/requests/{shiftRequest}/approve', [ShiftRequestController::class, 'approve'])->whereNumber('shiftRequest')->middleware('can:shifts.decide')->name('shifts.requests.approve');
+Route::post('/shifts/requests/{shiftRequest}/reject', [ShiftRequestController::class, 'reject'])->whereNumber('shiftRequest')->middleware('can:shifts.decide')->name('shifts.requests.reject');
 Route::middleware('can:staff_shifts.manage')->group(function () {
     Route::post('/shifts/definitions', [ShiftController::class, 'store'])->name('shifts.definitions.store');
     Route::put('/shifts/definitions/{shift}', [ShiftController::class, 'update'])->whereNumber('shift')->name('shifts.definitions.update');
