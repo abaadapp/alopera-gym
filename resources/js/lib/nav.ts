@@ -19,7 +19,7 @@ export type NavSection = { label: string; icon: LucideIcon; tabs: NavTab[]; matc
 export type NavGroup = { sections: NavSection[]; footer?: boolean };
 
 /** Each report's own permission (ReportCatalog::PERMISSIONS): holding any one of them shows the reports page. */
-const REPORT_PERMISSIONS = ['reports.view', 'reports.financial', 'accounting.view', 'dues.view', 'sales.view', 'memberships.view', 'checkin.view', 'staff_attendance.view', 'payroll.reports', 'documents.view'];
+const REPORT_PERMISSIONS = ['reports.view', 'reports.financial', 'accounting.view', 'dues.view', 'sales.view', 'memberships.view', 'checkin.view', 'staff_attendance.view', 'staff_shifts.view', 'payroll.reports', 'documents.view'];
 
 /** Settings screens live behind the settings hub; none of them appears in the main menu. */
 const SETTINGS_PERMISSIONS = ['settings.manage', 'branches.manage', 'users.manage', 'roles.manage', 'audit.view', 'backups.manage', 'accounting.manage', 'documents.manage', 'pos_devices.manage', 'papers.manage', 'whatsapp.manage_templates'];

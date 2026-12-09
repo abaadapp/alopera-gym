@@ -5,7 +5,7 @@ import ClubLayout from '@/Layouts/ClubLayout';
 import PeriodTabs, { PeriodButton, periodLabel, type Range } from '@/Components/PeriodTabs';
 import ExportMenu from '@/Components/Reports/ExportMenu';
 import { DuesBody, FinanceBody, MovementBody, StatementsBody, type Dues, type Movement, type PeriodReport, type Statements } from '@/Components/Reports/Finance';
-import { CheckinsBody, ClassesBody, ExpiringBody, MembersBody, StaffBody, TrainersBody, type Checkins, type Expiring, type StaffAttendance, type Trainers } from '@/Components/Reports/People';
+import { CheckinsBody, ClassesBody, ExpiringBody, MembersBody, StaffBody, StaffShiftsBody, TrainersBody, type Checkins, type Expiring, type StaffAttendance, type StaffShifts, type Trainers } from '@/Components/Reports/People';
 import { PayoutsBody, PayrollBody, type Payouts, type Payroll } from '@/Components/Reports/Payroll';
 import { DocumentsBody, RenewalsBody, type Documents, type Renewals } from '@/Components/Reports/Documents';
 import { BranchesBody, SalesBody, type Branches, type Sales } from '@/Components/Reports/Sales';
@@ -198,8 +198,8 @@ function ReportFilters({ kind, data, option, go, branch, compareRow }: { kind: s
         );
     } else if (kind === 'checkins') {
         own = [['', 'كل النتائج'], ['allowed', 'مسموح'], ['denied', 'مرفوض'], ['duplicate', 'مكرر']].map(([k, t]) => <Chip key={k} small on={(option('result') ?? '') === k} onClick={() => go({ result: k || null })}>{t}</Chip>);
-    } else if (kind === 'staff-attendance') {
-        const d = data as unknown as StaffAttendance;
+    } else if (kind === 'staff-attendance' || kind === 'staff-shifts') {
+        const d = data as unknown as StaffAttendance | StaffShifts;
         own = (
             <Captioned label="الموظف">
                 <Select value={d.options.employee_id ?? ''} onChange={(e) => go({ employee_id: e.target.value || null })}>
@@ -257,6 +257,7 @@ function Body({ kind, data, canFinancial, to }: { kind: string; data: Data; canF
         case 'trainers': return <TrainersBody data={d as Trainers} />;
         case 'checkins': return <CheckinsBody data={d as Checkins} />;
         case 'staff-attendance': return <StaffBody data={d as StaffAttendance} />;
+        case 'staff-shifts': return <StaffShiftsBody data={d as StaffShifts} />;
         case 'payroll': return <PayrollBody data={d as Payroll} />;
         case 'payouts': return <PayoutsBody data={d as Payouts} />;
         case 'documents': return <DocumentsBody data={d as Documents} />;

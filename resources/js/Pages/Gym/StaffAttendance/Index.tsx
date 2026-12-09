@@ -11,7 +11,7 @@ type Row = { id: number; user: string | null; method: string; device: string | n
 
 const METHODS: Record<string, string> = { manual: 'يدوي من اللوحة', fingerprint: 'بصمة', face: 'الوجه', palm: 'كف اليد', device: 'جهاز البوابة', card: 'بطاقة', pin: 'رمز PIN' };
 
-export default function StaffAttendanceIndex({ rows, stats, staff, filters, period, can }: { rows: Paginated<Row>; stats: { hours: number; open: number }; staff: Option[]; filters: { employee_id: number | null }; period: Period; can: { manage: boolean } }) {
+export default function StaffAttendanceIndex({ rows, stats, staff, filters, period, can }: { rows: Paginated<Row>; stats: { hours: number; open: number }; staff: Option[]; filters: { employee_id: number | null }; period: Period; can: { manage: boolean; shifts: boolean } }) {
     const employeeId = filters.employee_id ? String(filters.employee_id) : '';
     const [editing, setEditing] = useState<Row | null>(null);
     const columns: Column<Row>[] = [
@@ -40,6 +40,7 @@ export default function StaffAttendanceIndex({ rows, stats, staff, filters, peri
                 subtitle="حضور الموظفين من أجهزة البصمة والتسجيل اليدوي — منفصل عن دخول المشتركين"
                 actions={
                     <>
+                        {can.shifts && <Button variant="outline" href={route('club.reports.show', { report: 'staff-shifts', ...periodParams(period), ...(employeeId ? { employee_id: employeeId } : {}) })} icon={<Clock className="size-4" />}>كشف الالتزام بالدوام</Button>}
                         <Button variant="outline" href={route('club.reports.show', { report: 'staff-attendance', ...periodParams(period), ...(employeeId ? { employee_id: employeeId } : {}) })} icon={<BarChart3 className="size-4" />}>تقرير الحضور</Button>
                         <Button icon={<LogIn className="size-4" />} onClick={() => router.post(route('club.staff-attendance.punch'), {}, { preserveScroll: true })}>تسجيل حضوري/انصرافي</Button>
                     </>

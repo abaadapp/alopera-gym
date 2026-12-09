@@ -49,7 +49,7 @@ class StaffAttendanceController extends Controller
             'staff' => Employee::orderBy('name')->get(['id', 'name'])->map(fn (Employee $e) => ['id' => $e->id, 'name' => $e->name])->values(),
             'period' => $period->toArray(),
             'filters' => ['employee_id' => $request->integer('employee_id') ?: null],
-            'can' => ['manage' => $request->user()->can('staff_attendance.manage')],
+            'can' => ['manage' => $request->user()->can('staff_attendance.manage'), 'shifts' => $request->user()->can('staff_shifts.view')],
         ]);
     }
 
