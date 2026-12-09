@@ -9,6 +9,7 @@ use App\Modules\Finance\Models\Payment;
 use App\Modules\Finance\Services\PaymentService;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
+use App\Modules\Gym\Models\MembershipCheckout;
 use App\Modules\Gym\Models\MembershipPlan;
 use App\Modules\Gym\Models\PtPackage;
 use App\Modules\Gym\Models\PtSubscription;
@@ -34,6 +35,7 @@ final class PaidSales
         private readonly MembershipService $memberships,
         private readonly PtService $pt,
         private readonly PaymentService $payments,
+        private readonly MembershipCheckouts $checkouts,
     ) {}
 
     /**
@@ -47,6 +49,10 @@ final class PaidSales
             $options['invoice_message'] = false;
             $membership = $mode === 'renewal' ? $this->memberships->renew($member, $plan, $options) : $this->memberships->sell($member, $plan, $options);
             $this->payInFull($membership->invoice_id, $payment, $options['branch_id'] ?? null);
+            // Paid here: a payment link she was sent (or a checkout she left on the website) opens no payment any more,
+            // or she could pay twice (RCP-11). Money already on its way from a page opened before is still recorded.
+            MembershipCheckout::where('member_id', $member->id)->where('status', MembershipCheckout::OPEN)->get()
+                ->each(fn (MembershipCheckout $checkout) => $this->checkouts->cancel($checkout, 'paid_at_desk'));
 
             return $membership->refresh();
         });

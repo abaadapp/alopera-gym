@@ -44,6 +44,8 @@ interface Props {
     recentCheckins: { id: number; member: string | null; member_id: number | null; result: string; reason: string | null; at: string }[];
     expiringToday: { member_id: number; member: string | null; ends_on: string; plan: string }[];
     pendingPayments: { member_id: number; member: string | null; invoice_id: number | null; number: string | null; balance: string | null }[];
+    /** Website sign-ups of the last 30 days that chose to pay here and were sold nothing yet (WEB-01). */
+    websiteSignups: { member_id: number; member: string; phone: string; at: string }[];
     plans: PlanItem[];
     /** collected: null for whoever lacks reports.financial (the server leaves it out). */
     stats: { checkins: number; denied: number; collected: number | null };
@@ -74,7 +76,7 @@ async function checkIn(body: { member_id?: number; qr?: string }): Promise<Decis
     return { error: (data && (data.message as string)) || 'تعذّر تسجيل الدخول' };
 }
 
-export default function Reception({ todaySessions, recentCheckins, expiringToday, pendingPayments, plans, stats, onlinePayments }: Props) {
+export default function Reception({ todaySessions, recentCheckins, expiringToday, pendingPayments, websiteSignups, plans, stats, onlinePayments }: Props) {
     // Entries from the gate device and other desks appear by themselves, with today's counts.
     useLiveReload(['recentCheckins', 'stats'], 5000);
     const can = useCan();
@@ -288,6 +290,23 @@ export default function Reception({ todaySessions, recentCheckins, expiringToday
                             </ul>
                         )}
                     </Card>
+
+                    {websiteSignups.length > 0 && (
+                        <Card>
+                            <CardHeader title="تسجيلات من الموقع بانتظار الدفع" subtitle="اختارت الدفع في الاستقبال: بِع لها الاشتراك حين تدفع" />
+                            <ul className="divide-y divide-line">
+                                {websiteSignups.map((s) => (
+                                    <li key={s.member_id} className="flex items-center justify-between gap-2 py-2 text-sm">
+                                        <span className="min-w-0">
+                                            <Link href={route('club.members.show', s.member_id)} className="block truncate hover:text-brand">{s.member}</Link>
+                                            <span className="num text-xs text-muted" dir="ltr">{s.phone}</span>
+                                        </span>
+                                        <Badge tone="blue">{date(s.at)}</Badge>
+                                    </li>
+                                ))}
+                            </ul>
+                        </Card>
+                    )}
 
                     <Card>
                         <CardHeader title="تنتهي خلال 3 أيام" />

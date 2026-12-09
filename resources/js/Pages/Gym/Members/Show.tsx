@@ -23,6 +23,7 @@ import { PrintLink } from '@/Components/Printing/PrintButton';
 import useDialogRequest from '@/hooks/useDialogRequest';
 import DeviceReset, { type DeviceResetStep } from '@/Components/Devices/DeviceReset';
 import DeviceRemove, { removalRunning } from '@/Components/Devices/DeviceRemove';
+import DeviceAccessStatus, { accessSending } from '@/Components/Devices/DeviceAccessStatus';
 
 /* ───────────────────────── types ───────────────────────── */
 
@@ -47,6 +48,8 @@ interface MembershipItem {
     freeze_allowed: boolean;
     max_freeze_days: number;
     max_freezes?: number;
+    /** Why no other freeze is allowed (the plan's freezes or days all used), else null. */
+    freeze_refusal?: string | null;
     freezes?: FreezeItem[];
     invoice_id?: number | null;
     /** False when the invoice is another branch's and this user is tied to a branch. */
@@ -469,7 +472,12 @@ function MembershipsTab({ memberships, events, plans, member, onSell }: Props & 
                                     </Button>
                                 )}
                                 {m.status === 'active' && m.freeze_allowed && can('memberships.freeze') && !m.freezes?.some((f) => f.state === 'scheduled') && (
-                                    <Button size="sm" variant="outline" icon={<Snowflake className="size-4" />} onClick={() => setFreezeFor(m)}>تجميد</Button>
+                                    // The plan's freezes or days all used: the reason instead of a button the server would refuse (RCP-13).
+                                    m.freeze_refusal ? (
+                                        <span className="inline-flex items-center gap-1.5 text-xs text-muted"><Snowflake className="size-3.5" />{m.freeze_refusal}</span>
+                                    ) : (
+                                        <Button size="sm" variant="outline" icon={<Snowflake className="size-4" />} onClick={() => setFreezeFor(m)}>تجميد</Button>
+                                    )
                                 )}
                                 {m.status === 'frozen' && can('memberships.freeze') && (
                                     <ConfirmAction url={route('club.memberships.resume', m.id)} title="استئناف العضوية" message="سيُمدَّد تاريخ الانتهاء بعدد أيام التجميد." confirmLabel="استئناف" tone="primary" icon={<Play className="size-4" />}>
@@ -581,7 +589,7 @@ function FreezeModal({ membership, onClose }: { membership: MembershipItem | nul
                     <Field label="من تاريخ" error={errors.starts_on} hint={form.data.starts_on > today ? 'تبقى نشطة حتى هذا اليوم' : 'يبدأ اليوم'}>
                         <Input type="date" min={today} max={membership?.ends_on} value={form.data.starts_on} onChange={(e) => form.setData('starts_on', e.target.value)} />
                     </Field>
-                    <Field label="تعود في تاريخ" error={errors.ends_on ?? errors.days} hint={left !== null ? `المتاح: ${dayCount(left)}` : 'اتركه فارغًا ليبقى حتى الاستئناف'}>
+                    <Field label="تعود في تاريخ" error={errors.ends_on ?? errors.days} hint={left !== null ? `المتاح: ${dayCount(left)} — إن تُرك فارغًا جُمّدت كلها وتُستأنف تلقائيًا بعدها` : 'اتركه فارغًا ليبقى حتى الاستئناف'}>
                         <Input type="date" min={form.data.starts_on || today} value={form.data.ends_on} onChange={(e) => form.setData('ends_on', e.target.value)} />
                     </Field>
                 </div>
@@ -1288,6 +1296,7 @@ function DeviceAccessCard({ memberId, name }: { memberId: number; name: string }
 
     useEffect(() => { void load(); }, [load]);
     const running = !!state?.access.some((s) => s.status === 'queued' || s.status === 'sent');
+    const sending = !!state && accessSending(state.access);
     const resetting = !!state?.steps.some((s) => s.reset && (s.status === 'queued' || s.status === 'sent'));
     const removing = removalRunning(state?.removal);
     useEffect(() => {
@@ -1315,16 +1324,15 @@ function DeviceAccessCard({ memberId, name }: { memberId: number; name: string }
                     <h3 className="flex items-center gap-2 font-semibold"><Fingerprint className="size-4" />جهاز البوابة</h3>
                     {!state.on_device ? (
                         <p className="text-sm text-muted">المشترك غير مسجّل على الجهاز بعد: سجّله من «المشتركين ← الجدد ← تفعيل المشترك».</p>
-                    ) : state.suspended ? (
-                        <p className="text-sm"><Badge tone="red">موقوف مؤقتًا</Badge> <span className="text-muted">الجهاز لا يُدخله، وبصمته محفوظة فيه. رقمه في الجهاز <span className="num">{state.pin}</span>.</span></p>
                     ) : (
-                        <p className="text-sm"><Badge tone="green">يدخل</Badge> <span className="text-muted">رقمه في الجهاز <span className="num">{state.pin}</span>.</span></p>
+                        <DeviceAccessStatus suspended={state.suspended} pin={state.pin} access={state.access} devices={state.devices} />
                     )}
                 </div>
+                {/* A command still waiting for the device is replaced by the next press (RCP-04): only one on the device now waits. */}
                 {state.on_device && (state.suspended ? (
-                    <Button icon={<Play className="size-4" />} loading={busy} disabled={running} onClick={() => void act('resume')}>إعادة التفعيل</Button>
+                    <Button icon={<Play className="size-4" />} loading={busy} disabled={sending} onClick={() => void act('resume')}>إعادة التفعيل</Button>
                 ) : (
-                    <Button variant="danger" icon={<Ban className="size-4" />} loading={busy} disabled={running} onClick={() => void act('suspend')}>إيقاف مؤقت</Button>
+                    <Button variant="danger" icon={<Ban className="size-4" />} loading={busy} disabled={sending} onClick={() => void act('suspend')}>إيقاف مؤقت</Button>
                 ))}
             </div>
             {state.access.length > 0 && (

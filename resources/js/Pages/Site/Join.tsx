@@ -333,6 +333,7 @@ export default function Join({ site, seo, plans, selected, onlinePayments, payAt
                                     <PayOption on={!form.data.pay_now} onClick={() => form.setData('pay_now', false)} icon={<Store className="size-5" />} title={t('الدفع في الاستقبال')} text={t('ننشئ حسابكِ الآن، ويُصدر اشتراككِ وفاتورته حين تدفعين في النادي.')} />
                                 )}
                             </div>
+                            {errors.pay_now && <p className="m-0 text-sm text-[#A33A22]">{errors.pay_now}</p>}
                             <div className="flex items-baseline justify-between gap-3 rounded-2xl bg-white px-5 py-4 ring-1 ring-[rgba(26,22,18,0.08)]">
                                 <span className="text-[15px] text-[#5E5648]">{plan.name}</span>
                                 <span className="text-xl font-bold num">{money(total, currency)}</span>

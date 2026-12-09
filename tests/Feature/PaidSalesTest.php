@@ -156,4 +156,38 @@ class PaidSalesTest extends TestCase
         $this->post(route('site.checkout.start', ['club' => $club->slug, 'token' => $checkout->token]))->assertRedirect();
         $this->asTenant($club, fn () => $this->assertSame(0, PaymentIntent::count()));
     }
+
+    public function test_a_payment_link_is_refused_while_online_payment_is_off(): void
+    {
+        // RCP-11: the form hides «رابط دفع» then; a crafted request is refused too, and nothing is opened.
+        $club = $this->club();
+        $member = $this->member($club);
+        $plan = $this->plan($club, ['price' => 25]);
+
+        $this->actingAs($this->owner($club))->post(route('club.memberships.store', $member), ['membership_plan_id' => $plan->id, 'mode' => 'new', 'payment_method' => 'link'])
+            ->assertSessionHasErrors(['payment_method' => 'الدفع الإلكتروني غير مفعّل، فلا يُرسل رابط دفع. اختاري طريقة دفع أخرى.']);
+        $this->asTenant($club, fn () => $this->assertSame([0, 0, 0], [MembershipCheckout::count(), Membership::count(), Invoice::count()]));
+    }
+
+    public function test_selling_at_the_desk_withdraws_the_payment_link_she_was_sent(): void
+    {
+        // RCP-11: paid at the desk, the link sent before opens no payment any more (she would pay twice).
+        $club = $this->club();
+        $this->online($club);
+        $this->fundAccounts($club);
+        $member = $this->member($club);
+        $plan = $this->plan($club, ['price' => 25]);
+        $owner = $this->owner($club);
+        $this->actingAs($owner)->post(route('club.memberships.store', $member), ['membership_plan_id' => $plan->id, 'mode' => 'new', 'payment_method' => 'link'])->assertSessionHasNoErrors();
+        $checkout = $this->asTenant($club, fn () => MembershipCheckout::sole());
+
+        $this->actingAs($owner)->post(route('club.memberships.store', $member), ['membership_plan_id' => $plan->id, 'mode' => 'new', 'payment_method' => 'cash'])->assertSessionHasNoErrors();
+
+        $this->assertSame(MembershipCheckout::ABANDONED, $this->asTenant($club, fn () => $checkout->fresh()->status));
+        $this->actingAs($owner)->get(route('club.members.show', $member))->assertInertia(fn (AssertableInertia $p) => $p->where('paymentLink', null));
+        auth()->logout();
+        $this->get(route('site.checkout.show', ['club' => $club->slug, 'token' => $checkout->token]))->assertInertia(fn (AssertableInertia $p) => $p->where('state', 'abandoned'));
+        $this->post(route('site.checkout.start', ['club' => $club->slug, 'token' => $checkout->token]));
+        $this->asTenant($club, fn () => $this->assertSame(0, PaymentIntent::count()));
+    }
 }
