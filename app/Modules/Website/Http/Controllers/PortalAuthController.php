@@ -3,6 +3,7 @@
 namespace App\Modules\Website\Http\Controllers;
 
 use App\Core\Auth\DemoAccounts;
+use App\Core\Notifications\StaffAlerts;
 use App\Core\Support\BusinessRuleException;
 use App\Core\Support\Phone;
 use App\Core\Support\SiteLanguage;
@@ -89,7 +90,13 @@ class PortalAuthController extends Controller
         // confirms the money (MembershipCheckouts): until then there is her account and nothing else — no membership,
         // no invoice, no message. Paying at the desk, the desk sells it when she pays: her choice is noted for it.
         $plan = MembershipPlan::findOrFail($data['membership_plan_id']);
-        $payOnline = ($data['pay_now'] ?? true) && $online->available();
+        $onlineWorks = $online->available();
+        $payOnline = ($data['pay_now'] ?? true) && $onlineWorks;
+        // «الدفع في الاستقبال» turned off in the club's settings is refused here too, as the sign-up page hides it (WEB-01);
+        // while online payment does not work, the desk is the only way and stays open, as on that page.
+        if (! $payOnline && $onlineWorks && ! $tenants->require()->setting('allow_pay_at_reception', true)) {
+            throw ValidationException::withMessages(['pay_now' => __('الدفع في الاستقبال غير متاح للتسجيل من الموقع. اختاري الدفع الإلكتروني.')]);
+        }
 
         [$member, $checkout] = DB::transaction(function () use ($data, $members, $memberships, $checkouts, $plan, $payOnline, $chat) {
             $member = $members->create([
@@ -129,6 +136,10 @@ class PortalAuthController extends Controller
 
         if ($checkout?->status === MembershipCheckout::COMPLETED) {
             return redirect()->route('portal.dashboard')->with('success', __('تم التسجيل وتفعيل اشتراكك. أهلًا بك!'));
+        }
+        // Nothing sold until she pays at the desk: whoever sells memberships is told, and the reception screen lists her.
+        if (! $payOnline) {
+            rescue(fn () => app(StaffAlerts::class)->websiteSignup($member, $plan->name, $data['coupon_code'] ?? null));
         }
         if ($checkout) {
             try {

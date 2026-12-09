@@ -268,3 +268,62 @@ export function StaffBody({ data }: { data: StaffAttendance }) {
         </>
     );
 }
+
+type ShiftFigures = { planned_days: number; present_days: number; absent_days: number; leave_days: number; late_count: number; late_minutes: number; early_count: number; early_minutes: number; planned_hours: number; worked_hours: number; outside_hours: number };
+type ShiftDayRow = { employee: string | null; date: string; shift: string | null; planned: string; state: string; late: number; early: number; in: string | null; out: string | null };
+export interface StaffShifts {
+    summary: (ShiftFigures & { employee_id: number; name: string })[];
+    days: ShiftDayRow[];
+    staff: { id: number; name: string }[];
+    options: { employee_id: number | null };
+}
+
+const SHIFT_STATES: Record<string, string> = { upcoming: 'لم يبدأ', not_in_yet: 'لم تحضر بعد', on_shift: 'في الدوام', done: 'حضرت', no_checkout: 'لم تسجل انصرافًا', absent: 'غائبة', leave: 'إجازة', cancelled: 'ملغى' };
+
+/** الالتزام بالدوام (2026-12-09): each employee against her shifts, and her days when one is chosen. Numbers only. */
+export function StaffShiftsBody({ data }: { data: StaffShifts }) {
+    const sum = (k: keyof ShiftFigures) => data.summary.reduce((t, s) => t + Number(s[k]), 0);
+    return (
+        <>
+            <StatGrid>
+                <Figure label="أيام الحضور" value={number(sum('present_days'))} hint={`من ${number(sum('planned_days'))} يوم دوام`} metricKey="days" />
+                <Figure label="مرات التأخير" value={number(sum('late_count'))} hint={`${number(sum('late_minutes'))} دقيقة`} icon={Hourglass} tone="amber" />
+                <Figure label="الخروج المبكر" value={number(sum('early_count'))} hint={`${number(sum('early_minutes'))} دقيقة`} icon={Clock} tone="amber" />
+                <Figure label="أيام الغياب" value={number(sum('absent_days'))} icon={XCircle} tone="red" />
+            </StatGrid>
+            <TableCard className="mt-4" title="كل موظفة مقابل دوامها" subtitle="حتى اليوم. لا يُخصم شيء من الراتب." empty="لا دوام في هذه الفترة"
+                head={['الموظفة', 'الحضور', 'الغياب', 'الإجازات', 'التأخير', 'الخروج المبكر', 'الساعات', 'خارج الدوام']}>
+                {data.summary.map((s) => (
+                    <tr key={s.employee_id}>
+                        <td className="font-medium">{s.name}</td>
+                        <td className="num">{s.present_days} / {s.planned_days}</td>
+                        <td>{s.absent_days ? <Badge tone="red">{s.absent_days}</Badge> : <span className="text-muted">—</span>}</td>
+                        <td className="num">{s.leave_days || '—'}</td>
+                        <td>{s.late_count ? <Badge tone="amber">{s.late_count} · {s.late_minutes} د</Badge> : <span className="text-muted">—</span>}</td>
+                        <td>{s.early_count ? <Badge tone="amber">{s.early_count} · {s.early_minutes} د</Badge> : <span className="text-muted">—</span>}</td>
+                        <td className="num">{number(s.worked_hours, 1)} / {number(s.planned_hours, 1)}</td>
+                        <td className="num">{number(s.outside_hours, 1)}</td>
+                    </tr>
+                ))}
+            </TableCard>
+            {data.days.length > 0 && (
+                <TableCard className="mt-4" title="الأيام" empty="لا أيام" head={['التاريخ', 'الفترة', 'المخطط', 'الحضور', 'الانصراف', 'الحالة']}>
+                    {data.days.map((d, i) => (
+                        <tr key={i}>
+                            <td>{date(d.date)}</td>
+                            <td>{d.shift}</td>
+                            <td className="num">{d.planned}</td>
+                            <td className="num">{d.in ?? '—'}</td>
+                            <td className="num">{d.out ?? '—'}</td>
+                            <td>
+                                <Badge tone={d.state === 'absent' ? 'red' : d.late || d.early ? 'amber' : d.state === 'leave' ? 'violet' : 'green'}>
+                                    {SHIFT_STATES[d.state] ?? d.state}{d.late ? ` · متأخرة ${d.late} د` : ''}{d.early ? ` · خرجت مبكرًا ${d.early} د` : ''}
+                                </Badge>
+                            </td>
+                        </tr>
+                    ))}
+                </TableCard>
+            )}
+        </>
+    );
+}

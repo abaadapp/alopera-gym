@@ -55,6 +55,7 @@ final class ReportCatalog
         'trainers' => ['reports.view'],
         'checkins' => ['checkin.view'],
         'staff-attendance' => ['staff_attendance.view'],
+        'staff-shifts' => ['staff_shifts.view'],
         // Salary figures: payroll.reports holds only with payroll.salaries (PermissionRegistry::REQUIRES).
         'payroll' => ['payroll.salaries', 'payroll.reports'],
         'payouts' => ['payroll.salaries', 'payroll.reports'],
@@ -134,6 +135,8 @@ final class ReportCatalog
                 'desc' => 'مرات الدخول المسموحة والمرفوضة وأسباب الرفض، والمشتركين الذين حضروا، حسب اليوم والساعة وطريقة الدخول.'] + $period,
             ['key' => 'staff-attendance', 'category' => 'attendance', 'title' => 'حضور الموظفين', 'icon' => 'clock', 'class' => Reports\StaffAttendanceReport::class,
                 'desc' => 'أيام الحضور وساعات العمل لكل موظف من البصمة والتسجيل اليدوي، ومن لم يسجّل انصرافه.'] + $period,
+            ['key' => 'staff-shifts', 'category' => 'attendance', 'title' => 'الالتزام بالدوام', 'icon' => 'clock', 'class' => Reports\StaffShiftsReport::class,
+                'desc' => 'لكل موظفة مقابل فترات دوامها: الحضور والغياب والإجازات، ومرات التأخير والخروج المبكر بدقائقها، والساعات. أرقام فقط، لا خصم.'] + ['compare' => false] + $period,
 
             ['key' => 'payroll', 'category' => 'payroll', 'title' => 'مسيرات الرواتب', 'icon' => 'briefcase', 'class' => Reports\PayrollReport::class,
                 'desc' => 'مسيرات أشهر الفترة: الاستحقاقات والخصومات والصافي والمصروف والمتبقي، وكشف رواتب كل مسيرة.'] + ['preset' => 'year'] + $period,

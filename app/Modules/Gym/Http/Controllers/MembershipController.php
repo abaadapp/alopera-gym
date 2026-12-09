@@ -22,6 +22,7 @@ use App\Modules\Gym\Services\CouponService;
 use App\Modules\Gym\Services\MembershipCheckouts;
 use App\Modules\Gym\Services\MembershipService;
 use App\Modules\Gym\Services\PaidSales;
+use App\Modules\Payments\Services\OnlinePaymentService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -214,6 +215,10 @@ class MembershipController extends Controller
 
         // Paying from afar: nothing is sold now. The link sells it, invoice and all, when Paymob confirms the money.
         if ($data['payment_method'] === 'link') {
+            // Only while online payment works: the form offers no link otherwise, and a link sent then opens no page (RCP-11).
+            if (! app(OnlinePaymentService::class)->available()) {
+                throw new BusinessRuleException('sale.link_off', 'الدفع الإلكتروني غير مفعّل، فلا يُرسل رابط دفع. اختاري طريقة دفع أخرى.', 'payment_method');
+            }
             $checkout = app(MembershipCheckouts::class)->open($member, $plan, $data['mode'] === 'renewal' ? Membership::KIND_RENEWAL : Membership::KIND_NEW, 'link',
                 $options['coupon_code'] ?? null, Arr::except($options, ['coupon_code']));
 
@@ -244,10 +249,14 @@ class MembershipController extends Controller
             throw ValidationException::withMessages(['ends_on' => 'مدة التجميد أطول من سنة.']);
         }
         $m = $this->service->freeze($membership, $days, $data['reason'] ?? null, null, $start);
+        // Left without a return date, a freeze takes the days the plan still allows and ends by itself on its planned
+        // day (MembershipService::freeze); only a plan without a limit leaves it to be resumed by hand (RCP-08).
+        $back = $m->freezes()->latest('id')->value('planned_end_on');
+        $back = $back ? CarbonImmutable::parse($back)->toDateString() : null;
 
         return back()->with('success', $m->status === Membership::FROZEN
-            ? 'تم تجميد العضوية'.($days ? " لمدة {$days} يومًا؛ تُستأنف تلقائيًا ويُمدَّد انتهاؤها." : '؛ تُستأنف يدويًا ويُمدَّد انتهاؤها بعدد الأيام.')
-            : 'جُدول التجميد من '.$start->toDateString().'؛ تبقى العضوية نشطة حتى ذلك اليوم.');
+            ? 'تم تجميد العضوية'.($back ? ' لمدة '.(int) $start->diffInDays(CarbonImmutable::parse($back)).' يومًا؛ تُستأنف تلقائيًا في '.$back.' ويُمدَّد انتهاؤها بعدد أيام التجميد.' : '؛ تُستأنف يدويًا ويُمدَّد انتهاؤها بعدد الأيام.')
+            : 'جُدول التجميد من '.$start->toDateString().($back ? ' حتى '.$back : '').'؛ تبقى العضوية نشطة حتى ذلك اليوم.');
     }
 
     public function cancelFreeze(Membership $membership): RedirectResponse

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useForm } from '@inertiajs/react';
-import { AlertCircle, CreditCard, Info } from 'lucide-react';
+import { AlertCircle, CreditCard, Info, Store } from 'lucide-react';
 import PortalLayout from '@/Layouts/PortalLayout';
 import type { SiteInfo } from '@/Layouts/SiteLayout';
 import { Button, Field, Input } from '@/Components/ui';
@@ -16,9 +16,11 @@ interface Props {
     plans: PlanData[];
     current: MembershipData | null;
     hasPending: boolean;
+    /** Without online payment nothing is sold here: she renews at the desk, said before any form (WEB-02). */
+    onlinePayments: boolean;
 }
 
-export default function Renew({ site, seo, plans, current, hasPending }: Props) {
+export default function Renew({ site, seo, plans, current, hasPending, onlinePayments }: Props) {
     const currency = useCurrency();
     const t = useT();
     const [showCoupon, setShowCoupon] = useState(false);
@@ -47,6 +49,18 @@ export default function Renew({ site, seo, plans, current, hasPending }: Props) 
                     <p className="flex items-center gap-2 text-sm text-amber-800"><AlertCircle className="size-5" /> {t('لديك طلب اشتراك بانتظار الدفع. أكمل دفعه أولًا.')}</p>
                     <Link href={route('portal.invoices')} className="rounded-full bg-amber-500 px-4 py-2 text-sm font-medium text-white hover:bg-amber-600">{t('الذهاب للفواتير')}</Link>
                 </div>
+            ) : !onlinePayments ? (
+                <>
+                    <p className="mb-4 flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+                        <Store className="mt-0.5 size-4 shrink-0" />
+                        {t('الدفع الإلكتروني غير متاح حاليًا. جدّدي اشتراكك في الاستقبال.')}
+                    </p>
+                    <div className="grid gap-5 pt-3 sm:grid-cols-2">
+                        {plans.map((p) => (
+                            <PlanCard key={p.id} plan={p} currency={currency} />
+                        ))}
+                    </div>
+                </>
             ) : (
                 <form onSubmit={submit}>
                     <p className="mb-4 flex items-start gap-2 rounded-2xl bg-brand-50/70 p-4 text-sm text-brand-900">

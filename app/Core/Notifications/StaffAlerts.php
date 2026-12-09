@@ -49,6 +49,7 @@ use Illuminate\Database\Eloquent\Model;
  * | memberships ending within 7 days (daily)| memberships.view                      | —                                |
  * | an integration error (once a day)       | integrations.manage                   | the next successful check        |
  * | a contact-form message                  | website.manage                        | marked read                      |
+ * | a website sign-up paying at the desk    | memberships.sell, of her branch       | she is sold a membership         |
  * | a WhatsApp message (once a day per chat)| whoever may see the chat               | the chat is opened               |
  * | a finance record not in the books       | accounting.view, of its branch        | it reaches the books (the sync)  |
  * | a timetable class left out: its trainer | classes.manage, of the slot's branch  | —                                |
@@ -189,6 +190,25 @@ final class StaffAlerts
     {
         $this->notifier->notify('website.manage', 'contact:'.$message->id, 'contact',
             'رسالة جديدة من '.$message->name.' عبر نموذج التواصل', route('club.website.messages'));
+    }
+
+    /**
+     * She signed up on the website (or from the WhatsApp assistant's link) and pays at the desk (WEB-01): nothing is sold
+     * until she pays, so whoever sells memberships is told who she is and what she chose. Handled once she is sold one
+     * (websiteSignupSold). The reception screen lists such sign-ups too (ReceptionController).
+     */
+    public function websiteSignup(Member $member, string $plan, ?string $coupon = null): void
+    {
+        $this->notifier->notify('memberships.sell', 'website-signup:'.$member->id, 'membership',
+            'تسجيل من الموقع بانتظار الدفع في الاستقبال: '.$member->full_name.' — باقة «'.$plan.'»'.(filled($coupon) ? ' بكود الخصم '.$coupon : ''),
+            route('club.members.show', $member),
+            fn (User $u) => $this->branches->allows($u, $member->branch_id ? (int) $member->branch_id : null));
+    }
+
+    /** She was sold a membership: her sign-up no longer waits for the desk. */
+    public function websiteSignupSold(int $memberId): void
+    {
+        $this->notifier->resolve('website-signup:'.$memberId);
     }
 
     public function inbox(Conversation $conversation): void

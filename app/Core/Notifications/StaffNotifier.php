@@ -55,6 +55,24 @@ final class StaffNotifier
         ])->values()->all());
     }
 
+    /**
+     * One person's bell (2026-12-09: her own shift changed, a colleague asks her to swap, her request was decided): no
+     * permission is involved, only that this active user of the club gets it.
+     */
+    public function notifyUser(?int $userId, string $key, string $kind, string $text, ?string $url = null): int
+    {
+        $tenant = $this->tenants->get();
+        if (! $tenant || ! $userId || ! $this->staff($tenant->id)->contains('id', $userId)) {
+            return 0;
+        }
+        $now = now();
+
+        return StaffNotification::query()->insertOrIgnore([[
+            'tenant_id' => $tenant->id, 'user_id' => $userId, 'key' => mb_substr($key, 0, 120), 'kind' => $kind,
+            'text' => mb_substr($text, 0, 300), 'url' => $url, 'created_at' => $now, 'updated_at' => $now,
+        ]]);
+    }
+
     /** The event was handled: mark it read for everyone who got it. A key ending in «*» matches a prefix. */
     public function resolve(string $key): void
     {

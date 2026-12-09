@@ -13,6 +13,8 @@ use Illuminate\Support\Facades\Schedule;
 
 Schedule::command('gym:daily-memberships')->dailyAt('00:10')->withoutOverlapping(120)->onOneServer();
 Schedule::command('gym:sessions')->hourly()->withoutOverlapping(55)->onOneServer();
+// The staff roster's coming days, from the weekly roster (2026-12-09).
+Schedule::command('gym:shift-days')->dailyAt('00:20')->withoutOverlapping(60)->onOneServer();
 // Hourly: each club's WhatsApp reminders go out at the hour it set (10:00 unless changed).
 Schedule::command('gym:send-reminders --due')->hourly()->withoutOverlapping(55)->onOneServer();
 Schedule::command('finance:remind-dues')->dailyAt('10:30')->withoutOverlapping(120)->onOneServer();
