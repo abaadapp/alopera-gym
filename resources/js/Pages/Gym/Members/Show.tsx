@@ -38,16 +38,17 @@ interface MembershipItem {
     sessions_total: number | null;
     sessions_used: number;
     sessions_left: number | null;
-    total: string;
-    discount: string;
-    credit_applied: string;
+    /** The price, discount, credit and invoice: only to whoever sells memberships or sees the invoices (seesMoney). */
+    total?: string;
+    discount?: string;
+    credit_applied?: string;
     freeze_days_used: number;
     freezes_count: number;
     freeze_allowed: boolean;
     max_freeze_days: number;
     max_freezes?: number;
     freezes?: FreezeItem[];
-    invoice_id: number | null;
+    invoice_id?: number | null;
     /** False when the invoice is another branch's and this user is tied to a branch. */
     invoice_reachable: boolean;
     cancel_reason: string | null;
@@ -110,7 +111,8 @@ interface MemberDetail {
     branch: string | null;
     has_portal_access: boolean;
     qr_token: string | null;
-    balance: string;
+    /** What she owes: only with invoices.view. */
+    balance?: string;
 }
 
 type LoyaltyData = { enabled: false } | {
@@ -120,6 +122,8 @@ type LoyaltyData = { enabled: false } | {
 };
 
 interface Props {
+    /** Whether what members paid reaches this user (selling memberships or the invoices): not a view-only trainer. */
+    seesMoney: boolean;
     member: MemberDetail;
     memberships: MembershipItem[];
     events: { type: string; data: Record<string, unknown> | null; user: string | null; at: string; membership_id: number }[];
@@ -265,7 +269,7 @@ export default function MemberShow(props: Props) {
 
             <StatGrid className="mb-6">
                 <StatCard label="العضوية الحالية" value={current ? dayCount(current.days_left) : '—'} hint={current ? `${current.plan} · حتى ${date(current.ends_on)}` : hasPending ? 'طلب بانتظار الدفع' : 'لا عضوية سارية'} icon={<CalendarPlus />} tone={current ? 'green' : 'gray'} />
-                {can('invoices.view') ? (
+                {member.balance !== undefined ? (
                     <StatCard label="الرصيد المستحق" value={money(member.balance, currency)} icon={<Wallet />} tone={Number(member.balance) > 0 ? 'red' : 'green'} />
                 ) : (
                     <StatCard label="الحالة" value={personLabel} icon={<UserRound />} tone={personTone === 'green' ? 'green' : 'gray'} />
@@ -428,11 +432,13 @@ function MembershipsTab({ memberships, events, plans, member, onSell }: Props & 
                                         {['active', 'frozen'].includes(m.status) && <> · متبقٍ <span className="num">{dayCount(m.days_left)}</span></>}
                                     </p>
                                 </div>
-                                <div className="text-end">
-                                    <p className="font-semibold num">{money(m.total, currency)}</p>
-                                    {Number(m.discount) > 0 && <p className="text-xs text-muted">خصم <span className="num">{money(m.discount, currency)}</span></p>}
-                                    {Number(m.credit_applied) > 0 && <p className="text-xs text-muted">رصيد مستخدم <span className="num">{money(m.credit_applied, currency)}</span></p>}
-                                </div>
+                                {m.total !== undefined && (
+                                    <div className="text-end">
+                                        <p className="font-semibold num">{money(m.total, currency)}</p>
+                                        {Number(m.discount) > 0 && <p className="text-xs text-muted">خصم <span className="num">{money(m.discount ?? 0, currency)}</span></p>}
+                                        {Number(m.credit_applied) > 0 && <p className="text-xs text-muted">رصيد مستخدم <span className="num">{money(m.credit_applied ?? 0, currency)}</span></p>}
+                                    </div>
+                                )}
                             </div>
 
                             {m.sessions_total !== null && (

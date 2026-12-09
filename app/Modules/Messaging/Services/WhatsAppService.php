@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Modules\Finance\Models\Invoice;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Messaging\Gateways\GatewayResult;
+use App\Modules\Messaging\Gateways\MetaCloudGateway;
 use App\Modules\Messaging\Gateways\WhatsAppGateway;
 use App\Modules\Messaging\Jobs\SendWhatsAppMessage;
 use App\Modules\Messaging\Models\Attachment;
@@ -83,6 +84,17 @@ final class WhatsAppService
     public function enabled(): bool
     {
         return (bool) $this->integration()?->is_enabled;
+    }
+
+    /**
+     * Switched on and holding the keys sending needs (MetaCloudGateway::hasKeys). What starts sending to many at once (a
+     * campaign) asks this, not enabled(): a switch on without the Phone number ID or the token sends nothing.
+     */
+    public function ready(): bool
+    {
+        $integration = $this->integration();
+
+        return $integration !== null && $integration->is_enabled && MetaCloudGateway::hasKeys($integration);
     }
 
     /**

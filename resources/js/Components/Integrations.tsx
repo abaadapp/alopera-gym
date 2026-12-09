@@ -177,7 +177,10 @@ export function KeysForm({ provider, integration, fields, modeHint, extra, vendo
     return (
         <form onSubmit={submit} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
-                <Toggle checked={form.data.is_enabled} onChange={(v) => form.setData('is_enabled', v)} label="تفعيل" hint="المتوقف لا يُستخدم في أي عملية، وتبقى مفاتيحه محفوظة" />
+                <div>
+                    <Toggle checked={form.data.is_enabled} onChange={(v) => form.setData('is_enabled', v)} label="تفعيل" hint="المتوقف لا يُستخدم في أي عملية، وتبقى مفاتيحه محفوظة" />
+                    {errors.is_enabled && <p className="mt-1 text-xs font-medium text-red-600">{errors.is_enabled}</p>}
+                </div>
                 <Field label="الوضع" error={errors.mode} hint={modeHint}>
                     <Select value={form.data.mode} onChange={(e) => form.setData('mode', e.target.value)}>
                         <option value="test">اختبار</option>
