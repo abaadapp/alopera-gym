@@ -4,6 +4,8 @@ namespace App\Console\Commands;
 
 use App\Core\Demo\DemoMirror;
 use App\Core\Tenancy\HomeGym;
+use App\Core\Tenancy\TenantContext;
+use App\Modules\Gym\Services\Shifts\RosterService;
 use Illuminate\Console\Command;
 
 /**
@@ -16,7 +18,7 @@ class SyncDemoClub extends Command
 
     protected $description = 'Copy the gym\'s setup (settings, website, plans, prices, products, templates) to the demo club';
 
-    public function handle(DemoMirror $mirror): int
+    public function handle(DemoMirror $mirror, TenantContext $tenants): int
     {
         $gym = HomeGym::tenant();
         $demo = HomeGym::demo();
@@ -27,6 +29,12 @@ class SyncDemoClub extends Command
         }
 
         $changed = $mirror->sync($gym, $demo);
+        // The demo has no scheduled jobs of its own (ForEachTenant serves the gym alone): its roster's days ahead are
+        // kept here, as gym:shift-days keeps the gym's.
+        $tenants->run($demo, function () {
+            $roster = app(RosterService::class);
+            $roster->generate(RosterService::today(), $roster->horizonEnd(RosterService::today()));
+        });
         $this->info($changed === [] ? 'The demo club is in step with the gym.' : 'Copied to the demo club: '.collect($changed)->map(fn ($n, $t) => "{$t} {$n}")->implode(', '));
 
         return self::SUCCESS;

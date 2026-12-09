@@ -1,0 +1,185 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Core\Tenancy\TenantContext;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Modules\Gym\Models\Shift;
+use App\Modules\Gym\Models\ShiftDay;
+use App\Modules\Gym\Models\ShiftPattern;
+use App\Modules\Gym\Models\ShiftRequest;
+use App\Modules\Gym\Models\StaffAttendance;
+use App\Modules\Gym\Models\Trainer;
+use App\Modules\Payroll\Models\Employee;
+use App\Modules\Payroll\Models\JobTitle;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Hash;
+use Tests\Concerns\BuildsClubs;
+use Tests\TestCase;
+
+/**
+ * The gym's staff in the demo club (owner's decision, 2026-12-09): each employee gets her own account there, by her
+ * name and with her role, to try her own panel on made-up data and find what is wrong or missing. Nothing private is
+ * copied (no salary, phone, ID or bank), and the gym's rows are never touched. The demo also shows shifts, the roster,
+ * requests and attendance by employee file.
+ */
+class DemoStaffTest extends TestCase
+{
+    use BuildsClubs, RefreshDatabase;
+
+    /** @return array{0: Tenant, 1: array<string, Employee>} */
+    private function gymWithStaff(): array
+    {
+        $gym = $this->club('Alopera');
+        config(['gym.home_club' => $gym->slug, 'gym.demo_club' => 'demo']);
+        $hind = $this->staff($gym, 'reception', ['name' => 'هند', 'email' => 'Hind.R@aloperagym.om']);
+        $reem = $this->staff($gym, 'trainer', ['name' => 'ريم', 'email' => 'reem@gmail.com']);
+        $files = $this->asTenant($gym, function () use ($gym, $hind, $reem) {
+            JobTitle::ensureDefaults();
+            $title = fn (string $name) => JobTitle::where('name', $name)->value('id');
+            $file = fn (string $name, ?User $account, string $job, string $status = 'active') => Employee::create([
+                'name' => $name, 'user_id' => $account?->id, 'job_title_id' => $title($job), 'basic_salary' => '777.000', 'status' => $status,
+                'payment_method' => 'bank', 'bank_name' => 'بنك حقيقي', 'iban' => 'OM810180000001299123456', 'phone' => '96899112233', 'email' => 'private@gmail.com',
+            ]);
+
+            return [
+                'هند' => $file('هند', $hind, 'موظف استقبال'),
+                'ريم' => $file('ريم', $reem, 'مدرب'),
+                'سعاد' => $file('سعاد', null, 'موظف استقبال'),
+                'صفية' => $file('صفية', null, 'عامل نظافة'),
+                'منى' => $file('منى', null, 'موظف استقبال', 'terminated'),
+                'المالكة' => $file('المالكة', $this->owner($gym), 'مدير النادي'),
+            ];
+        });
+
+        return [$gym, $files];
+    }
+
+    private function buildDemo(): Tenant
+    {
+        $code = Artisan::call('gym:demo', ['--email' => 'demo@demo-owner.om', '--password' => '12345678', '--members' => 20]);
+        $output = Artisan::output();
+        $this->assertSame(0, $code, $output);
+        $this->assertStringNotContainsString('SKIPPED', $output);
+        $this->assertMatchesRegularExpression('/shifts and roster\s+\| 4 shifts, \d+ roster lines, \d+ days, 2 requests/', $output);
+
+        return Tenant::where('slug', 'demo')->sole();
+    }
+
+    /** @return array<string, array{name: string, role: string, password: string}> by email, from the command's table */
+    private function printed(string $output): array
+    {
+        $rows = [];
+        foreach (explode("\n", $output) as $line) {
+            $cells = array_map('trim', explode('|', $line));
+            if (count($cells) >= 6 && str_contains($cells[3], '@')) {
+                $rows[$cells[3]] = ['name' => $cells[1], 'role' => $cells[2], 'password' => $cells[4]];
+            }
+        }
+
+        return $rows;
+    }
+
+    public function test_each_employee_gets_her_own_account_in_the_demo_and_signs_in_to_her_panel(): void
+    {
+        [$gym, $files] = $this->gymWithStaff();
+        $gymUsers = User::where('tenant_id', $gym->id)->count();
+        $demo = $this->buildDemo();
+
+        $code = Artisan::call('gym:demo-staff');
+        $output = Artisan::output();
+        $this->assertSame(0, $code, $output);
+        $printed = $this->printed($output);
+
+        $this->assertSame(['hind.r@demo.aloperagym.om', 'reem@demo.aloperagym.om', 'staff'.$files['سعاد']->id.'@demo.aloperagym.om'], array_keys($printed));
+        $this->assertSame('هند', $printed['hind.r@demo.aloperagym.om']['name']);
+
+        $this->asTenant($demo, function () use ($printed) {
+            $roleOf = fn (string $email) => User::where('email', $email)->sole()->role->key;
+            $this->assertSame('reception', $roleOf('hind.r@demo.aloperagym.om'));
+            $this->assertSame('trainer', $roleOf('reem@demo.aloperagym.om'));
+            $this->assertSame('reception', $roleOf(array_keys($printed)[2]));
+
+            // Her file in the demo, linked to her account, with nothing private of the real one.
+            $hind = Employee::where('name', 'هند')->sole();
+            $this->assertSame(User::where('email', 'hind.r@demo.aloperagym.om')->value('id'), $hind->user_id);
+            $this->assertNotSame('777.000', (string) $hind->basic_salary);
+            $this->assertNull($hind->iban);
+            $this->assertNull($hind->email);
+            $this->assertNotSame('96899112233', $hind->phone);
+            $this->assertSame('موظف استقبال', $hind->jobTitle?->name);
+
+            // A job with no panel: a file only. An ended service and the owner: not copied.
+            $this->assertNull(Employee::where('name', 'صفية')->sole()->user_id);
+            $this->assertSame(0, Employee::whereIn('name', ['منى', 'المالكة'])->count());
+
+            // The trainer has classes to look at: she takes over one of the made-up trainers.
+            $this->assertSame('ريم', Trainer::where('user_id', User::where('email', 'reem@demo.aloperagym.om')->value('id'))->sole()->name);
+
+            // Everyone copied is on the weekly roster, with days ahead.
+            foreach (['هند', 'سعاد', 'صفية'] as $name) {
+                $file = Employee::where('name', $name)->sole();
+                $this->assertTrue(ShiftPattern::where('employee_id', $file->id)->exists(), $name);
+                $this->assertTrue(ShiftDay::where('employee_id', $file->id)->whereDate('date', '>', today())->exists(), $name);
+            }
+        });
+
+        // The gym itself is untouched.
+        $this->assertSame($gymUsers, User::where('tenant_id', $gym->id)->count());
+
+        // She signs in with the password printed for her and sees the demo club's panel.
+        $this->post(route('login'), ['email' => 'hind.r@demo.aloperagym.om', 'password' => $printed['hind.r@demo.aloperagym.om']['password']])->assertRedirect();
+        $this->assertAuthenticatedAs(User::where('email', 'hind.r@demo.aloperagym.om')->sole());
+        $this->followingRedirects()->get(route('club.dashboard'))->assertOk();
+    }
+
+    public function test_running_it_again_keeps_the_passwords_unless_asked_to_reset_them(): void
+    {
+        $this->gymWithStaff();
+        $this->buildDemo();
+        Artisan::call('gym:demo-staff');
+        $first = $this->printed(Artisan::output())['hind.r@demo.aloperagym.om']['password'];
+
+        $this->assertSame(0, Artisan::call('gym:demo-staff'));
+        $this->assertSame('(كما هي)', $this->printed(Artisan::output())['hind.r@demo.aloperagym.om']['password']);
+        $this->assertTrue(Hash::check($first, User::where('email', 'hind.r@demo.aloperagym.om')->sole()->password));
+        $this->assertSame(1, User::where('email', 'hind.r@demo.aloperagym.om')->count());
+
+        $this->assertSame(0, Artisan::call('gym:demo-staff', ['--reset-passwords' => true]));
+        $second = $this->printed(Artisan::output())['hind.r@demo.aloperagym.om']['password'];
+        $this->assertNotSame($first, $second);
+        $this->assertTrue(Hash::check($second, User::where('email', 'hind.r@demo.aloperagym.om')->sole()->password));
+    }
+
+    public function test_it_refuses_without_a_demo_club(): void
+    {
+        $this->gymWithStaff();
+
+        $this->assertSame(1, Artisan::call('gym:demo-staff'));
+        $this->assertSame(0, Tenant::where('slug', 'demo')->count());
+    }
+
+    public function test_the_demo_shows_shifts_the_roster_requests_and_attendance_by_file(): void
+    {
+        $this->gymWithStaff();
+        $demo = $this->buildDemo();
+
+        $this->asTenant($demo, function () {
+            $this->assertGreaterThanOrEqual(2, Shift::count());
+            $this->assertTrue(ShiftDay::whereDate('date', '<', today())->exists());
+            $this->assertTrue(ShiftDay::whereDate('date', '>', today()->addDays(7))->exists());
+            $this->assertTrue(ShiftRequest::where('status', ShiftRequest::PENDING)->exists());
+            $this->assertGreaterThan(0, StaffAttendance::count());
+            $this->assertSame(0, StaffAttendance::whereNull('employee_id')->count());
+            // The made-up staff accounts each have their file.
+            $this->assertSame(0, User::where('tenant_id', app(TenantContext::class)->id())->whereDoesntHave('employee')->whereHas('role', fn ($q) => $q->where('key', '!=', 'owner'))->count());
+        });
+
+        // The demo sync keeps the roster's days ahead (the demo has no scheduled jobs of its own).
+        $this->asTenant($demo, fn () => ShiftDay::whereDate('date', '>', today()->addDays(3))->delete());
+        Artisan::call('gym:demo-sync');
+        $this->asTenant($demo, fn () => $this->assertTrue(ShiftDay::whereDate('date', '>', today()->addDays(7))->exists()));
+    }
+}
