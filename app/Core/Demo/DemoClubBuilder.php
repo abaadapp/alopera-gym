@@ -35,6 +35,10 @@ use App\Modules\Gym\Models\Program;
 use App\Modules\Gym\Models\PtPackage;
 use App\Modules\Gym\Models\PtSession;
 use App\Modules\Gym\Models\PtSubscription;
+use App\Modules\Gym\Models\Shift;
+use App\Modules\Gym\Models\ShiftDay;
+use App\Modules\Gym\Models\ShiftPattern;
+use App\Modules\Gym\Models\ShiftRequest;
 use App\Modules\Gym\Models\StaffAttendance;
 use App\Modules\Gym\Models\Trainer;
 use App\Modules\Gym\Services\BookingService;
@@ -43,6 +47,8 @@ use App\Modules\Gym\Services\MemberService;
 use App\Modules\Gym\Services\MembershipService;
 use App\Modules\Gym\Services\PtService;
 use App\Modules\Gym\Services\ScheduleService;
+use App\Modules\Gym\Services\Shifts\RosterService;
+use App\Modules\Gym\Services\Shifts\ShiftRequestService;
 use App\Modules\Inventory\Models\Product;
 use App\Modules\Inventory\Models\ProductCategory;
 use App\Modules\Inventory\Models\PurchaseOrder;
@@ -71,13 +77,15 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
  * Fills the demo club (php artisan gym:demo) with made-up data on every screen: staff, two branches, programs,
  * trainers, plans, a timetable, a few hundred members with history, class attendance, check-ins, PT, point of sale,
  * purchasing and stock, expenses, cash shifts, credit notes, payment links, gifts, payroll, documents, WhatsApp
- * conversations and campaigns, and the website.
+ * conversations and campaigns, the website, and staff shifts: the weekly roster, its days, requests and attendance by
+ * employee file (2026-12-09). The gym's own staff are added after the build by `gym:demo-staff` (DemoStaff).
  *
  * It runs in production (inside the demo club only), so it uses no Faker (a development package) and never sends
  * anything: the demo club has no WhatsApp or payment integration, members have no email, and the staff accounts other
@@ -170,6 +178,7 @@ final class DemoClubBuilder
                 $this->part('credit notes', fn () => $this->creditNotes());
                 $this->part('gifts', fn () => $this->gifts());
                 $this->part('payroll', fn () => $this->payroll());
+                $this->part('shifts and roster', fn () => $this->shifts());
                 $this->part('documents', fn () => $this->documents());
                 $this->part('staff attendance', fn () => $this->staffAttendance());
                 $this->part('conversations', fn () => $this->conversations());
@@ -923,20 +932,25 @@ final class DemoClubBuilder
         JobTitle::ensureDefaults();
         $titles = JobTitle::pluck('id', 'name');
         $rows = [
-            ['ليلى البلوشية', 'مدير النادي', 900, [['name' => 'بدل سكن', 'amount' => 150]], 'main'],
-            ['هند الحارثية', 'موظف استقبال', 380, [['name' => 'بدل نقل', 'amount' => 40]], 'main'],
-            ['أسيل الكندية', 'موظف استقبال', 360, [['name' => 'بدل نقل', 'amount' => 40]], 'second'],
-            ['سلمى الرواحية', 'محاسب', 650, [], 'main'],
-            ['الكوتش ريم', 'مدرب', 550, [['name' => 'عمولة تدريب شخصي', 'amount' => 80]], 'main'],
-            ['الكوتش دانة', 'مدرب', 520, [], 'main'],
-            ['الكوتش نوف', 'مدرب', 500, [], 'second'],
-            ['الكوتش شهد', 'مدرب', 600, [['name' => 'عمولة تدريب شخصي', 'amount' => 120]], 'main'],
-            ['الكوتش جود', 'مدرب', 480, [], 'second'],
-            ['فاطمة', 'عامل نظافة', 220, [], 'main'],
-            ['جميلة', 'عامل نظافة', 220, [], 'second'],
+            ['ليلى البلوشية', 'مدير النادي', 900, [['name' => 'بدل سكن', 'amount' => 150]], 'main', 'manager'],
+            ['هند الحارثية', 'موظف استقبال', 380, [['name' => 'بدل نقل', 'amount' => 40]], 'main', 'reception'],
+            ['أسيل الكندية', 'موظف استقبال', 360, [['name' => 'بدل نقل', 'amount' => 40]], 'second', 'reception2'],
+            ['سلمى الرواحية', 'محاسب', 650, [], 'main', 'finance'],
+            ['نورة الفارسية', 'موظف استقبال', 360, [], 'main', 'cashier'],
+            ['الكوتش ريم', 'مدرب', 550, [['name' => 'عمولة تدريب شخصي', 'amount' => 80]], 'main', 'trainer1'],
+            ['الكوتش دانة', 'مدرب', 520, [], 'main', 'trainer2'],
+            ['الكوتش نوف', 'مدرب', 500, [], 'second', 'trainer3'],
+            ['الكوتش شهد', 'مدرب', 600, [['name' => 'عمولة تدريب شخصي', 'amount' => 120]], 'main', null],
+            ['الكوتش جود', 'مدرب', 480, [], 'second', null],
+            ['فاطمة', 'عامل نظافة', 220, [], 'main', null],
+            ['جميلة', 'عامل نظافة', 220, [], 'second', null],
         ];
-        foreach ($rows as $k => [$name, $title, $salary, $allowances, $branch]) {
+        // Each made-up account has its file (attendance, shifts and «دوامي» go by file), and a coach's file her trainer.
+        $accounts = collect($this->staff)->keyBy(fn (User $u) => Str::before($u->email, '@'));
+        $coaches = collect($this->trainers)->keyBy('name');
+        foreach ($rows as $k => [$name, $title, $salary, $allowances, $branch, $account]) {
             Employee::create(['name' => $name, 'job_title_id' => $titles[$title] ?? null, 'branch_id' => $this->branches[$branch]->id, 'phone' => $this->nextPhone(),
+                'user_id' => $account ? $accounts->get($account)?->id : null, 'trainer_id' => $coaches->get($name)?->id,
                 'hired_at' => today()->subMonths(8 + $k)->toDateString(), 'basic_salary' => $salary, 'allowances' => $allowances, 'payment_method' => 'bank', 'bank_name' => 'بنك مسقط']);
         }
 
@@ -953,6 +967,74 @@ final class DemoClubBuilder
         }
 
         return count($rows).' employees, '.$runs.' payroll runs, all paid';
+    }
+
+    /**
+     * Shifts (2026-12-09): a morning and an evening shift in each branch, the weekly roster from three weeks back (Friday
+     * off, one Saturday in three), its days up to the end of next month, and requests waiting: an emergency change for
+     * management, a swap waiting for the colleague.
+     */
+    private function shifts(): string
+    {
+        $shifts = [];
+        foreach ($this->branches as $key => $branch) {
+            $shifts[$key] = [
+                Shift::create(['branch_id' => $branch->id, 'name' => 'صباحي', 'kind' => Shift::WORK, 'starts_at' => '06:00', 'ends_at' => '14:00', 'color' => '#0ea5e9', 'sort' => 1]),
+                Shift::create(['branch_id' => $branch->id, 'name' => 'مسائي', 'kind' => Shift::WORK, 'starts_at' => '14:00', 'ends_at' => '22:00', 'color' => '#a855f7', 'sort' => 2]),
+            ];
+        }
+
+        $from = RosterService::today()->subDays(21);
+        $lines = 0;
+        foreach ($this->branches as $key => $branch) {
+            $people = Employee::where('branch_id', $branch->id)->where('status', 'active')->orderBy('id')->get();
+            foreach ($people as $i => $employee) {
+                $lines += self::rosterLines($employee, $shifts[$key][$i % 2], $from, $i, $this->owner->id);
+            }
+        }
+        $roster = app(RosterService::class);
+        $days = $roster->generate($from, $roster->horizonEnd(RosterService::today()));
+
+        $requests = 0;
+        $service = app(ShiftRequestService::class);
+        $tomorrow = RosterService::today()->addDay()->toDateString();
+        $reception = Employee::with('user')->whereHas('user', fn ($q) => $q->whereIn('email', ['reception@demo.aloperagym.om', 'cashier@demo.aloperagym.om']))->orderBy('id')->get();
+        $dayOf = fn (Employee $e) => ShiftDay::where('employee_id', $e->id)->where('status', ShiftDay::WORK)->whereDate('date', '>', $tomorrow)->orderBy('date')->first();
+        foreach ([
+            function () use ($service, $reception, $dayOf) {
+                $day = $dayOf($reception[0]);
+                $leave = CarbonImmutable::parse((string) $day?->ends_at)->subHours(2)->format('H:i');
+                $service->create($reception[0], ['type' => ShiftRequest::EMERGENCY, 'shift_day_id' => $day?->id, 'change' => ['kind' => 'leave_at', 'time' => $leave], 'reason' => 'موعد في المستشفى'], $reception[0]->user);
+            },
+            fn () => $service->create($reception[1], ['type' => ShiftRequest::SWAP, 'shift_day_id' => $dayOf($reception[1])?->id, 'colleague_day_id' => $dayOf($reception[0])?->id, 'reason' => 'ظرف عائلي'], $reception[1]->user),
+        ] as $request) {
+            try {
+                $request();
+                $requests++;
+            } catch (Throwable $e) {
+                $refused[] = $e instanceof ValidationException ? collect($e->errors())->flatten()->first() : $e->getMessage();
+            }
+        }
+
+        return count($shifts) * 2 .' shifts, '.$lines.' roster lines, '.$days.' days, '.$requests.' requests'.(isset($refused) ? ' (refused: '.implode('; ', $refused).')' : '');
+    }
+
+    /**
+     * One employee on the weekly roster from $from: Sunday to Thursday, and one Saturday in three; Friday off. Used for
+     * the gym's own staff copied in later too (DemoStaff).
+     */
+    public static function rosterLines(Employee $employee, Shift $shift, CarbonImmutable $from, int $nth, ?int $by): int
+    {
+        $lines = 0;
+        foreach ([0, 1, 2, 3, 4, 6] as $weekday) {
+            if ($weekday === 6 && $nth % 3 !== 0) {
+                continue;
+            }
+            ShiftPattern::create(['shift_id' => $shift->id, 'employee_id' => $employee->id, 'weekday' => $weekday, 'effective_from' => $from->toDateString(), 'created_by' => $by]);
+            $lines++;
+        }
+
+        return $lines;
     }
 
     private function documents(): string
@@ -983,24 +1065,27 @@ final class DemoClubBuilder
         return $n.' documents';
     }
 
+    /**
+     * Attendance by employee file, following the roster's days: most on time, some a little late, some absent, today's
+     * morning still in; a few by hand. So the today board, «دوامي», the roster's statuses and the monthly sheet read real.
+     */
     private function staffAttendance(): string
     {
         $n = 0;
-        $people = array_values(array_filter($this->staff, fn (User $u) => ! str_starts_with($u->email, 'manager')));
-        for ($d = 30; $d >= 0; $d--) {
-            $day = CarbonImmutable::today()->subDays($d);
-            if ($day->dayOfWeek === 5) {
+        $today = RosterService::today();
+        $days = ShiftDay::with('employee:id,user_id')->where('status', ShiftDay::WORK)
+            ->whereDate('date', '>=', $today->subDays(14)->toDateString())->whereDate('date', '<=', $today->toDateString())->orderBy('date')->get();
+        foreach ($days as $day) {
+            $start = CarbonImmutable::parse($day->date->toDateString().' '.$day->starts_at, Shift::zone());
+            $end = CarbonImmutable::parse($day->date->toDateString().' '.$day->ends_at, Shift::zone());
+            if ($start->isFuture() || mt_rand(0, 11) === 0) {
                 continue;
             }
-            foreach ($people as $k => $user) {
-                if (mt_rand(0, 9) === 0) {
-                    continue;
-                }
-                $in = $day->setTime($k % 2 ? 14 : 6, mt_rand(0, 25));
-                $out = $d === 0 ? null : $in->addHours(8)->addMinutes(mt_rand(0, 40));
-                StaffAttendance::create(['user_id' => $user->id, 'employee_id' => $user->employee?->id, 'clock_in_at' => $in, 'clock_out_at' => $out, 'method' => mt_rand(0, 3) ? 'device' : 'manual', 'created_at' => $in, 'updated_at' => $out ?? $in]);
-                $n++;
-            }
+            $in = $start->addMinutes(mt_rand(0, 4) === 0 ? mt_rand(6, 35) : -mt_rand(0, 12));
+            $out = $end->isFuture() ? null : $end->addMinutes(mt_rand(-10, 25));
+            StaffAttendance::create(['employee_id' => $day->employee_id, 'user_id' => $day->employee?->user_id, 'branch_id' => $day->branch_id, 'clock_in_at' => $in, 'clock_out_at' => $out,
+                'method' => mt_rand(0, 4) ? 'device' : 'manual', 'created_at' => $in, 'updated_at' => $out ?? $in]);
+            $n++;
         }
 
         AccessDevice::forceCreate(['tenant_id' => $this->tenants->id(), 'branch_id' => $this->branches['main']->id, 'name' => 'بوابة المدخل الرئيسي', 'type' => 'turnstile',
