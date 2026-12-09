@@ -47,14 +47,18 @@ function parseLocal(value: string): Date {
     return new Date(value.replace(' ', 'T'));
 }
 
-export default function SessionShow({ session, bookings, trainers }: { session: Session; bookings: BookingRow[]; trainers: TeamOption[] }) {
+export default function SessionShow({ session, bookings, trainers, now }: { session: Session; bookings: BookingRow[]; trainers: TeamOption[]; now: string }) {
     const can = useCan();
     const [editOpen, setEditOpen] = useState(false);
     const [busy, setBusy] = useState<number | null>(null);
+    // The club's clock (the server's «now», Asia/Muscat) going on from when the page came, not the device's own:
+    // both times are read the same way, so a device in another time zone or with a wrong clock changes nothing.
+    const [skew] = useState(() => parseLocal(now).getTime() - Date.now());
+    const clubNow = Date.now() + skew;
     const scheduled = session.status === 'scheduled';
     const startsAt = parseLocal(session.starts_at);
-    const upcoming = startsAt.getTime() > Date.now();
-    const attendanceOpen = startsAt.getTime() - Date.now() <= 30 * 60 * 1000;
+    const upcoming = startsAt.getTime() > clubNow;
+    const attendanceOpen = startsAt.getTime() - clubNow <= 30 * 60 * 1000;
     const live = bookings.filter((b) => b.status !== 'cancelled');
     const cancelled = bookings.filter((b) => b.status === 'cancelled');
     const attended = live.filter((b) => b.status === 'attended').length;

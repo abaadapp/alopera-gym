@@ -2,6 +2,7 @@
 
 namespace App\Modules\Messaging\Services;
 
+use App\Core\Support\ClubTime;
 use App\Core\Support\Money;
 use App\Core\Tenancy\TenantContext;
 use App\Modules\Finance\Models\Invoice;
@@ -13,6 +14,7 @@ use App\Modules\Messaging\Models\MessageTemplate;
 use App\Modules\Payments\Models\PaymentLink;
 use App\Modules\Payments\Services\OnlinePaymentService;
 use App\Modules\Payments\Services\PaymentLinks;
+use Carbon\CarbonInterface;
 
 /**
  * Builds the values for each event and hands the message to WhatsAppService.
@@ -117,10 +119,14 @@ final class MemberNotifier
         ], $invoice, 'payment_failed:'.$intentId);
     }
 
-    public function classChanged(Booking $booking, string $change, int $version): void
+    /**
+     * The class named as she booked it — its day and time before the change ($bookedAt), as the session is already
+     * saved with the new ones — then what changed («الموعد الجديد …»).
+     */
+    public function classChanged(Booking $booking, string $change, int $version, ?CarbonInterface $bookedAt = null): void
     {
         $booking->loadMissing(['member', 'session.program']);
-        $this->whatsapp->queueTemplate($booking->member, 'class_changed', $this->base($booking->member) + $this->bookingValues($booking) + [
+        $this->whatsapp->queueTemplate($booking->member, 'class_changed', $this->base($booking->member) + $this->bookingValues($booking, $bookedAt) + [
             'change' => $change,
         ], $booking, 'class_changed:'.$booking->id.':'.$version);
     }
@@ -244,13 +250,19 @@ final class MemberNotifier
         ];
     }
 
-    /** @return array<string, string> */
-    private function bookingValues(Booking $booking): array
+    /**
+     * The class, its day and its time in Arabic in the club's time zone («الأربعاء 16 ديسمبر», «7:00 م»).
+     *
+     * @return array<string, string>
+     */
+    private function bookingValues(Booking $booking, ?CarbonInterface $at = null): array
     {
+        $at ??= $booking->session->starts_at;
+
         return [
             'class_name' => $booking->session->program->name,
-            'date' => $booking->session->starts_at->locale('ar')->translatedFormat('l j F'),
-            'time' => $booking->session->starts_at->format('g:i A'),
+            'date' => ClubTime::day($at),
+            'time' => ClubTime::clock($at),
         ];
     }
 
