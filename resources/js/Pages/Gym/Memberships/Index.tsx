@@ -18,8 +18,9 @@ interface Row {
     sessions_total: number | null;
     sessions_used: number;
     sessions_left: number | null;
-    total: string;
-    invoice_id: number | null;
+    /** Only to whoever sells memberships or sees the invoices (seesMoney): a view-only trainer gets neither. */
+    total?: string;
+    invoice_id?: number | null;
     member: { id: number; full_name: string; member_no: string; phone: string } | null;
 }
 
@@ -38,7 +39,7 @@ const FILTERS = [
  * العضويات on the panel's one list table: the status tabs (with their counts), the member search, the plan and kind, the
  * order and the page are in the address and read by the server; the files take the same filters.
  */
-export default function MembershipsIndex({ memberships, counts, plans, filters }: { memberships: Paginated<Row>; counts: Record<string, number>; plans: Option[]; filters: Record<string, string | undefined> }) {
+export default function MembershipsIndex({ memberships, counts, plans, filters, seesMoney }: { memberships: Paginated<Row>; counts: Record<string, number>; plans: Option[]; filters: Record<string, string | undefined>; seesMoney: boolean }) {
     const can = useCan();
     const currency = useCurrency();
     const exportParams = Object.fromEntries(Object.entries(filters).filter(([, v]) => v)) as Record<string, string>;
@@ -60,17 +61,17 @@ export default function MembershipsIndex({ memberships, counts, plans, filters }
         ? <Link href={route('club.invoices.show', m.invoice_id)} className="text-sm font-medium text-[#1d4ed8] hover:underline">تحصيل</Link>
         : null);
 
-    const columns: Column<Row>[] = [
+    const columns: Column<Row>[] = ([
         { key: 'member', header: 'المشترك', cell: (m) => <Member m={m} /> },
         { key: 'plan', header: 'الباقة', cell: (m) => m.plan },
         { key: 'kind', header: 'النوع', cell: (m) => <span className="text-xs text-muted">{membershipKind[m.kind] ?? m.kind}</span> },
         { key: 'ends_on', header: 'الفترة', cell: (m) => <span className="whitespace-nowrap text-xs">{date(m.starts_on)} ← {date(m.ends_on)}</span> },
         { key: 'left', header: 'المتبقي', cell: (m) => <Left m={m} /> },
         { key: 'sessions', header: 'الحصص', cell: (m) => <span className="num text-xs">{m.sessions_total !== null ? `${m.sessions_used}/${m.sessions_total}` : 'غير محدود'}</span> },
-        { key: 'total', header: 'الإجمالي', align: 'end', cell: (m) => <span className="num">{money(m.total, currency)}</span> },
+        { key: 'total', header: 'الإجمالي', align: 'end', cell: (m) => <span className="num">{money(m.total ?? 0, currency)}</span> },
         { key: 'status', header: 'الحالة', cell: (m) => <Status m={m} /> },
         { key: 'actions', header: '', align: 'end', cell: (m) => <Collect m={m} /> },
-    ];
+    ] as Column<Row>[]).filter((c) => seesMoney || c.key !== 'total');
 
     const tableFilters: TableFilter[] = [
         { param: 'filter', label: 'الحالة', tabs: true, options: FILTERS.map((f) => ({ ...f, label: counts[f.value] ? `${f.label} (${counts[f.value]})` : f.label })) },
@@ -95,13 +96,13 @@ export default function MembershipsIndex({ memberships, counts, plans, filters }
                 pagination={memberships as unknown as PageMeta}
                 search={{ placeholder: 'اسم المشترك أو رقمه أو هاتفه' }}
                 filters={tableFilters}
-                sorts={[{ key: 'ends_on', label: 'تاريخ الانتهاء' }, { key: 'starts_on', label: 'تاريخ البدء' }, { key: 'total', label: 'الإجمالي' }]}
+                sorts={[{ key: 'ends_on', label: 'تاريخ الانتهاء' }, { key: 'starts_on', label: 'تاريخ البدء' }, ...(seesMoney ? [{ key: 'total', label: 'الإجمالي' }] : [])]}
                 empty="لا توجد عضويات"
                 card={(m) => (
                     <div className="space-y-1.5 px-4 py-3 text-[13px]">
                         <div className="flex items-start justify-between gap-3"><Member m={m} /><Status m={m} /></div>
                         <p className="text-muted">{m.plan} · {date(m.starts_on)} ← {date(m.ends_on)}</p>
-                        <div className="flex items-center justify-between gap-2"><Left m={m} /><span className="num">{money(m.total, currency)}</span><Collect m={m} /></div>
+                        <div className="flex items-center justify-between gap-2"><Left m={m} />{seesMoney && <span className="num">{money(m.total ?? 0, currency)}</span>}<Collect m={m} /></div>
                     </div>
                 )}
             />

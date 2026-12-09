@@ -47,9 +47,12 @@ class MembershipController extends Controller
         }
         $filter = $request->string('filter')->toString() ?: 'all';
         $query = $this->listed($request);
+        // «الإجمالي» and the invoice: for whoever sells memberships or sees the invoices, not a view-only trainer (CLS-03).
+        $money = GymPresenter::seesMembershipMoney($request->user());
 
         return Inertia::render('Gym/Memberships/Index', [
-            'memberships' => $query->paginate(in_array($request->integer('per_page'), [25, 50, 100], true) ? $request->integer('per_page') : 25)->withQueryString()->through(fn (Membership $m) => GymPresenter::membership($m) + [
+            'seesMoney' => $money,
+            'memberships' => $query->paginate(in_array($request->integer('per_page'), [25, 50, 100], true) ? $request->integer('per_page') : 25)->withQueryString()->through(fn (Membership $m) => GymPresenter::membership($m, $money) + [
                 'member' => $m->member?->only('id', 'full_name', 'member_no', 'phone'),
             ]),
             'counts' => BranchContext::scope(Membership::selectRaw('status, count(*) as how_many'))->groupBy('status')->pluck('how_many', 'status')
@@ -72,11 +75,15 @@ class MembershipController extends Controller
         if ($format === 'xlsx' && ($refusal = ExcelLimit::check($count))) {
             return $refusal;
         }
-        $rows = function () use ($query) {
+        // «الإجمالي» only in the file of whom the list shows it.
+        $money = GymPresenter::seesMembershipMoney($request->user());
+        $rows = function () use ($query, $money) {
             foreach ($query->lazy(500) as $m) {
-                yield [$m->member?->member_no, $m->member?->full_name, $m->member?->phone, $m->plan_snapshot['name'] ?? '',
+                $row = [$m->member?->member_no, $m->member?->full_name, $m->member?->phone, $m->plan_snapshot['name'] ?? '',
                     Membership::KIND_LABELS[$m->kind] ?? $m->kind, Membership::STATUS_LABELS[$m->status] ?? $m->status,
-                    $m->starts_on->toDateString(), $m->ends_on->toDateString(), $m->total, $m->sessions_total, $m->sessions_used];
+                    $m->starts_on->toDateString(), $m->ends_on->toDateString()];
+
+                yield $money ? [...$row, $m->total, $m->sessions_total, $m->sessions_used] : [...$row, $m->sessions_total, $m->sessions_used];
             }
         };
         // Who took the file, when, in what form, of which list and how many rows: the filters by name, never the words
@@ -84,8 +91,13 @@ class MembershipController extends Controller
         $audit->log('memberships.exported', null, ['format' => $format, 'rows' => $count, 'filter' => $filter,
             'plan_id' => $request->integer('plan_id') ?: null, 'kind' => $request->string('kind')->toString() ?: null, 'searched' => $request->filled('q')]);
 
-        return TableExporter::download('memberships-'.$filter, ['رقم العضوية', 'الاسم', 'الهاتف', 'الباقة', 'النوع', 'الحالة', 'من', 'إلى', 'الإجمالي', 'الحصص', 'المستخدم'], $rows(), $format,
-            [8 => TableExporter::MONEY, 9 => TableExporter::INT, 10 => TableExporter::INT]);
+        $head = ['رقم العضوية', 'الاسم', 'الهاتف', 'الباقة', 'النوع', 'الحالة', 'من', 'إلى'];
+
+        return $money
+            ? TableExporter::download('memberships-'.$filter, [...$head, 'الإجمالي', 'الحصص', 'المستخدم'], $rows(), $format,
+                [8 => TableExporter::MONEY, 9 => TableExporter::INT, 10 => TableExporter::INT])
+            : TableExporter::download('memberships-'.$filter, [...$head, 'الحصص', 'المستخدم'], $rows(), $format,
+                [8 => TableExporter::INT, 9 => TableExporter::INT]);
     }
 
     /** Every membership unless a status is asked for (the dashboard and the alerts link to theirs), in the list's order. */
@@ -103,7 +115,8 @@ class MembershipController extends Controller
             ->tap(fn ($q) => match ($request->string('sort')->toString()) {
                 'ends_on' => $q->orderBy('ends_on', $dir),
                 'starts_on' => $q->orderBy('starts_on', $dir),
-                'total' => $q->orderBy('total', $dir),
+                // By price only for whom the price is shown: the order would tell it.
+                'total' => GymPresenter::seesMembershipMoney($request->user()) ? $q->orderBy('total', $dir) : $q->latest('id'),
                 default => $filter === 'expiring' ? $q->orderBy('ends_on') : $q->latest('id'),
             });
     }

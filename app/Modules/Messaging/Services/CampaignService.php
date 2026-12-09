@@ -12,6 +12,8 @@ use Illuminate\Support\Facades\DB;
 
 final class CampaignService
 {
+    public const NOT_READY = 'فعّل ربط واتساب وأكمل بياناته أولًا (Phone number ID وAccess token، أو مفتاح 360dialog) من «التطبيقات التكاملية ← واتساب».';
+
     public function __construct(
         private readonly AudienceBuilder $audiences,
         private readonly WhatsAppService $whatsapp,
@@ -23,11 +25,17 @@ final class CampaignService
         if (! in_array($campaign->status, [Campaign::DRAFT, Campaign::SCHEDULED], true)) {
             throw new BusinessRuleException('campaign.status', 'لا يمكن إطلاق هذه الحملة بحالتها الحالية.');
         }
+        // A campaign goes to an audience: only with a marketing template (a service message or the staff's own alert
+        // is never broadcast), a check kept here too for a campaign saved before the list was limited to them.
+        if ($campaign->template && $campaign->template->category !== 'marketing') {
+            throw new BusinessRuleException('campaign.template', 'قالب الحملة ليس قالبًا تسويقيًا: الحملات تُرسل بقالب تسويقي فقط.');
+        }
         if (! $campaign->template?->isUsable()) {
             throw new BusinessRuleException('campaign.template', 'قالب الحملة غير معتمد بعد من واتساب.');
         }
-        if (! $this->whatsapp->enabled()) {
-            throw new BusinessRuleException('campaign.whatsapp', 'فعّل ربط واتساب أولًا من الإعدادات.');
+        // The switch alone sends nothing: without the keys the campaign would say «بدأ الإرسال» and every message fail.
+        if (! $this->whatsapp->ready()) {
+            throw new BusinessRuleException('campaign.whatsapp', self::NOT_READY);
         }
 
         if ($campaign->scheduled_at && $campaign->scheduled_at->isFuture()) {

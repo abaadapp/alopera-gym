@@ -231,7 +231,16 @@ final class MetaCloudGateway implements WhatsAppGateway
 
     private function configured(TenantIntegration $integration): bool
     {
-        return $this->vendor($integration) === self::VENDOR_360DIALOG
+        return self::hasKeys($integration);
+    }
+
+    /**
+     * Whether the connection holds what sending needs through its vendor: Meta's Phone number ID and Access token, or
+     * 360dialog's API key. Without them nothing can go, whatever the switch says (WhatsAppService::ready()).
+     */
+    public static function hasKeys(TenantIntegration $integration): bool
+    {
+        return $integration->option('vendor') === self::VENDOR_360DIALOG
             ? $integration->credential('api_key') !== null
             : $integration->credential('phone_number_id') !== null && $integration->credential('access_token') !== null;
     }
