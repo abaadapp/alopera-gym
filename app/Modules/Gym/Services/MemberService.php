@@ -18,13 +18,24 @@ final class MemberService
      * sells a membership or personal training): the name, the phone as typed (normalized by create()), the e-mail once
      * per club. The phone's uniqueness is create()'s, on the normalized number.
      *
+     * The phone is the one WhatsApp reaches her on: a mobile, Omani or another country's in international form, checked
+     * as it will be stored (Phone::mobileRule), so «--------» is never saved empty. A number already on her file passes
+     * as it is (a landline saved before this rule): she is still edited without changing it.
+     *
      * @return array{full_name: list<mixed>, phone: list<mixed>, email: list<mixed>}
      */
     public static function identityRules(?Member $member = null): array
     {
+        $mobile = Phone::mobileRule();
+
         return [
             'full_name' => ['required', 'string', 'max:160'],
-            'phone' => ['required', 'string', 'max:32', 'regex:/^[+0-9٠-٩\s-]{8,20}$/u'],
+            'phone' => ['required', 'string', 'max:32', function (string $attribute, mixed $value, \Closure $fail) use ($member, $mobile) {
+                if ($member !== null && Phone::isValid((string) $member->phone) && is_string($value) && Phone::normalize($value) === $member->phone) {
+                    return;
+                }
+                $mobile($attribute, $value, $fail);
+            }],
             'email' => ['nullable', 'email', 'max:255', TenantRule::unique('gym_members', 'email')->ignore($member?->id)],
         ];
     }
@@ -66,6 +77,10 @@ final class MemberService
     /** @param array<string, mixed> $data */
     public function update(Member $member, array $data): Member
     {
+        // Stored as create() stores them.
+        if (! empty($data['emergency_contact_phone'])) {
+            $data['emergency_contact_phone'] = Phone::normalize($data['emergency_contact_phone']);
+        }
         if (isset($data['phone'])) {
             $data['phone'] = Phone::normalize($data['phone']);
             $taken = Member::withTrashed()->where('phone', $data['phone'])->whereKeyNot($member->id)->exists();

@@ -9,6 +9,7 @@ use App\Core\Auth\PermissionRegistry;
 use App\Core\Auth\SystemRoles;
 use App\Core\Support\BusinessRuleException;
 use App\Core\Support\Money;
+use App\Core\Support\Phone;
 use App\Core\Support\SubmittedOnce;
 use App\Core\Tenancy\BranchContext;
 use App\Core\Tenancy\TenantContext;
@@ -367,7 +368,7 @@ class EmployeeController extends Controller
         if ($basic) {
             $rules += [
                 'name' => ['required', 'string', 'max:120'],
-                'phone' => ['nullable', 'string', 'max:32'],
+                'phone' => ['nullable', 'string', 'max:32', Phone::rule()],
                 'email' => ['nullable', 'email', 'max:190'],
                 'hired_at' => ['nullable', 'date'],
                 'status' => ['required', Rule::in(array_keys(Employee::STATUSES))],
@@ -394,6 +395,10 @@ class EmployeeController extends Controller
         }
 
         $data = $request->validate($rules, [], ['trainer_id' => 'ملف المدرب', 'basic_salary' => 'الراتب الأساسي', 'name' => 'الاسم']);
+        // Stored as a member's is, international digits: shown with one «+» (Phone::display, format.ts phone()).
+        if (! empty($data['phone'])) {
+            $data['phone'] = Phone::normalize($data['phone']);
+        }
         if ($money) {
             $data['basic_salary'] = Money::normalize($data['basic_salary'] ?? 0);
             foreach (['training_commission', 'nutrition_commission'] as $rate) {

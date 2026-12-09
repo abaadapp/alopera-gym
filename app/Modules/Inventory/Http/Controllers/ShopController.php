@@ -108,7 +108,7 @@ class ShopController extends Controller
             'items.*.addons.*.addon_id' => ['required', 'integer', TenantRule::exists('product_addons')],
             'items.*.addons.*.quantity' => ['required', 'integer', 'min:1', 'max:20'],
             'name' => ['required', 'string', 'min:2', 'max:120'],
-            'phone' => ['required', 'string', 'min:7', 'max:32'],
+            'phone' => ['required', 'string', 'max:32', Phone::rule(SiteLanguage::word(Phone::INVALID))],
             'email' => ['nullable', 'email', 'max:160'],
             'notes' => ['nullable', 'string', 'max:500'],
             'payment_method' => ['required', 'in:'.implode(',', $methods)],

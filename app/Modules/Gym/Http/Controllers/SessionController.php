@@ -27,6 +27,9 @@ use Inertia\Response;
 /** Dated class sessions: week view, roster, one-off classes, cancellation. */
 class SessionController extends Controller
 {
+    /** A class set at a time already gone, in the desk's words rather than «تاريخًا بعد الآن». */
+    private const PAST_START = ['starts_at.after' => 'اختر موعدًا لم يمضِ بعد.'];
+
     public function index(Request $request): Response
     {
         $weekStart = CarbonImmutable::parse($request->string('week')->toString() ?: 'today')->startOfWeek(CarbonImmutable::SATURDAY);
@@ -90,7 +93,7 @@ class SessionController extends Controller
             'duration_minutes' => ['required', 'integer', 'min:10', 'max:300'],
             'capacity' => ['required', 'integer', 'min:1', 'max:500'],
             'room' => ['nullable', 'string', 'max:60'],
-        ]);
+        ], self::PAST_START);
         $start = CarbonImmutable::parse($data['starts_at']);
         $end = $start->addMinutes((int) $data['duration_minutes']);
 
@@ -134,7 +137,7 @@ class SessionController extends Controller
             'room' => ['nullable', 'string', 'max:60'],
             'capacity' => ['required', 'integer', 'min:1', 'max:500'],
             'starts_at' => ['required', 'date', 'after:now'],
-        ]);
+        ], self::PAST_START);
 
         return DB::transaction(fn () => $this->applyUpdate($this->lockedForEdit($session, (int) $data['capacity']), $data));
     }

@@ -7,6 +7,7 @@ use App\Core\Papers\Papers;
 use App\Core\Papers\PaperTypes;
 use App\Core\Support\Money;
 use App\Core\Support\Period;
+use App\Core\Support\Phone;
 use App\Core\Support\SubmittedOnce;
 use App\Core\Tenancy\BranchContext;
 use App\Core\Tenancy\TenantContext;
@@ -474,7 +475,7 @@ class InvoiceController extends Controller
             'customer_mode' => [$preview ? 'nullable' : 'required', 'in:member,new,walk_in'],
             'member_id' => [$preview ? 'nullable' : 'required_if:customer_mode,member', 'nullable', TenantRule::exists('gym_members')],
             'customer_name' => [$preview ? 'nullable' : 'required_if:customer_mode,new', 'nullable', 'string', 'max:160'],
-            'customer_phone' => ['nullable', 'string', 'max:32'],
+            'customer_phone' => ['nullable', 'string', 'max:32', Phone::rule()],
             'customer_email' => ['nullable', 'email', 'max:160'],
             // «إشعارات المشترك الجديد»: read only when issuing registers the customer as a member (ManualInvoices).
             'new_member' => ['nullable', 'array'],

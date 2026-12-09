@@ -42,7 +42,7 @@ class AccountController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:120'],
-            'phone' => ['nullable', 'string', 'max:32'],
+            'phone' => ['nullable', 'string', 'max:32', Phone::rule()],
         ]);
         $user = $request->user();
         // A phone not sent at all stays as it is; one sent empty is cleared.

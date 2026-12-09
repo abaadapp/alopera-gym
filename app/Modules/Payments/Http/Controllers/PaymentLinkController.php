@@ -39,7 +39,6 @@ class PaymentLinkController extends Controller
         'amount.max' => 'أكبر مبلغ لرابط واحد 5,000.000 ر.ع.',
         'description.required' => 'اكتب وصف الدفع.',
         'customer_name.required_with' => 'اكتب اسم العميل مع رقمه.',
-        'customer_phone.regex' => 'رقم الهاتف أرقام فقط، مثل 91234567 أو 96891234567.',
         'valid_days.in' => 'اختر مدة صلاحية الرابط.',
     ];
 
@@ -199,7 +198,7 @@ class PaymentLinkController extends Controller
             }],
             'description' => ['required', 'string', 'max:250'],
             'customer_name' => ['nullable', 'required_with:customer_phone', 'string', 'max:160'],
-            'customer_phone' => ['nullable', 'string', 'max:20', 'regex:/^[+0-9٠-٩\s-]{8,20}$/u'],
+            'customer_phone' => ['nullable', 'string', 'max:32', Phone::rule()],
             'valid_days' => ['required', 'in:'.implode(',', PaymentLink::VALID_DAYS)],
             'client_key' => SubmittedOnce::RULE,
         ], self::MESSAGES);

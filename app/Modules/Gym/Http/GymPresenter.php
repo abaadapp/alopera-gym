@@ -4,6 +4,7 @@ namespace App\Modules\Gym\Http;
 
 use App\Core\Support\Phone;
 use App\Core\Support\SiteLanguage;
+use App\Models\User;
 use App\Modules\Gym\Models\ClassSession;
 use App\Modules\Gym\Models\GiftMembership;
 use App\Modules\Gym\Models\Member;
@@ -15,8 +16,23 @@ use App\Modules\Website\Support\GiftLinks;
 /** Shapes gym models into the arrays the pages receive. */
 final class GymPresenter
 {
-    /** @return array<string, mixed> */
-    public static function memberRow(Member $m): array
+    /** What a membership was sold for and the invoice behind it: the keys membership() leaves out for staff without the money. */
+    public const MEMBERSHIP_MONEY = ['total', 'discount', 'credit_applied', 'invoice_id'];
+
+    /**
+     * Whether the staff member sees what members paid: whoever sells memberships or sees the invoices, as the PT price
+     * (PtController). Not a view-only trainer, who sees the members and their periods only.
+     */
+    public static function seesMembershipMoney(?User $user): bool
+    {
+        return (bool) $user?->canAny(['memberships.sell', 'invoices.view']);
+    }
+
+    /**
+     * @param  bool  $money  false: without the price and the invoice (seesMembershipMoney), not sent rather than hidden
+     * @return array<string, mixed>
+     */
+    public static function memberRow(Member $m, bool $money = true): array
     {
         $current = $m->relationLoaded('currentMembership') ? $m->currentMembership : null;
         $current ??= $m->relationLoaded('upcomingMembership') ? $m->upcomingMembership : null;
@@ -34,14 +50,17 @@ final class GymPresenter
             'last_check_in_at' => $m->last_check_in_at?->format('Y-m-d H:i'),
             'enrolled' => $m->isEnrolled(),
             'device_suspended' => $m->isDeviceSuspended(),
-            'membership' => $current ? self::membership($current) : null,
+            'membership' => $current ? self::membership($current, $money) : null,
         ];
     }
 
-    /** @return array<string, mixed> */
-    public static function membership(Membership $m): array
+    /**
+     * @param  bool  $money  false: without the price and the invoice (seesMembershipMoney), not sent rather than hidden
+     * @return array<string, mixed>
+     */
+    public static function membership(Membership $m, bool $money = true): array
     {
-        return [
+        $row = [
             'id' => $m->id,
             'plan' => $m->plan_snapshot['name'] ?? '',
             'plan_id' => $m->membership_plan_id,
@@ -69,6 +88,8 @@ final class GymPresenter
             'activated_at' => $m->activated_at?->format('Y-m-d H:i'),
             'created_at' => $m->created_at?->format('Y-m-d H:i'),
         ];
+
+        return $money ? $row : array_diff_key($row, array_flip(self::MEMBERSHIP_MONEY));
     }
 
     /** @return array<string, mixed> */

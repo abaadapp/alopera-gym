@@ -86,7 +86,7 @@ final class GiftController extends Controller
             'membership_plan_id' => ['nullable', 'required_if:kind,membership', 'required_without:kind', 'prohibited_if:kind,training,nutrition', TenantRule::exists('gym_membership_plans')->where('is_active', true)->where('giftable', true)->whereNull('deleted_at')],
             'pt_package_id' => ['nullable', 'required_if:kind,training,nutrition', 'prohibited_if:kind,membership', TenantRule::exists('gym_pt_packages')->where('is_active', true)->where('giftable', true)->whereNull('deleted_at')],
             'giver_name' => ['required', 'string', 'max:120'],
-            'giver_phone' => ['nullable', 'string', 'max:32', 'regex:/^[+0-9٠-٩\s-]{8,20}$/u'],
+            'giver_phone' => ['nullable', 'string', 'max:32', Phone::rule()],
             'giver_email' => ['nullable', 'email', 'max:190'],
             'recipient_name' => ['required', 'string', 'max:120'],
             'recipient_phone' => ['required', 'string', Phone::mobileRule('أدخل رقم واتساب صحيحًا للمستلمة، مثل 9XXXXXXX أو ‎+968 9XXX XXXX.')],
@@ -202,7 +202,7 @@ final class GiftController extends Controller
             'mode' => ['required', 'in:existing,new'],
             'member_id' => ['required_if:mode,existing', 'nullable', TenantRule::exists('gym_members')->whereNull('deleted_at')],
             'full_name' => ['required_if:mode,new', 'nullable', 'string', 'max:160'],
-            'phone' => ['required_if:mode,new', 'nullable', 'string', 'max:32', 'regex:/^[+0-9٠-٩\s-]{8,20}$/u'],
+            'phone' => ['required_if:mode,new', 'nullable', 'string', 'max:32', Phone::mobileRule()],
             'email' => ['nullable', 'email', 'max:255', TenantRule::unique('gym_members', 'email')],
             // A plan's period starts on the day chosen; a package starts the day it is taken.
             'starts_on' => [$gift->isPackage() ? 'nullable' : 'required', 'date_format:Y-m-d'],
@@ -302,7 +302,7 @@ final class GiftController extends Controller
     public function members(Request $request): JsonResponse
     {
         return response()->json(Member::with(['currentMembership', 'upcomingMembership'])->search($request->string('q')->toString())->limit(10)->get()
-            ->map(fn (Member $m) => GymPresenter::memberRow($m)));
+            ->map(fn (Member $m) => GymPresenter::memberRow($m, GymPresenter::seesMembershipMoney($request->user()))));
     }
 
     /** @return list<array<string, mixed>> */

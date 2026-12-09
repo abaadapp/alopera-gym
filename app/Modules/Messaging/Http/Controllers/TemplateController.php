@@ -85,7 +85,7 @@ class TemplateController extends Controller
             'assistant' => ['boolean'],
             'owner_alerts' => ['sometimes', 'array'],
             'owner_alerts.enabled' => ['boolean'],
-            'owner_alerts.phone' => ['nullable', 'required_if:owner_alerts.enabled,true', 'string', 'max:20', 'regex:/^[+0-9٠-٩\s-]{8,20}$/u'],
+            'owner_alerts.phone' => ['nullable', 'required_if:owner_alerts.enabled,true', 'string', 'max:32', Phone::rule()],
             'owner_alerts.categories' => ['array'],
             'owner_alerts.categories.*' => ['boolean'],
         ], [], ['owner_alerts.phone' => 'رقم واتساب صاحبة العمل']);

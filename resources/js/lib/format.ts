@@ -62,9 +62,17 @@ export function time(value: string | null | undefined): string {
 
 export const WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
+/**
+ * A stored phone (international digits, 96891234567) as people read it. One «+» whatever was stored: an employee's
+ * number was kept as typed («+968…») before it was normalized. Something with no digits at all is shown as it is.
+ */
 export function phone(value: string | null | undefined): string {
     if (!value) return '';
-    return value.startsWith('968') && value.length === 11 ? `+968 ${value.slice(3, 7)} ${value.slice(7)}` : `+${value}`;
+    if (!/\d/.test(value)) return value;
+    const v = value.trim().replace(/^\++/, '');
+    const digits = v.replace(/[\s-]/g, '');
+    if (digits.startsWith('968') && digits.length === 11 && /^\d+$/.test(digits)) return `+968 ${digits.slice(3, 7)} ${digits.slice(7)}`;
+    return `+${v}`;
 }
 
 export function whatsappUrl(value: string | null | undefined, text = ''): string {

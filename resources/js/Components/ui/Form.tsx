@@ -101,6 +101,8 @@ type SelectProps = {
     onChange?: (event: { target: { value: string; name: string } }) => void;
     /** The empty first choice: said on the button while nothing is chosen, and chosen again to clear it. */
     placeholder?: string;
+    /** false: a choice must be made — the placeholder is said on the button only, not offered again in the list. */
+    clearable?: boolean;
     name?: string;
     id?: string;
     disabled?: boolean;
@@ -118,7 +120,7 @@ type SelectProps = {
  * instead of being cut, the chosen one ticked; Escape, a click outside or a choice close it and the focus is back on
  * the field. The choices are the `<option>`s written inside it; one with an empty value is the placeholder.
  */
-export function Select({ value, onChange, placeholder, name, id, disabled, required, className, children, ...aria }: SelectProps) {
+export function Select({ value, onChange, placeholder, clearable = true, name, id, disabled, required, className, children, ...aria }: SelectProps) {
     const admin = useAdmin();
     const choices = choicesOf(children);
     const hint = placeholder ?? choices.find((c) => c.value === '')?.label;
@@ -162,7 +164,7 @@ export function Select({ value, onChange, placeholder, name, id, disabled, requi
                         <ChevronUp className="size-4" />
                     </SelectPrimitive.ScrollUpButton>
                     <SelectPrimitive.Viewport className="p-1.5">
-                        {hint !== undefined && <SelectChoice value={EMPTY}>{hint}</SelectChoice>}
+                        {hint !== undefined && clearable && <SelectChoice value={EMPTY}>{hint}</SelectChoice>}
                         {choices.filter((c) => c.value !== '').map((c) => (
                             <SelectChoice key={c.value} value={c.value} disabled={c.disabled}>
                                 {c.label}

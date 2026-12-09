@@ -7,6 +7,7 @@ use App\Core\Branding\OfficialLogo;
 use App\Core\Support\Images\ImageRule;
 use App\Core\Support\Images\ImageUpload;
 use App\Core\Support\ImageStore;
+use App\Core\Support\Phone;
 use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
 use App\Modules\Finance\Models\Invoice;
@@ -74,7 +75,7 @@ class SettingsController extends Controller
             'name' => ['required', 'string', 'max:120'],
             'legal_name' => ['nullable', 'string', 'max:160'],
             'email' => ['nullable', 'email'],
-            'phone' => ['nullable', 'string', 'max:32'],
+            'phone' => ['nullable', 'string', 'max:32', Phone::rule()],
             'address' => ['nullable', 'string', 'max:255'],
             'city' => ['nullable', 'string', 'max:80'],
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],

@@ -144,7 +144,7 @@ class SupplierController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:160'],
             'contact_name' => ['nullable', 'string', 'max:120'],
-            'phone' => ['nullable', 'string', 'max:32'],
+            'phone' => ['nullable', 'string', 'max:32', Phone::rule()],
             'email' => ['nullable', 'email', 'max:160'],
             'address' => ['nullable', 'string', 'max:255'],
             'tax_number' => ['nullable', 'string', 'max:60'],
