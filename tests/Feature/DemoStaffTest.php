@@ -5,7 +5,10 @@ namespace Tests\Feature;
 use App\Core\Tenancy\TenantContext;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Modules\Finance\Models\Invoice;
 use App\Modules\Gym\Models\Program;
+use App\Modules\Gym\Models\PtPackage;
+use App\Modules\Gym\Models\PtSubscription;
 use App\Modules\Gym\Models\Shift;
 use App\Modules\Gym\Models\ShiftDay;
 use App\Modules\Gym\Models\ShiftPattern;
@@ -209,6 +212,36 @@ class DemoStaffTest extends TestCase
         // The gym's own accounts still get their link.
         $this->post(route('password.email'), ['email' => 'hind.r@aloperagym.om'])->assertSessionHas('success');
         Notification::assertSentTo(User::where('email', 'hind.r@aloperagym.om')->sole(), ResetPassword::class);
+    }
+
+    /** A nutritionist sees her page linked, with clients of her own (seen on the live demo, 2026-12-09). */
+    public function test_a_nutritionist_is_linked_to_her_nutritionist_record_with_clients(): void
+    {
+        [$gym] = $this->gymWithStaff();
+        $marwa = $this->staff($gym, 'nutritionist', ['name' => 'مروة', 'email' => 'marwa.n@aloperagym.om']);
+        $this->asTenant($gym, function () use ($marwa) {
+            Employee::create(['name' => 'مروة', 'user_id' => $marwa->id, 'basic_salary' => '500.000', 'payment_method' => 'cash']);
+            PtPackage::create(['name' => 'متابعة شهرية', 'service' => 'nutrition', 'sessions_count' => 4, 'price' => 30, 'validity_days' => 30]);
+        });
+        $demo = $this->buildDemo();
+
+        Artisan::call('gym:demo-staff', ['--password' => '12345678', '--email' => ['مروة=marwa@gmail.com']]);
+
+        $account = User::where('email', 'marwa@gmail.com')->sole();
+        $this->asTenant($demo, function () use ($account) {
+            $record = Trainer::where('user_id', $account->id)->sole();
+            $this->assertSame(Trainer::NUTRITIONIST, $record->role);
+            $this->assertSame('مروة', $record->name);
+            $this->assertGreaterThan(0, PtSubscription::where('trainer_id', $record->id)->count());
+            $this->assertSame(0, Invoice::whereIn('status', [...Invoice::OPEN_STATUSES, Invoice::DRAFT])->count());
+        });
+
+        $this->actingAs($account)->get(route('club.nutrition.index'))->assertOk()->assertInertia(fn ($page) => $page->where('linked', true)->etc());
+
+        // Run again: still one record, no more clients made up.
+        $count = $this->asTenant($demo, fn () => PtSubscription::count());
+        Artisan::call('gym:demo-staff');
+        $this->asTenant($demo, fn () => $this->assertSame([1, $count], [Trainer::where('user_id', $account->id)->count(), PtSubscription::count()]));
     }
 
     public function test_it_refuses_without_a_demo_club(): void
