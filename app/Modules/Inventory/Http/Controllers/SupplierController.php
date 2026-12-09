@@ -13,6 +13,7 @@ use App\Modules\Inventory\Models\SupplierPayment;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -113,14 +114,14 @@ class SupplierController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        Supplier::create($this->validated($request));
+        Supplier::create($this->validated($request, null));
 
         return back()->with('success', 'أُضيف المورد.');
     }
 
     public function update(Request $request, Supplier $supplier): RedirectResponse
     {
-        $supplier->update($this->validated($request));
+        $supplier->update($this->validated($request, $supplier));
 
         return back()->with('success', 'حُفظ المورد.');
     }
@@ -139,7 +140,7 @@ class SupplierController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function validated(Request $request): array
+    private function validated(Request $request, ?Supplier $supplier): array
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:160'],
@@ -154,6 +155,16 @@ class SupplierController extends Controller
         ]);
         if (! empty($data['phone'])) {
             $data['phone'] = Phone::normalize($data['phone']);
+        }
+        $data['name'] = trim(preg_replace('/\s+/u', ' ', $data['name']));
+        // The same supplier twice (QA FIN-08): the same name, letter case and spaces aside, and the same phone (or none),
+        // in this club (the tenant scope), active or not.
+        $twin = Supplier::query()->whereRaw('lower(name) = ?', [mb_strtolower($data['name'])])
+            ->when(empty($data['phone']), fn ($q) => $q->where(fn ($w) => $w->whereNull('phone')->orWhere('phone', '')), fn ($q) => $q->where('phone', $data['phone']))
+            ->when($supplier, fn ($q) => $q->whereKeyNot($supplier->id))->value('name');
+        if ($twin !== null) {
+            throw ValidationException::withMessages(['name' => (empty($data['phone']) ? 'يوجد مورد بالاسم نفسه بلا رقم هاتف' : 'يوجد مورد بالاسم ورقم الهاتف نفسيهما')
+                .': «'.$twin.'». افتحه وعدّله بدل إضافته مرة ثانية.']);
         }
 
         return $data;

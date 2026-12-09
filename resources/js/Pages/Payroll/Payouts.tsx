@@ -7,6 +7,7 @@ import { useCurrency, useCan } from '@/hooks/useShared';
 import { date, money, isoDate } from '@/lib/format';
 import { RunList, type RunDetail, type RunSummary } from './Runs';
 import { PrintLink } from '@/Components/Printing/PrintButton';
+import { payoutProgress } from '@/lib/payroll';
 
 type Payout = { id: number; number: string; status: 'awaiting_receipt' | 'pending_approval' | 'approved'; status_label: string; receipt: { name: string | null; url: string } | null; paid_on: string; account: string | null; total: string; reference: string | null; items: number; by: string | null; period: string | null; voided: boolean; void_reason: string | null; voidable: boolean };
 type MoneyAccount = { id: number; name: string; kind: string; balance: string | null };
@@ -79,7 +80,7 @@ export default function PayrollPayouts({ runs, run, payouts, waiting, accounts, 
                         <div className="min-w-0 space-y-4">
                             <Card padded={false}>
                                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line p-4">
-                                    <CardHeader title={`رواتب ${run.label}`} subtitle={`${run.items.length - unpaid.length} من ${run.items.length} صُرفت`} className="mb-0" />
+                                    <CardHeader title={`رواتب ${run.label}`} subtitle={payoutProgress(run.items).text} className="mb-0" />
                                     {can.pay && unpaid.length > 0 && (
                                         <div className="flex gap-2">
                                             <Button variant="outline" disabled={selected.length === 0} onClick={() => setPaying(selected)}>صرف المحدد ({selected.length})</Button>

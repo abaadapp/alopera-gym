@@ -2,8 +2,8 @@
 
 namespace App\Core\Notifications;
 
+use App\Core\Papers\PaperFormat;
 use App\Core\Support\ClubTime;
-use App\Core\Support\Money;
 use App\Core\Tenancy\BranchContext;
 use App\Core\Tenancy\TenantContext;
 use App\Models\StaffNotification;
@@ -84,7 +84,7 @@ final class StaffAlerts
     {
         $payment->loadMissing('invoice:id,number,customer_name');
         $this->notifier->notify('payments.confirm', 'payment-pending:'.$payment->id, 'payment',
-            'دفعة بانتظار التأكيد: '.Money::normalize($payment->amount).' '.$payment->currency.($payment->invoice?->customer_name ? ' — '.$payment->invoice->customer_name : ''),
+            'دفعة بانتظار التأكيد: '.PaperFormat::money($payment->amount, $payment->currency ?: 'OMR').($payment->invoice?->customer_name ? ' — '.$payment->invoice->customer_name : ''),
             route('club.payments.index', ['status' => Payment::PENDING]),
             fn (User $u) => $this->branches->allows($u, $payment->owningBranchId()));
     }
@@ -117,7 +117,7 @@ final class StaffAlerts
                 ? 'دفعة إلكترونية مؤكدة محجوزة للمراجعة'.($order ? ' (الطلب '.$order.' أُلغي)' : '').' على الفاتورة '.$payment->invoice?->number
                     .' — '.(Payment::HOLD_REASONS[$holdReason] ?? $holdReason)
                 : ($order ? 'دفعة إلكترونية وصلت بعد إلغاء الطلب '.$order : 'دفعة إلكترونية لم تُطبَّق على الفاتورة '.$payment->invoice?->number))
-                .': '.Money::normalize($payment->credit_amount).' '.$payment->currency.' رصيد دائن للعميل'
+                .': '.PaperFormat::money($payment->credit_amount, $payment->currency ?: 'OMR').' رصيد دائن للعميل'
                 .($payment->invoice?->customer_name ? ' — '.$payment->invoice->customer_name : '')
                 .match (true) {
                     $holdReason === null => '. خصّصه لفاتورة أو رُدّه.',
@@ -136,19 +136,20 @@ final class StaffAlerts
     public function paymentReview(PaymentReview $review): void
     {
         $review->loadMissing('invoice:id,number', 'intent:id,reference');
-        $received = $review->received() !== null ? trim($review->received().' '.($review->received_currency ?? '')) : 'غير معروف';
+        // In rials as on every screen (QA ADM-07); a currency Paymob named that is not one of ours keeps its code.
+        $received = $review->received() !== null ? trim(PaperFormat::money($review->received(), $review->received_currency ?? '')) : 'غير معروف';
         // Within the alert's 300 characters, what to look for first: the invoice, the two amounts, why, the references.
         // A review handed over for «pending» and then confirmed with a mismatch is told again, under its new reason.
         $this->notifier->notify('payments.review', 'payment-review:'.$review->id.':'.$review->reason, 'payment',
             match ($review->reason) {
-                'pending' => 'عملية Paymob على الفاتورة '.$review->invoice?->number.' قيد التنفيذ لدى البنك منذ يوم دون نتيجة: '.$review->expected().' '.$review->expected_currency
+                'pending' => 'عملية Paymob على الفاتورة '.$review->invoice?->number.' قيد التنفيذ لدى البنك منذ يوم دون نتيجة: '.PaperFormat::money($review->expected(), $review->expected_currency)
                     .'. عملية Paymob '.$review->transaction_id.'، المرجع '.$review->intent?->reference
                     .'. تحقق منها في لوحة Paymob؛ لا تُفتح صفحة دفع ثانية للفاتورة حتى تُحسم.',
-                'error' => 'دفعة Paymob مؤكدة ومطابقة على الفاتورة '.$review->invoice?->number.' بمبلغ '.$review->expected().' '.$review->expected_currency
+                'error' => 'دفعة Paymob مؤكدة ومطابقة على الفاتورة '.$review->invoice?->number.' بمبلغ '.PaperFormat::money($review->expected(), $review->expected_currency)
                     .' تعذّر تسجيلها بسبب خطأ في النظام. عملية Paymob '.$review->transaction_id.'، المرجع '.$review->intent?->reference
                     .'. لم يُسجَّل مبلغ ولم يُفعَّل شيء؛ تُسجَّل تلقائيًا إن أعادت Paymob الإشعار، وإلا فراجعها.',
                 default => 'دفعة Paymob مؤكدة لا تطابق الفاتورة '.$review->invoice?->number
-                    .': المطلوب '.$review->expected().' '.$review->expected_currency.'، المستلم '.$received
+                    .': المطلوب '.PaperFormat::money($review->expected(), $review->expected_currency).'، المستلم '.$received
                     .'. '.(PaymentReview::REASONS[$review->reason] ?? $review->reason)
                     .'. عملية Paymob '.$review->transaction_id.'، المرجع '.$review->intent?->reference
                     .'. لم يُسجَّل مبلغ ولم يُفعَّل شيء.',

@@ -236,7 +236,7 @@ class PaymobReconciliationTest extends TestCase
         }
         $text = $alerts->first()->text;
         $number = $this->asTenant($club, fn () => Invoice::find($membership->invoice_id)->number);
-        foreach (['25.000 OMR', '24.990 OMR', PaymentReview::REASONS['amount'], '880001', $intent->reference, $number] as $part) {
+        foreach (['25.000 ر.ع', '24.990 ر.ع', PaymentReview::REASONS['amount'], '880001', $intent->reference, $number] as $part) {
             $this->assertStringContainsString($part, $text, $part);
         }
         $this->assertLessThan(300, mb_strlen($text), 'whole, within the alert\'s length');
@@ -284,7 +284,7 @@ class PaymobReconciliationTest extends TestCase
             [$review->reason, $review->status, $review->transaction_id, (int) $review->expected_minor, (int) $review->received_minor]);
         $this->assertSame(['payments' => 0, 'membership' => Membership::PENDING], array_intersect_key($this->books($club, $membership, $intent), ['payments' => 0, 'membership' => 0]));
         $alert = StaffNotification::withoutGlobalScopes()->where('tenant_id', $club->id)->where('key', 'like', 'payment-review:%')->sole();
-        foreach (['25.000 OMR', 'تعذّر تسجيلها', '880001', $intent->reference] as $part) {
+        foreach (['25.000 ر.ع', 'تعذّر تسجيلها', '880001', $intent->reference] as $part) {
             $this->assertStringContainsString($part, $alert->text, $part);
         }
         $this->assertLessThan(300, mb_strlen($alert->text));

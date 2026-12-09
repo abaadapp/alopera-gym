@@ -9,7 +9,7 @@ import type { Option, Paginated } from '@/types';
 
 type Row = { id: number; user: string | null; method: string; device: string | null; date: string; in: string; out: string | null; hours: number | null };
 
-const METHODS: Record<string, string> = { manual: 'يدوي من اللوحة', fingerprint: 'بصمة', face: 'الوجه', palm: 'كف اليد', device: 'جهاز البوابة', card: 'بطاقة', pin: 'رمز PIN' };
+const METHODS: Record<string, string> = { manual: 'يدوي من اللوحة', fingerprint: 'بصمة', face: 'الوجه', palm: 'كف اليد', device: 'جهاز البوابة', card: 'بطاقة', pin: 'رمز PIN', correction: 'تصحيح' };
 
 export default function StaffAttendanceIndex({ rows, stats, staff, filters, period, can }: { rows: Paginated<Row>; stats: { hours: number; open: number }; staff: Option[]; filters: { employee_id: number | null }; period: Period; can: { manage: boolean; shifts: boolean } }) {
     const employeeId = filters.employee_id ? String(filters.employee_id) : '';

@@ -11,6 +11,7 @@ import { useCan, useCurrency } from '@/hooks/useShared';
 import { cn } from '@/lib/cn';
 import { date, dayCount, money } from '@/lib/format';
 import { invoiceStatus, invoiceType, label, paymentMethod, paymentStatus, refundStatus } from '@/lib/labels';
+import { activatedBy, defaultRefundMethod, voidNote } from '@/lib/invoice-words';
 import { INVOICE_STATES } from './Index';
 import PrintButton, { PrintLink } from '@/Components/Printing/PrintButton';
 import PaymentReviews, { type PaymentReviewRow } from '@/Components/PaymentReviews';
@@ -311,7 +312,7 @@ export default function InvoiceShow({ invoice, intents, paymentReviews = [], onl
                                                     </>
                                                 ) : (
                                                     <>
-                                                        <ConfirmAction url={route('club.payments.confirm', p.id)} title="تأكيد التحويل" message="تأكد من وصول المبلغ في كشف الحساب. سيُطبَّق على الفاتورة وتُفعَّل العضوية إن اكتمل السداد." confirmLabel="تأكيد الاستلام" tone="primary" variant="success" icon={<Check />}>تأكيد</ConfirmAction>
+                                                        <ConfirmAction url={route('club.payments.confirm', p.id)} title="تأكيد التحويل" message={`تأكد من وصول المبلغ في كشف الحساب. سيُطبَّق على الفاتورة${activatedBy(invoice.categories) ? ` وتُفعَّل ${activatedBy(invoice.categories)} إن اكتمل السداد` : ''}.`} confirmLabel="تأكيد الاستلام" tone="primary" variant="success" icon={<Check />}>تأكيد</ConfirmAction>
                                                         <ConfirmAction url={route('club.payments.reject', p.id)} title="رفض التحويل" reason="سبب الرفض" confirmLabel="رفض" icon={<X />}>رفض</ConfirmAction>
                                                     </>
                                                 ))}
@@ -467,7 +468,7 @@ function VoidCard({ invoice }: { invoice: Invoice }) {
                 </label>
                 <Button type="submit" variant="danger" loading={form.processing}>إلغاء الفاتورة</Button>
             </form>
-            <p className="mt-2 text-[12px] text-[#9ca3af]">العضوية المرتبطة بانتظار الدفع تُلغى أيضًا.</p>
+            {voidNote(invoice.categories) && <p className="mt-2 text-[12px] text-[#9ca3af]">{voidNote(invoice.categories)}</p>}
         </Card>
     );
 }
@@ -547,7 +548,7 @@ function RecordPaymentModal({ open, onClose, invoice, currency, accounts }: { op
                 )}
                 {form.data.method === 'bank_transfer' && (
                     <>
-                        <div className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">التحويل يُسجَّل «بانتظار التأكيد» ولا تُفعَّل العضوية حتى تؤكده المالية.</div>
+                        <div className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">التحويل يُسجَّل «بانتظار التأكيد»{activatedBy(invoice.categories) ? ` ولا تُفعَّل ${activatedBy(invoice.categories)} حتى تؤكده المالية` : ' ولا يُحتسب حتى تؤكده المالية'}.</div>
                         <Field label="رقم مرجع التحويل" error={form.errors.reference}>
                             <Input dir="ltr" value={form.data.reference} onChange={(e) => form.setData('reference', e.target.value)} />
                         </Field>
@@ -600,7 +601,13 @@ function RefundWaits({ method }: { method: string }) {
 
 function CreditNoteModal({ open, onClose, invoice, currency, canRefund, gateway }: { open: boolean; onClose: () => void; invoice: Invoice; currency: string; canRefund: boolean; gateway: boolean }) {
     const paid = Number(invoice.paid_total) > 0;
-    const form = useForm({ amount: '', reason: '', refund_now: paid && canRefund, method: 'cash', reference: '' });
+    // The way it was paid, when money can go back that way (QA FIN-06); cash otherwise. Taken again each time it opens.
+    const refundDefault = defaultRefundMethod(invoice.payments, refundChoices(gateway).map((c) => c.key));
+    const form = useForm({ amount: '', reason: '', refund_now: paid && canRefund, method: refundDefault, reference: '' });
+    useEffect(() => {
+        if (open) form.setData('method', refundDefault);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open, refundDefault]);
     // One key per note: a double click or a retry issues it (and refunds) once.
     const key = useRef(clientKey());
     // What this note refunds now (CreditNoteService): what the customer is owed after it (paid minus the new net
@@ -667,21 +674,22 @@ function CreditNoteModal({ open, onClose, invoice, currency, canRefund, gateway 
                         {!form.data.refund_now && <p className="text-xs text-muted">يمكن رد المبلغ لاحقًا من قائمة الإشعارات الدائنة.</p>}
                     </div>
                 )}
-                <p className="text-xs text-muted">الإشعار لا يلغي العضوية تلقائيًا. ألغِ العضوية من ملف المشترك إذا لزم.</p>
+                {activatedBy(invoice.categories) && <p className="text-xs text-muted">الإشعار لا يلغي {activatedBy(invoice.categories)} تلقائيًا. ألغِها من ملف المشتركة إذا لزم.</p>}
             </form>
         </Modal>
     );
 }
 
 function CreditRefundModal({ note, invoice, onClose, currency, gateway }: { note: CreditNoteRow | null; invoice: Invoice; onClose: () => void; currency: string; gateway: boolean }) {
-    const form = useForm({ amount: '', method: 'cash', reference: '' });
+    const refundDefault = defaultRefundMethod(invoice.payments, refundChoices(gateway).map((c) => c.key));
+    const form = useForm({ amount: '', method: refundDefault, reference: '' });
     const key = useRef(clientKey());
     const available = note ? Math.min(Number(note.refundable), Number(invoice.refund_due)).toFixed(3) : '0';
 
     useEffect(() => {
-        if (note) form.setData((d) => ({ ...d, amount: available }));
+        if (note) form.setData((d) => ({ ...d, amount: available, method: refundDefault }));
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [note?.id, available]);
+    }, [note?.id, available, refundDefault]);
 
     const submit = (e: FormEvent) => {
         e.preventDefault();

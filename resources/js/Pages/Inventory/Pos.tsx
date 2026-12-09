@@ -17,7 +17,7 @@ import { abandonAutoPrint, commitAutoPrint, insideApp, prepareAutoPrint } from '
 import type { PrinterLike } from '@/lib/printing/types';
 import { describe, lineKey, lineTotal, payload, unitPrice, type AddonOption, type ChosenAddon } from '@/lib/addons';
 import { cn } from '@/lib/cn';
-import { money, number } from '@/lib/format';
+import { basketCount, money, number } from '@/lib/format';
 import { withVat } from '@/lib/vat';
 
 interface Product {
@@ -174,7 +174,9 @@ export default function Pos({ products, categories, plans, packages, can: allowe
     const servicesDue = Math.round(cart.reduce((s, l) => s + (l.kind !== 'product' ? withVat(lineAmount(l), vatRate) : 0) * 1000, 0)) / 1000;
     const total = Math.round((productsDue + servicesDue) * 1000) / 1000;
     const taxValue = Math.round((total - (productsTotal - discountValue + servicesTotal)) * 1000) / 1000;
-    const count = cart.reduce((n, l) => n + (l.kind === 'product' ? l.quantity : 1), 0);
+    // Lines and pieces apart (QA FIN-10): two lines of 1 and 2 are «صنفان · 3 قطع», not «3 أصناف».
+    const count = cart.length;
+    const pieces = cart.reduce((n, l) => n + (l.kind === 'product' ? l.quantity : 1), 0);
 
     const reset = () => {
         setBasketKey(newKey());
@@ -303,7 +305,7 @@ export default function Pos({ products, categories, plans, packages, can: allowe
                     <div className="shrink-0 border-b border-gray-100 px-4 py-3">
                         <div className="flex items-center justify-between">
                             <p className="font-bold text-gray-800">الطلب</p>
-                            <p className="text-xs text-gray-400"><span className="num">{count}</span> {count === 1 ? 'صنف' : 'أصناف'}</p>
+                            <p className="text-xs text-gray-400 tabular-nums">{basketCount(count, pieces)}</p>
                         </div>
                         <CustomerPicker member={member} guest={guest} onMember={setMember} onGuest={setGuest} canAddMember={can('members.manage')} />
                         {member && <MemberNotes member={member} currency={currency} />}
