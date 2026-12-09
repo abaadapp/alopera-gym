@@ -13,6 +13,7 @@ use App\Modules\Gym\Models\ShiftDay;
 use App\Modules\Gym\Models\ShiftPattern;
 use App\Modules\Gym\Models\StaffAttendance;
 use App\Modules\Gym\Models\Trainer;
+use App\Modules\Gym\Services\Shifts\RosterService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -39,7 +40,8 @@ class Employee extends Model implements BranchOwned
     /**
      * Attendance and door commands are the file's (2026-12-08). When a file is given a sign-in account — at creation or
      * later — what that account recorded before without a file comes to it, so nothing it punched drops out of the file,
-     * the payroll or the reports, and a day it left open closes on its next punch.
+     * the payroll or the reports, and a day it left open closes on its next punch. A change of status reaches her days
+     * in the roster from tomorrow on (2026-12-09): on leave, her days are leave; her service ended, they are cancelled.
      */
     protected static function booted(): void
     {
@@ -48,6 +50,9 @@ class Employee extends Model implements BranchOwned
                 foreach ([StaffAttendance::class, DeviceCommand::class] as $model) {
                     $model::where('user_id', $employee->user_id)->whereNull('employee_id')->update(['employee_id' => $employee->id]);
                 }
+            }
+            if ($employee->wasChanged('status')) {
+                app(RosterService::class)->syncEmployeeStatus($employee);
             }
         });
     }
