@@ -17,7 +17,7 @@ use Illuminate\Support\Collection;
  */
 final class StaffAttendanceReport extends Report
 {
-    public const METHODS = ['manual' => 'يدوي من اللوحة', 'fingerprint' => 'بصمة', 'face' => 'الوجه', 'palm' => 'كف اليد', 'device' => 'جهاز البوابة', 'card' => 'بطاقة', 'pin' => 'رمز PIN'];
+    public const METHODS = ['manual' => 'يدوي من اللوحة', 'fingerprint' => 'بصمة', 'face' => 'الوجه', 'palm' => 'كف اليد', 'device' => 'جهاز البوابة', 'card' => 'بطاقة', 'pin' => 'رمز PIN', 'correction' => 'تصحيح'];
 
     private const FIGURES = [
         'staff' => ['موظفون حضروا', S::INT], 'days' => ['أيام حضور', S::INT], 'hours' => ['ساعات العمل', S::NUMBER], 'open' => ['بلا انصراف', S::INT],

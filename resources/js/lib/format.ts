@@ -100,6 +100,24 @@ export function addonCount(value: number): string {
     return `${number(value)} ${value >= 3 && value <= 10 ? 'إضافات' : 'إضافة'}`;
 }
 
+/** An Arabic count of a noun: «صنف واحد»، «صنفان»، «3 أصناف»، «11 صنفًا»، «100 صنف». */
+function arabicCount(value: number, [one, two, few, many, hundred]: [string, string, string, string, string]): string {
+    if (value === 1) return one;
+    if (value === 2) return two;
+    const rest = value % 100;
+    return `${number(value)} ${rest >= 3 && rest <= 10 ? few : rest >= 11 ? many : hundred}`;
+}
+
+/**
+ * A point-of-sale basket's size (QA FIN-10): its lines (أصناف), and the pieces in them when they are more — «صنفان · 3 قطع».
+ * The panel's Arabic only (the till is never on the English or Urdu website).
+ */
+export function basketCount(lines: number, pieces: number): string {
+    if (lines === 0) return 'لا أصناف';
+    const items = arabicCount(lines, ['صنف واحد', 'صنفان', 'أصناف', 'صنفًا', 'صنف']);
+    return pieces > lines ? `${items} · ${arabicCount(pieces, ['قطعة واحدة', 'قطعتان', 'قطع', 'قطعة', 'قطعة'])}` : items;
+}
+
 export function fold(text: string): string {
     return text
         .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))

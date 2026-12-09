@@ -6,7 +6,8 @@ import { useSectionTabs, type NavTab } from '@/lib/nav';
 /**
  * The section's pages as a row of tabs under the page header (rendered by PageHeader on every page that is a
  * tab of a section in lib/nav). Each tab is a real link, so an address opens it directly and back, forward and
- * reload work. One visible tab is not a bar: nothing is drawn. On phones the row scrolls sideways.
+ * reload work. One visible tab is not a bar: nothing is drawn. On phones the row scrolls sideways; from lg up it wraps
+ * onto a second line instead, so no tab is hidden behind an edge with no scrollbar (QA ADM-10: finance at 1280px).
  */
 export default function SectionTabs({ className }: { className?: string }) {
     const { tabs, active, query } = useSectionTabs();
@@ -24,8 +25,8 @@ export default function SectionTabs({ className }: { className?: string }) {
 
     return (
         <nav aria-label="صفحات القسم" className={cn('no-print', className)}>
-            <div ref={ref} className="no-scrollbar -mx-4 overflow-x-auto px-4 lg:mx-0 lg:px-0">
-                <div className="flex min-w-max gap-1 border-b border-line">
+            <div ref={ref} className="no-scrollbar -mx-4 overflow-x-auto px-4 lg:mx-0 lg:overflow-visible lg:px-0">
+                <div className="flex min-w-max gap-1 border-b border-line lg:min-w-0 lg:flex-wrap">
                     {tabs.map((tab) => {
                         const current = tab === active;
                         return (
