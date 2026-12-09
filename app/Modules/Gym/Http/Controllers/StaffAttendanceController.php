@@ -7,7 +7,9 @@ use App\Core\Tenancy\BranchContext;
 use App\Http\Controllers\Controller;
 use App\Modules\Gym\Access\AccessControlService;
 use App\Modules\Gym\Models\StaffAttendance;
+use App\Modules\Gym\Services\Shifts\AttendanceCorrections;
 use App\Modules\Payroll\Models\Employee;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -47,7 +49,25 @@ class StaffAttendanceController extends Controller
             'staff' => Employee::orderBy('name')->get(['id', 'name'])->map(fn (Employee $e) => ['id' => $e->id, 'name' => $e->name])->values(),
             'period' => $period->toArray(),
             'filters' => ['employee_id' => $request->integer('employee_id') ?: null],
+            'can' => ['manage' => $request->user()->can('staff_attendance.manage'), 'shifts' => $request->user()->can('staff_shifts.view')],
         ]);
+    }
+
+    /** A recorded punch given other times, with a reason (2026-12-09): the old times stay in the audit trail. */
+    public function update(Request $request, StaffAttendance $attendance, AttendanceCorrections $corrections): RedirectResponse
+    {
+        $data = $request->validate([
+            'date' => ['required', 'date', 'before_or_equal:today'],
+            'in' => ['required', 'date_format:H:i'],
+            'out' => ['nullable', 'date_format:H:i'],
+            'reason' => ['required', 'string', 'max:255'],
+        ], [], ['date' => 'التاريخ', 'in' => 'وقت الحضور', 'out' => 'وقت الانصراف', 'reason' => 'سبب التعديل']);
+
+        $in = CarbonImmutable::parse($data['date'].' '.$data['in']);
+        $out = isset($data['out']) ? CarbonImmutable::parse($data['date'].' '.$data['out']) : null;
+        $corrections->edit($attendance, $in, $out, $data['reason']);
+
+        return back()->with('success', 'عُدّلت البصمة.');
     }
 
     /** Any staff member can punch herself in/out from the panel. */
