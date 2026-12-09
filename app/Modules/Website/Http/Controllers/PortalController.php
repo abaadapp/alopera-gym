@@ -85,7 +85,7 @@ class PortalController extends Controller
         ], __('حسابي'));
     }
 
-    public function renew(Request $request): Response
+    public function renew(Request $request, OnlinePaymentService $online): Response
     {
         $member = $this->member($request);
         $last = Membership::where('member_id', $member->id)->whereNot('status', Membership::CANCELLED)->orderByDesc('ends_on')->first();
@@ -94,6 +94,8 @@ class PortalController extends Controller
             'plans' => MembershipPlan::public()->orderBy('sort')->get()->map(fn ($p) => GymPresenter::sitePlan($p)),
             'current' => $last ? GymPresenter::membership($last) : null,
             'hasPending' => Membership::where('member_id', $member->id)->where('status', Membership::PENDING)->exists(),
+            // Without online payment nothing is sold here (storeRenewal): the page says so before the form (WEB-02).
+            'onlinePayments' => $online->available(),
         ], __('تجديد الاشتراك'));
     }
 

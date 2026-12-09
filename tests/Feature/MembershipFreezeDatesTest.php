@@ -73,4 +73,44 @@ class MembershipFreezeDatesTest extends TestCase
         $other = $this->activeMembership($club, $this->member($club), $this->plan($club));
         $this->actingAs($this->owner($club))->post(route('club.memberships.freeze', $other), ['starts_on' => today()->addDays(4)->toDateString(), 'ends_on' => today()->addDays(2)->toDateString()])->assertSessionHasErrors('ends_on');
     }
+
+    public function test_a_freeze_without_a_return_date_says_the_day_it_ends_by_itself(): void
+    {
+        // RCP-08: with days allowed, a freeze left open takes them all and ends by itself; only without a limit is it resumed by hand.
+        $club = $this->club();
+        $m = $this->activeMembership($club, $this->member($club), $this->plan($club, ['max_freeze_days' => 7, 'max_freezes' => 2]));
+
+        $this->actingAs($this->owner($club))->post(route('club.memberships.freeze', $m), [])
+            ->assertSessionHas('success', fn (string $text) => str_contains($text, 'تُستأنف تلقائيًا في '.today()->addDays(7)->toDateString()) && ! str_contains($text, 'يدويًا'));
+        $this->asTenant($club, fn () => $this->assertSame(today()->addDays(7)->toDateString(), MembershipFreeze::sole()->planned_end_on->toDateString()));
+
+        $open = $this->activeMembership($club, $this->member($club), $this->plan($club, ['max_freeze_days' => 0, 'max_freezes' => 0]));
+        $this->actingAs($this->owner($club))->post(route('club.memberships.freeze', $open), [])
+            ->assertSessionHas('success', fn (string $text) => str_contains($text, 'يدويًا'));
+    }
+
+    public function test_the_member_page_says_when_no_freeze_is_left_and_the_server_refuses_one(): void
+    {
+        // RCP-13: the freeze button goes once the plan's freezes (or days) are used; the server refuses as before.
+        $club = $this->club();
+        $member = $this->member($club);
+        $m = $this->activeMembership($club, $member, $this->plan($club, ['max_freeze_days' => 30, 'max_freezes' => 1]));
+        $owner = $this->owner($club);
+
+        $this->actingAs($owner)->get(route('club.members.show', $member))->assertInertia(fn (AssertableInertia $p) => $p->where('memberships.0.freeze_refusal', null));
+
+        $this->actingAs($owner)->post(route('club.memberships.freeze', $m), ['ends_on' => today()->addDays(3)->toDateString()])->assertSessionHasNoErrors();
+        $this->actingAs($owner)->post(route('club.memberships.resume', $m))->assertSessionHasNoErrors();
+
+        $this->actingAs($owner)->get(route('club.members.show', $member))
+            ->assertInertia(fn (AssertableInertia $p) => $p->where('memberships.0.freeze_refusal', 'تم استهلاك عدد مرات التجميد المسموحة.'));
+        $this->actingAs($owner)->post(route('club.memberships.freeze', $m), [])->assertSessionHasErrors();
+        $this->assertSame(Membership::ACTIVE, $m->fresh()->status);
+
+        // Days used up: the same.
+        $days = $this->activeMembership($club, $other = $this->member($club), $this->plan($club, ['max_freeze_days' => 5, 'max_freezes' => 0]));
+        $this->asTenant($club, fn () => $days->forceFill(['freeze_days_used' => 5])->save());
+        $this->actingAs($owner)->get(route('club.members.show', $other))
+            ->assertInertia(fn (AssertableInertia $p) => $p->where('memberships.0.freeze_refusal', 'تم استهلاك أيام التجميد المسموحة.'));
+    }
 }

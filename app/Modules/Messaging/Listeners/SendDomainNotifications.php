@@ -127,7 +127,7 @@ final class SendDomainNotifications
         $this->safely(function () use ($e) {
             $version = (int) $e->session->updated_at?->timestamp;
             Booking::where('class_session_id', $e->session->id)->where('status', Booking::BOOKED)->get()
-                ->each(fn (Booking $b) => $this->notifier->classChanged($b, $e->change, $version));
+                ->each(fn (Booking $b) => $this->notifier->classChanged($b, $e->change, $version, $e->previousStartsAt));
         });
     }
 

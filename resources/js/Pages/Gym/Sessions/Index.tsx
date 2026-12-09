@@ -42,9 +42,7 @@ function dayLabel(day: string): { weekday: string; date: string } {
     return { weekday: WEEKDAYS[d.getUTCDay()], date: new Intl.DateTimeFormat('ar-OM-u-nu-latn', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(d) };
 }
 
-const today = new Date().toLocaleDateString('en-CA');
-
-export default function SessionsIndex({ week, sessions, programs, trainers, filters, own_trainer_id }: { week: string; sessions: SessionItem[]; programs: ProgramOption[]; trainers: TeamOption[]; filters: { trainer_id?: string | number; program_id?: string | number }; own_trainer_id: number | null }) {
+export default function SessionsIndex({ week, today, sessions, programs, trainers, filters, own_trainer_id }: { week: string; today: string; sessions: SessionItem[]; programs: ProgramOption[]; trainers: TeamOption[]; filters: { trainer_id?: string | number; program_id?: string | number }; own_trainer_id: number | null }) {
     const can = useCan();
     const manage = can('classes.manage');
     const [open, setOpen] = useState(false);

@@ -11,6 +11,7 @@ use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Models\MembershipPlan;
 use App\Modules\Gym\Services\GiftWhatsApp;
+use App\Modules\Gym\Services\MembershipService;
 use App\Modules\Website\Support\GiftLinks;
 
 /** Shapes gym models into the arrays the pages receive. */
@@ -80,6 +81,8 @@ final class GymPresenter
             'freeze_allowed' => (bool) ($m->plan_snapshot['freeze_allowed'] ?? false),
             'max_freeze_days' => (int) ($m->plan_snapshot['max_freeze_days'] ?? 0),
             'max_freezes' => (int) ($m->plan_snapshot['max_freezes'] ?? 0),
+            // The plan's freezes or freeze days all used: why no freeze is offered (MembershipService refuses it alike).
+            'freeze_refusal' => MembershipService::freezesUsedUp($m)[1] ?? null,
             // What this period gives, as it was sold (a period sold before the rule keeps both).
             'opens_door_any_day' => $m->opensDoorAnyDay(),
             'books_classes' => $m->booksClasses(),

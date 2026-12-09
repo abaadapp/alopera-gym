@@ -3,6 +3,7 @@
 namespace App\Modules\Gym\Http\Controllers;
 
 use App\Core\Support\BusinessRuleException;
+use App\Core\Support\ClubTime;
 use App\Core\Support\SiteLanguage;
 use App\Core\Tenancy\BranchContext;
 use App\Core\Tenancy\TenantContext;
@@ -36,6 +37,8 @@ class SessionController extends Controller
 
         return Inertia::render('Gym/Sessions/Index', [
             'week' => $weekStart->toDateString(),
+            // The club's day (Asia/Muscat), not the device's: «هذا الأسبوع», the highlighted day, a new class's date.
+            'today' => CarbonImmutable::today()->toDateString(),
             'sessions' => BranchContext::scope(ClassSession::with(['program:id,name,color', 'trainer:id,name']))
                 ->between($weekStart, $weekStart->addWeek())
                 ->when($request->integer('trainer_id'), fn ($q, $id) => $q->where('trainer_id', $id))
@@ -64,6 +67,8 @@ class SessionController extends Controller
                     'attended_at' => $b->attended_at?->format('H:i'), 'created_at' => $b->created_at->format('Y-m-d H:i'),
                 ]),
             'trainers' => Trainer::where('is_active', true)->orderBy('name')->get(['id', 'name', 'role']),
+            // The club's clock, not the device's: whether the class is still ahead and its attendance open.
+            'now' => now()->format('Y-m-d H:i:s'),
         ]);
     }
 
@@ -117,8 +122,10 @@ class SessionController extends Controller
     public function generate(ScheduleService $schedule): RedirectResponse
     {
         $count = $schedule->generate();
+        $skipped = $schedule->skipped();
 
-        return back()->with('success', "تم توليد {$count} حصة قادمة من الجدول الأسبوعي.");
+        return back()->with('success', "تم توليد {$count} حصة قادمة من الجدول الأسبوعي."
+            .($skipped ? " لم تُنشأ {$skipped} لأن المدرب لديه جلسة تدريب شخصي في وقتها (انظر التنبيهات)." : ''));
     }
 
     public function cancel(Request $request, ClassSession $session, BookingService $bookings): RedirectResponse
@@ -170,9 +177,11 @@ class SessionController extends Controller
             throw new BusinessRuleException('session.slot_taken', 'في هذا الموعد حصة أخرى من الجدول نفسه.', 'starts_at');
         }
         $duration = (int) $session->starts_at->diffInMinutes($session->ends_at);
+        // Read before the save: the members' message names the class as they booked it, then its new time.
+        $previousStart = $session->starts_at->toImmutable();
         $changes = [];
         if (! $start->equalTo($session->starts_at)) {
-            $changes[] = 'الموعد الجديد '.$start->format('Y/m/d H:i');
+            $changes[] = 'الموعد الجديد '.ClubTime::day($start).' الساعة '.ClubTime::clock($start);
         }
         if ((int) ($data['trainer_id'] ?? 0) !== (int) $session->trainer_id) {
             $changes[] = 'المدرب: '.(Trainer::find($data['trainer_id'] ?? null)?->name ?? '—');
@@ -194,7 +203,7 @@ class SessionController extends Controller
         });
 
         if ($changes && app(TenantContext::class)->require()->setting('notify_class_changes', true)) {
-            ClassSessionChanged::dispatch($session, implode('، ', $changes));
+            ClassSessionChanged::dispatch($session, implode('، ', $changes), $previousStart);
         }
 
         return back()->with('success', 'تم تعديل الحصة'.($changes ? ' وإبلاغ المشتركين المحجوزين.' : '.'));

@@ -136,17 +136,20 @@ export default function Dashboard({ site, seo, profile, current, next, upcoming,
                         <div className="rounded-[2rem] border border-dashed border-brand-200 bg-white p-8 text-center">
                             <Dumbbell className="mx-auto size-10 text-brand-300" />
                             <p className="mt-3 font-display text-lg font-semibold">{t('لا توجد عضوية نشطة')}</p>
-                            <p className="mt-1 text-sm text-muted">{next?.status === 'pending' ? t('لديك اشتراك بانتظار الدفع.') : t('اختر باقة وابدأ الآن.')}</p>
-                            <Link href={route('portal.renew')} className="mt-5 inline-flex items-center gap-2 rounded-full bg-brand px-6 py-2.5 text-sm font-medium text-white hover:bg-brand-600">
-                                <RefreshCw className="size-4" /> {t('اشترك / جدد')}
-                            </Link>
+                            {/* Without online payment nothing is sold here: she subscribes at the desk (WEB-02), no button to a dead end. */}
+                            <p className="mt-1 text-sm text-muted">{next?.status === 'pending' ? t('لديك اشتراك بانتظار الدفع.') : onlinePayments ? t('اختر باقة وابدأ الآن.') : t('الدفع الإلكتروني غير متاح حاليًا: اشتركي أو جدّدي في الاستقبال.')}</p>
+                            {onlinePayments && (
+                                <Link href={route('portal.renew')} className="mt-5 inline-flex items-center gap-2 rounded-full bg-brand px-6 py-2.5 text-sm font-medium text-white hover:bg-brand-600">
+                                    <RefreshCw className="size-4" /> {t('اشترك / جدد')}
+                                </Link>
+                            )}
                         </div>
                     )}
 
                     {expiringSoon && (
                         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4">
-                            <p className="flex items-center gap-2 text-sm text-amber-800"><CalendarClock className="size-5 shrink-0" /><span>{rich(t('عضويتك تنتهي بعد :days. جدد الآن دون أن تفقد أي يوم.'), { days: <span className="num font-semibold">{dayCount(current?.days_left)}</span> })}</span></p>
-                            <Link href={route('portal.renew')} className="rounded-full bg-amber-500 px-4 py-2 text-sm font-medium text-white hover:bg-amber-600">{t('جدد الآن')}</Link>
+                            <p className="flex items-center gap-2 text-sm text-amber-800"><CalendarClock className="size-5 shrink-0" /><span>{rich(onlinePayments ? t('عضويتك تنتهي بعد :days. جدد الآن دون أن تفقد أي يوم.') : t('عضويتكِ تنتهي بعد :days. جدّديها في الاستقبال دون أن تفقدي أي يوم.'), { days: <span className="num font-semibold">{dayCount(current?.days_left)}</span> })}</span></p>
+                            {onlinePayments && <Link href={route('portal.renew')} className="rounded-full bg-amber-500 px-4 py-2 text-sm font-medium text-white hover:bg-amber-600">{t('جدد الآن')}</Link>}
                         </div>
                     )}
 

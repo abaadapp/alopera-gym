@@ -107,13 +107,14 @@ final class MembershipCheckouts
 
     /**
      * Reception withdraws a payment link it sent. Its page stops opening a payment; money already on its way (a page
-     * opened before) is still recorded when Paymob confirms it (complete() does not ask), never lost.
+     * opened before) is still recorded when Paymob confirms it (complete() does not ask), never lost. Also when the
+     * desk sells her the membership paid on the spot (PaidSales, $why «paid_at_desk»).
      */
-    public function cancel(MembershipCheckout $checkout): void
+    public function cancel(MembershipCheckout $checkout, ?string $why = null): void
     {
         if ($checkout->status === MembershipCheckout::OPEN) {
             $checkout->forceFill(['status' => MembershipCheckout::ABANDONED])->save();
-            $this->audit->log('membership.checkout_cancelled', $checkout, ['channel' => $checkout->channel]);
+            $this->audit->log('membership.checkout_cancelled', $checkout, array_filter(['channel' => $checkout->channel, 'why' => $why]));
         }
     }
 

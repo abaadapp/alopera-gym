@@ -2,6 +2,7 @@
 
 namespace App\Modules\Gym\Services;
 
+use App\Core\Notifications\StaffAlerts;
 use App\Core\Support\BusinessRuleException;
 use App\Core\Tenancy\TenantContext;
 use App\Modules\Gym\Models\ClassSchedule;
@@ -10,6 +11,7 @@ use App\Modules\Gym\Models\Program;
 use App\Modules\Gym\Models\PtSession;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use LogicException;
 
 /**
@@ -17,6 +19,9 @@ use LogicException;
  */
 final class ScheduleService
 {
+    /** Classes the last generate() left out because their trainer had a personal-training session then. */
+    private int $skipped = 0;
+
     public function __construct(private readonly TenantContext $tenants) {}
 
     /**
@@ -110,6 +115,11 @@ final class ScheduleService
     /**
      * Create the missing sessions from today to N weeks ahead. Idempotent:
      * running it twice creates nothing new.
+     *
+     * A class whose trainer has a personal-training session at that time (booked after the slot was saved, in a week
+     * the timetable had not reached yet) is left out, not made on top of it: the run goes on with the others, and
+     * the staff who manage classes hear of it in the bell, once (StaffAlerts::classSkipped). The hour stays free in
+     * the timetable, so once the PT session is cancelled or moved the next run makes the class. skipped() counts them.
      */
     public function generate(?int $weeks = null, ?CarbonImmutable $from = null): int
     {
@@ -118,6 +128,7 @@ final class ScheduleService
         $from ??= CarbonImmutable::today();
         $until = $from->addWeeks($weeks);
         $created = 0;
+        $this->skipped = 0;
 
         $schedules = ClassSchedule::where('is_active', true)
             ->whereHas('program', fn ($q) => $q->where('is_active', true))
@@ -132,7 +143,17 @@ final class ScheduleService
         return $created;
     }
 
-    public function generateFor(ClassSchedule $schedule, CarbonImmutable $from, CarbonImmutable $until): int
+    /** How many classes the last generate() left out for a personal-training session of their trainer. */
+    public function skipped(): int
+    {
+        return $this->skipped;
+    }
+
+    /**
+     * $refuseClash: saving the slot itself (sync) refuses a class on a PT session of its trainer, naming it, so the
+     * slot is not saved; the timetable's own run (generate) skips that class instead and tells the staff.
+     */
+    public function generateFor(ClassSchedule $schedule, CarbonImmutable $from, CarbonImmutable $until, bool $refuseClash = false): int
     {
         $created = 0;
         $date = $from->max($schedule->valid_from);
@@ -156,20 +177,43 @@ final class ScheduleService
                     // made once it is saved. Reactivated, it goes on from its free slots (the made ones are found above).
                     // Two runs at once (the hourly job and the generate button) both find the slot free: the unique
                     // slot index lets one of them make it, the other takes the one made instead of failing.
-                    $session = DB::transaction(fn () => Program::whereKey($schedule->program_id)->sharedLock()->value('is_active')
-                        ? ClassSession::createOrFirst(['class_schedule_id' => $schedule->id, 'slot_starts_at' => $startsAt], [
+                    // Nor a class on a personal-training session of its trainer (PtService::schedule refuses the other
+                    // way round): checked under the trainer's lock, the one a PT booking takes, so one booked at the
+                    // same moment waits for this class or is seen here.
+                    $endsAt = $startsAt->addMinutes((int) $schedule->duration_minutes);
+                    $pt = null;
+                    $session = DB::transaction(function () use ($schedule, $startsAt, $endsAt, $refuseClash, &$pt) {
+                        if (! Program::whereKey($schedule->program_id)->sharedLock()->value('is_active')) {
+                            return null;
+                        }
+                        if ($pt = $this->ptClash($schedule->trainer_id, $startsAt, $endsAt)) {
+                            if ($refuseClash) {
+                                $this->refusePtClash($pt);
+                            }
+
+                            return false;
+                        }
+
+                        return ClassSession::createOrFirst(['class_schedule_id' => $schedule->id, 'slot_starts_at' => $startsAt], [
                             'starts_at' => $startsAt,
                             'branch_id' => $schedule->branch_id,
                             'program_id' => $schedule->program_id,
                             'trainer_id' => $schedule->trainer_id,
-                            'ends_at' => $startsAt->addMinutes((int) $schedule->duration_minutes),
+                            'ends_at' => $endsAt,
                             'capacity' => $schedule->capacity,
                             'room' => $schedule->room,
                             'status' => ClassSession::SCHEDULED,
-                        ])
-                        : null);
+                        ]);
+                    });
                     if ($session === null) {
                         return $created;
+                    }
+                    if ($session === false) {
+                        $this->skipped++;
+                        $this->classSkipped($schedule, $startsAt, $pt);
+                        $date = $date->addDay();
+
+                        continue;
                     }
                     $created += $session->wasRecentlyCreated ? 1 : 0;
                 }
@@ -184,6 +228,10 @@ final class ScheduleService
      * After the timetable slot changes: future sessions without bookings are
      * rebuilt; sessions with bookings keep their time but take the new trainer,
      * room and (never smaller than what is booked) capacity.
+     *
+     * For an active slot, none of its classes may land on a personal-training session of its trainer — a rebuilt
+     * one, or a booked one given to a new trainer: refused with the first such session named, inside the caller's
+     * transaction, so save() keeps nothing.
      */
     public function sync(ClassSchedule $schedule): void
     {
@@ -201,6 +249,11 @@ final class ScheduleService
                     continue;
                 }
 
+                if ($schedule->is_active && (int) $schedule->trainer_id !== (int) $session->trainer_id
+                    && ($pt = $this->ptClash($schedule->trainer_id, $session->starts_at->toImmutable(), $session->ends_at->toImmutable()))) {
+                    $this->refusePtClash($pt);
+                }
+
                 $session->forceFill([
                     'trainer_id' => $schedule->trainer_id,
                     'room' => $schedule->room,
@@ -212,9 +265,39 @@ final class ScheduleService
                 $this->generateFor(
                     $schedule,
                     CarbonImmutable::today(),
-                    CarbonImmutable::today()->addWeeks((int) $this->tenants->require()->setting('class_session_weeks_ahead', 4))
+                    CarbonImmutable::today()->addWeeks((int) $this->tenants->require()->setting('class_session_weeks_ahead', 4)),
+                    refuseClash: true,
                 );
             }
         });
+    }
+
+    /**
+     * The trainer's first scheduled personal-training session overlapping this time, under her lock (the one
+     * PtService::schedule takes) until the transaction ends. None for a class without a trainer.
+     */
+    private function ptClash(?int $trainerId, CarbonImmutable $start, CarbonImmutable $end): ?PtSession
+    {
+        if (! $trainerId) {
+            return null;
+        }
+        DB::select('select pg_advisory_xact_lock(?, ?)', [PtService::TRAINER_LOCKS, $trainerId]);
+
+        return PtSession::where('trainer_id', $trainerId)->where('status', PtSession::SCHEDULED)
+            ->where('starts_at', '<', $end)->where('ends_at', '>', $start)->orderBy('starts_at')->first();
+    }
+
+    private function refusePtClash(PtSession $pt): never
+    {
+        throw new BusinessRuleException('schedule.trainer_pt_clash', 'المدرب لديه جلسة تدريب شخصي في موعد إحدى حصص هذا الجدول: '
+            .$pt->starts_at->format('Y/m/d H:i').'–'.$pt->ends_at->format('H:i').'.', 'trainer_id');
+    }
+
+    private function classSkipped(ClassSchedule $schedule, CarbonImmutable $startsAt, PtSession $pt): void
+    {
+        Log::info('class not generated: its trainer has a PT session then', [
+            'tenant_id' => $this->tenants->id(), 'class_schedule_id' => $schedule->id, 'starts_at' => $startsAt->toDateTimeString(), 'pt_session_id' => $pt->id,
+        ]);
+        app(StaffAlerts::class)->classSkipped($schedule, $startsAt, $pt);
     }
 }

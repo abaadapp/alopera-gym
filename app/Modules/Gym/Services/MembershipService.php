@@ -3,6 +3,7 @@
 namespace App\Modules\Gym\Services;
 
 use App\Core\Audit\AuditLogger;
+use App\Core\Notifications\StaffAlerts;
 use App\Core\Support\BusinessRuleException;
 use App\Core\Support\Money;
 use App\Modules\Finance\Models\Invoice;
@@ -359,6 +360,8 @@ final class MembershipService
             ]);
 
             $this->event($membership, 'created', ['kind' => $kind, 'total' => $membership->total]);
+            // A website sign-up that waited for the desk is no longer waiting (StaffAlerts::websiteSignup).
+            app(StaffAlerts::class)->websiteSignupSold($member->id);
 
             if ($coupon) {
                 $this->coupons->redeem($coupon, $member, $membership, $discount);
@@ -479,15 +482,11 @@ final class MembershipService
             if (! ($rules['freeze_allowed'] ?? false)) {
                 throw new BusinessRuleException('freeze.not_allowed', 'هذه الباقة لا تسمح بالتجميد.');
             }
-            $maxFreezes = (int) ($rules['max_freezes'] ?? 0);
-            if ($maxFreezes > 0 && $membership->freezes_count >= $maxFreezes) {
-                throw new BusinessRuleException('freeze.count', 'تم استهلاك عدد مرات التجميد المسموحة.');
+            if (($used = self::freezesUsedUp($membership)) !== null) {
+                throw new BusinessRuleException($used[0], $used[1]);
             }
             $maxDays = (int) ($rules['max_freeze_days'] ?? 0);
             $left = $maxDays > 0 ? $maxDays - $membership->freeze_days_used : null;
-            if ($left !== null && $left <= 0) {
-                throw new BusinessRuleException('freeze.days', 'تم استهلاك أيام التجميد المسموحة.');
-            }
             if ($days !== null && ($days < 1 || ($left !== null && $days > $left))) {
                 throw new BusinessRuleException('freeze.days', 'عدد أيام التجميد غير مسموح (المتاح: '.($left ?? '∞').').', 'days');
             }
@@ -522,6 +521,27 @@ final class MembershipService
 
             return $membership;
         });
+    }
+
+    /**
+     * The plan's freezes, or its freeze days, all used: why no other freeze is allowed (freeze() refuses it in these
+     * words; the member's page shows them instead of the button, RCP-13). Null while one is left.
+     *
+     * @return array{0: string, 1: string}|null [code, message]
+     */
+    public static function freezesUsedUp(Membership $membership): ?array
+    {
+        $rules = $membership->plan_snapshot ?? [];
+        $maxFreezes = (int) ($rules['max_freezes'] ?? 0);
+        if ($maxFreezes > 0 && $membership->freezes_count >= $maxFreezes) {
+            return ['freeze.count', 'تم استهلاك عدد مرات التجميد المسموحة.'];
+        }
+        $maxDays = (int) ($rules['max_freeze_days'] ?? 0);
+        if ($maxDays > 0 && $maxDays - $membership->freeze_days_used <= 0) {
+            return ['freeze.days', 'تم استهلاك أيام التجميد المسموحة.'];
+        }
+
+        return null;
     }
 
     /** A freeze set for a later day, called off before it began: nothing was frozen, and it is not counted. */
