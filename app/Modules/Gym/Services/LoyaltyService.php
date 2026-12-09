@@ -3,6 +3,7 @@
 namespace App\Modules\Gym\Services;
 
 use App\Core\Audit\AuditLogger;
+use App\Core\Papers\PaperFormat;
 use App\Core\Support\BusinessRuleException;
 use App\Core\Support\Money;
 use App\Core\Tenancy\TenantContext;
@@ -139,7 +140,7 @@ final class LoyaltyService
             ]);
             $this->take($member, $points);
             LoyaltyEntry::create(['member_id' => $member->id, 'kind' => 'redeem', 'points' => -$points, 'coupon_id' => $coupon->id,
-                'note' => 'كود خصم '.$coupon->code.' بقيمة '.$value, 'created_by' => Auth::guard('web')->id()]);
+                'note' => 'كود خصم '.$coupon->code.' بقيمة '.PaperFormat::money($value, $this->tenants->require()->currency), 'created_by' => Auth::guard('web')->id()]);
             $member->forceFill(['loyalty_points' => $member->loyalty_points - $points])->save();
             $this->audit->log('loyalty.redeemed', $member, ['points' => $points, 'coupon' => $coupon->code, 'value' => $value]);
 
@@ -181,7 +182,7 @@ final class LoyaltyService
                 $points = min((int) $due->sum('remaining'), max(0, (int) $member?->loyalty_points));
                 LoyaltyEntry::whereIn('id', $due->pluck('id'))->update(['remaining' => 0]);
                 if ($member && $points > 0) {
-                    LoyaltyEntry::create(['member_id' => $memberId, 'kind' => 'expire', 'points' => -$points, 'note' => 'انتهت صلاحية نقاط قبل '.$today->toDateString()]);
+                    LoyaltyEntry::create(['member_id' => $memberId, 'kind' => 'expire', 'points' => -$points, 'note' => 'انتهت صلاحية نقاط قبل '.$today->locale('ar')->translatedFormat('j F Y')]);
                     $member->forceFill(['loyalty_points' => $member->loyalty_points - $points])->save();
                 }
             });

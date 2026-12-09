@@ -99,7 +99,7 @@ export default function Classes({ site, seo, sessions, membership, cutoffHours, 
                                     ) : s.is_full ? (
                                         <span className="rounded-full border border-line px-4 py-2 text-xs text-muted">{t('مكتملة')}</span>
                                     ) : (
-                                        <Button size="sm" className="rounded-full" loading={busy === s.id} onClick={() => book(s)}>{t('احجز')}</Button>
+                                        <Button size="sm" className="rounded-full" loading={busy === s.id} onClick={() => book(s)}>{t('احجزي')}</Button>
                                     )
                                 }
                             />

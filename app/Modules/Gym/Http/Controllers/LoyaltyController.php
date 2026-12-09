@@ -3,6 +3,7 @@
 namespace App\Modules\Gym\Http\Controllers;
 
 use App\Core\Audit\AuditLogger;
+use App\Core\Papers\PaperFormat;
 use App\Core\Tenancy\TenantContext;
 use App\Http\Controllers\Controller;
 use App\Modules\Finance\Http\Controllers\InvoiceController;
@@ -59,7 +60,9 @@ class LoyaltyController extends Controller
         $data = $request->validate(['points' => ['required', 'integer', 'min:1']], [], ['points' => 'النقاط']);
         $coupon = $loyalty->redeem($member, (int) $data['points']);
 
-        return back()->with('success', "استُبدلت {$data['points']} نقطة بكود خصم {$coupon->code} بقيمة {$coupon->value}، صالح حتى {$coupon->valid_until->toDateString()}.");
+        $value = PaperFormat::money($coupon->value, app(TenantContext::class)->require()->currency);
+
+        return back()->with('success', "استُبدلت {$data['points']} نقطة بكود خصم {$coupon->code} بقيمة {$value}، صالح حتى {$coupon->valid_until->locale('ar')->translatedFormat('j F Y')}.");
     }
 
     public function adjust(Request $request, Member $member, LoyaltyService $loyalty): RedirectResponse

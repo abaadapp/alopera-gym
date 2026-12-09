@@ -41,7 +41,7 @@ export default function Login({ site, seo }: { site: SiteInfo; seo: { title: str
                             {site.signup_enabled && (
                                 <p>{t('جديد في النادي؟')} <Link href={route('site.join')} className="font-medium text-brand">{t('اشترك الآن')}</Link></p>
                             )}
-                            <p className="text-xs">{t('عضو مسجّل في الاستقبال ولم تُفعّل الدخول بعد؟ اطلب من الاستقبال تفعيل حساب البوابة.')}</p>
+                            <p className="text-xs">{t('عضوة مسجّلة في الاستقبال ولم تُفعّلي الدخول بعد؟ اطلبي من الاستقبال تفعيل حساب البوابة.')}</p>
                         </div>
                     </div>
                 </div>

@@ -131,9 +131,10 @@ class SessionController extends Controller
     public function cancel(Request $request, ClassSession $session, BookingService $bookings): RedirectResponse
     {
         $data = $request->validate(['reason' => ['required', 'string', 'max:255']]);
+        $booked = Booking::where('class_session_id', $session->id)->where('status', Booking::BOOKED)->count();
         $bookings->cancelSession($session, $data['reason']);
 
-        return back()->with('success', 'تم إلغاء الحصة وإبلاغ المشتركين المحجوزين واستعادة حصصهم.');
+        return back()->with('success', $booked > 0 ? 'تم إلغاء الحصة وإبلاغ المحجوزات فيها، وعادت الحصة إلى أرصدتهن.' : 'تم إلغاء الحصة، ولم يكن عليها حجوزات.');
     }
 
     /** Change trainer, room, capacity or time of a single session; booked members are notified. */
@@ -202,11 +203,14 @@ class SessionController extends Controller
             ])->save();
         });
 
-        if ($changes && app(TenantContext::class)->require()->setting('notify_class_changes', true)) {
+        $notified = $changes && app(TenantContext::class)->require()->setting('notify_class_changes', true);
+        if ($notified) {
             ClassSessionChanged::dispatch($session, implode('، ', $changes), $previousStart);
         }
+        // Told only when someone is booked and the club sends these messages.
+        $told = $notified && Booking::where('class_session_id', $session->id)->where('status', Booking::BOOKED)->exists();
 
-        return back()->with('success', 'تم تعديل الحصة'.($changes ? ' وإبلاغ المشتركين المحجوزين.' : '.'));
+        return back()->with('success', 'تم تعديل الحصة'.($told ? ' وإبلاغ المحجوزات فيها.' : '.'));
     }
 
     /**

@@ -195,7 +195,7 @@ export default function ProgramsIndex({ programs }: { programs: Program[] }) {
                                         url={route('club.programs.destroy', p.id)}
                                         method="delete"
                                         title="حذف البرنامج"
-                                        message="سيُحذف البرنامج من القوائم. لا يمكن حذفه إن كان مستخدمًا في الجدول الأسبوعي."
+                                        message="سيُحذف البرنامج من القوائم. لا يمكن حذفه إن كان مستخدمًا في الجدول الأسبوعي أو كانت له حصص قادمة فيها حجوزات."
                                         variant="ghost"
                                         icon={<Trash2 className="size-3.5" />}
                                         confirmLabel="حذف"

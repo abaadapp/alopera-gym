@@ -18,7 +18,7 @@ export default function SessionActions({ id, started, canClose = true }: { id: n
             <Button size="sm" variant="success" href={route('club.nutrition.visit.create', id)} icon={<ClipboardPen className="size-3.5" />}>ابدئي الجلسة</Button>
             {canClose && started && (
                 <Button size="sm" variant="outline" icon={<UserX className="size-3.5" />} onClick={() => router.post(route('club.pt.close', id), { status: 'no_show' }, { preserveScroll: true })}>
-                    غاب
+                    غابت
                 </Button>
             )}
         </>

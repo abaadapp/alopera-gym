@@ -11,7 +11,7 @@ type Patch = (fn: (d: SiteDoc) => SiteDoc) => void;
 /**
  * «النسخة الإنجليزية»: the English website's words, written next to their Arabic. Everything else (sections and their
  * order, images, links, colours, what is shown or hidden) is the same site and is edited on the Arabic side. The
- * English is saved, previewed and published with the rest («حفظ المسودة»، «معاينة»، «نشر التغييرات»).
+ * English is saved, previewed and published with the rest («حفظ المسودة»، «معاينة»، «نشر على الموقع»).
  */
 export default function EnglishPanel({ doc, patch, schemas, pages, defaults, siteUrlEn }: {
     doc: SiteDoc;

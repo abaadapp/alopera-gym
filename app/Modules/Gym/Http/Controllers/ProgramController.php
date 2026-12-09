@@ -6,9 +6,12 @@ use App\Core\Support\Images\ImageRule;
 use App\Core\Support\Images\ImageUpload;
 use App\Core\Support\ImageStore;
 use App\Http\Controllers\Controller;
+use App\Modules\Gym\Models\Booking;
+use App\Modules\Gym\Models\ClassSession;
 use App\Modules\Gym\Models\Program;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -67,15 +70,35 @@ class ProgramController extends Controller
         return back()->with('success', 'تم حفظ البرنامج.');
     }
 
+    /**
+     * A deleted program takes no booking, so its classes ahead that members have booked would be left refusing them
+     * («هذا البرنامج موقوف») with the members still booked. Those classes are cancelled first (which gives the members
+     * their credit back and tells them), or the program is paused instead: a pause keeps its bookings (#140). Under a
+     * lock on the program, which a booking reads under a share lock, so none slips in between the check and the delete.
+     */
     public function destroy(Program $program): RedirectResponse
     {
         if ($program->schedules()->where('is_active', true)->exists()) {
             return back()->with('error', 'البرنامج مستخدم في الجدول الأسبوعي. أوقف حصصه أولًا.');
         }
-        $program->update(['is_active' => false]);
-        $program->delete();
 
-        return back()->with('success', 'تم حذف البرنامج.');
+        $booked = DB::transaction(function () use ($program) {
+            Program::whereKey($program->id)->lockForUpdate()->first();
+            $booked = ClassSession::where('program_id', $program->id)->where('status', ClassSession::SCHEDULED)->where('starts_at', '>', now())
+                ->whereHas('bookings', fn ($b) => $b->where('status', Booking::BOOKED))->count();
+            if ($booked === 0) {
+                $program->update(['is_active' => false]);
+                $program->delete();
+            }
+
+            return $booked;
+        });
+
+        return $booked > 0
+            ? back()->with('error', 'لهذا البرنامج حصص قادمة فيها حجوزات ('.match (true) {
+                $booked === 1 => 'حصة واحدة', $booked === 2 => 'حصتان', $booked <= 10 => $booked.' حصص', default => $booked.' حصة',
+            }.'). ألغي هذه الحصص أولًا، أو أوقفي البرنامج بدل حذفه فتبقى حجوزاته.')
+            : back()->with('success', 'تم حذف البرنامج.');
     }
 
     private function slug(string $name): string

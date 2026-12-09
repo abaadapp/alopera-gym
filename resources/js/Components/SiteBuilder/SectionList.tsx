@@ -106,7 +106,7 @@ export default function SectionList({
                 }
             >
                 <p className="text-sm leading-7 text-[#4b4b4b]">
-                    يُحذف قسم «{removing ? sectionLabel(removing, schemas) : ''}» من المسودة. لا يتغير الموقع المنشور حتى تضغط «نشر التغييرات»، ويمكنك إخفاء القسم بدل حذفه.
+                    يُحذف قسم «{removing ? sectionLabel(removing, schemas) : ''}» من المسودة. لا يتغير الموقع المنشور حتى تضغطي «نشر على الموقع»، ويمكنكِ إخفاء القسم بدل حذفه.
                 </p>
             </Modal>
         </div>

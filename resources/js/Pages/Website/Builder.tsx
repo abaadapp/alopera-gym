@@ -57,7 +57,7 @@ function when(value: string | null): string {
 /**
  * «إدارة الموقع»: the owner edits the official website here and nowhere else. Edits stay in this window until
  * «حفظ المسودة» keeps them on the server (visitors still see the published site); «معاينة» shows the saved draft as a
- * visitor would; «نشر التغييرات» puts it live at once. Every publish is kept, and an older one can be restored.
+ * visitor would; «نشر على الموقع» puts it live at once. Every publish is kept, and an older one can be restored.
  */
 export default function WebsiteBuilder(props: BuilderProps) {
     const { schema, revisions, targets, siteUrl, previewUrl, limits, status, unread } = props;
@@ -469,14 +469,14 @@ export default function WebsiteBuilder(props: BuilderProps) {
             <BuilderContext.Provider value={context}>
                 <PageHeader
                     title="إدارة الموقع"
-                    subtitle="عدّل محتوى الموقع الرسمي، واحفظه مسودةً، وعاينه، ثم انشره بضغطة واحدة."
+                    subtitle="عدّلي محتوى الموقع الرسمي، واحفظيه مسودةً، وعاينيه، ثم انشريه بضغطة واحدة."
                     actions={
                         <>
                             <Button variant="outline" icon={<MousePointerClick />} onClick={() => setMode('visual')}>التعديل المرئي</Button>
-                            <Button variant="outline" href={siteUrl} external icon={<ExternalLink />}>عرض الموقع</Button>
+                            <Button variant="outline" href={siteUrl} external icon={<ExternalLink />}>فتح الموقع</Button>
                             <Button variant="outline" icon={<Save />} loading={busy === 'save'} disabled={!dirty || busy !== null} onClick={() => save()} title="Ctrl+S">حفظ المسودة</Button>
                             <Button variant="outline" icon={<Eye />} disabled={busy !== null} onClick={preview}>معاينة</Button>
-                            <Button icon={<Send />} loading={busy === 'publish'} disabled={!canPublish || busy !== null} onClick={() => setConfirmPublish(true)}>نشر التغييرات</Button>
+                            <Button icon={<Send />} loading={busy === 'publish'} disabled={!canPublish || busy !== null} onClick={() => setConfirmPublish(true)}>نشر على الموقع</Button>
                             <Dropdown label="خيارات أخرى" trigger={() => <span className="grid size-10 place-items-center rounded-[10px] border border-[#dcdcdc] bg-white text-ink hover:bg-[#fafafa]"><MoreHorizontal className="size-[18px]" /></span>}>
                                 <DropdownItem onClick={() => setHistoryOpen(true)}><History />سجل النسخ المنشورة</DropdownItem>
                                 <DropdownItem destructive onClick={() => setConfirmDiscard(true)}><RotateCcw />تجاهل التعديلات غير المنشورة</DropdownItem>
@@ -522,7 +522,7 @@ export default function WebsiteBuilder(props: BuilderProps) {
                             {current ? (
                                 <SectionEditor section={current} onChange={(next) => setSections((list) => list.map((s) => (s.id === next.id ? next : s)))} />
                             ) : (
-                                <Card><p className="py-10 text-center text-sm text-muted">اختر قسمًا من القائمة لتعديله، أو أضف قسمًا جديدًا.</p></Card>
+                                <Card><p className="py-10 text-center text-sm text-muted">اختاري قسمًا من القائمة لتعديله، أو أضيفي قسمًا جديدًا.</p></Card>
                             )}
                             {current?.type === 'posts' && (
                                 <p className="mt-3 text-[13px] text-muted">
@@ -556,7 +556,7 @@ export default function WebsiteBuilder(props: BuilderProps) {
                         <span className="flex flex-wrap gap-2">
                             {dirty && <Button size="sm" variant="outline" icon={<Save />} loading={busy === 'save'} disabled={busy !== null} onClick={() => save()}>حفظ المسودة</Button>}
                             <Button size="sm" variant="outline" icon={<Eye />} disabled={busy !== null} onClick={preview}>معاينة</Button>
-                            <Button size="sm" icon={<Send />} loading={busy === 'publish'} disabled={busy !== null} onClick={() => setConfirmPublish(true)}>نشر التغييرات</Button>
+                            <Button size="sm" icon={<Send />} loading={busy === 'publish'} disabled={busy !== null} onClick={() => setConfirmPublish(true)}>نشر على الموقع</Button>
                         </span>
                     </div>
                 )}

@@ -12,6 +12,7 @@ import { Badge, Button, Card, CardHeader, ChoiceCard, choiceClass, EmptyState, F
 import { useCan, useCurrency } from '@/hooks/useShared';
 import { useLiveReload } from '@/hooks/useLiveReload';
 import { date, money, number, time, whatsappUrl, dayCount } from '@/lib/format';
+import { typesOnGlass } from '@/lib/touch';
 import { checkinReason, label, membershipStatus } from '@/lib/labels';
 
 interface SessionItem {
@@ -91,10 +92,12 @@ export default function Reception({ todaySessions, recentCheckins, expiringToday
     const [payFor, setPayFor] = useState<{ id: number; number: string; balance: string | null } | null>(null);
     const scanRef = useRef<HTMLInputElement>(null);
 
-    // Keep the scanner field focused so USB/Bluetooth QR readers (keyboard wedge) work without clicking.
-    useEffect(() => {
-        scanRef.current?.focus();
-    }, []);
+    // Keep the scanner field focused so USB/Bluetooth QR readers (keyboard wedge) work without clicking. Not on a phone
+    // or a tablet: there the focus opens the on-screen keyboard over the page.
+    const focusScanner = () => {
+        if (!typesOnGlass()) scanRef.current?.focus();
+    };
+    useEffect(focusScanner, []);
 
     const run = async (body: { member_id?: number; qr?: string }) => {
         setBusy(true);
@@ -109,7 +112,7 @@ export default function Reception({ todaySessions, recentCheckins, expiringToday
             router.reload({ only: ['recentCheckins', 'stats'] });
         }
         setQr('');
-        scanRef.current?.focus();
+        focusScanner();
     };
 
     const onScan = (e: FormEvent) => {
