@@ -8,15 +8,23 @@ use App\Models\Branch;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Modules\Finance\Services\PaymentService;
+use App\Modules\Gym\Models\Member;
+use App\Modules\Gym\Models\Membership;
+use App\Modules\Gym\Models\PtPackage;
+use App\Modules\Gym\Models\PtSubscription;
 use App\Modules\Gym\Models\Shift;
 use App\Modules\Gym\Models\ShiftPattern;
 use App\Modules\Gym\Models\Trainer;
+use App\Modules\Gym\Services\PtService;
 use App\Modules\Gym\Services\Shifts\RosterService;
 use App\Modules\Payroll\Models\Employee;
 use App\Modules\Payroll\Models\JobTitle;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * The gym's staff in the demo club (owner's decision, 2026-12-09): each employee whose service has not ended, the
@@ -127,8 +135,9 @@ final class DemoStaff
                     $change !== [] && $account->forceFill($change)->save();
                 }
                 $email = $account->email;
-                if ($role === SystemRoles::TRAINER) {
-                    $this->trainerFor($file, $account);
+                if ($role === SystemRoles::TRAINER || $role === SystemRoles::NUTRITIONIST) {
+                    $record = $this->teamRecordFor($file, $account, $role === SystemRoles::NUTRITIONIST ? Trainer::NUTRITIONIST : Trainer::TRAINER);
+                    $record->role === Trainer::NUTRITIONIST && $this->nutritionClients($record, $person['name']);
                 }
             }
 
@@ -190,13 +199,50 @@ final class DemoStaff
         return true;
     }
 
-    /** A trainer sees classes and clients: she takes over a made-up coach no account has, else gets one of her own. */
-    private function trainerFor(Employee $file, User $account): void
+    /**
+     * Her record in the training team, which her pages read (her classes, her clients): a trainer takes over a made-up
+     * coach no account has, else gets one of her own; a nutritionist gets a nutritionist's record of her own.
+     */
+    private function teamRecordFor(Employee $file, User $account, string $role): Trainer
     {
-        $trainer = Trainer::where('user_id', $account->id)->first()
-            ?? Trainer::whereNull('user_id')->whereNotIn('id', Employee::whereNotNull('trainer_id')->select('trainer_id'))->orderBy('sort')->first()
+        $record = Trainer::where('user_id', $account->id)->first()
+            ?? ($role === Trainer::TRAINER ? Trainer::whereNull('user_id')->where('role', Trainer::TRAINER)
+                ->whereNotIn('id', Employee::whereNotNull('trainer_id')->select('trainer_id'))->orderBy('sort')->first() : null)
             ?? new Trainer(['sort' => (int) Trainer::max('sort') + 1]);
-        $trainer->fill(['name' => $file->name, 'user_id' => $account->id])->save();
-        $file->forceFill(['trainer_id' => $trainer->id])->save();
+        $record->fill(['name' => $file->name, 'user_id' => $account->id, 'role' => $role])->save();
+        $file->forceFill(['trainer_id' => $record->id])->save();
+
+        return $record;
+    }
+
+    /**
+     * A nutritionist with no clients yet gets three, each with a nutrition package paid in full (the demo records
+     * nothing unpaid). The gym's nutrition package is used when the demo has one, else a made-up one.
+     */
+    private function nutritionClients(Trainer $record, string $name): void
+    {
+        if (PtSubscription::where('trainer_id', $record->id)->exists()) {
+            return;
+        }
+        $package = PtPackage::where('service', 'nutrition')->where('is_active', true)->orderBy('id')->first()
+            ?? PtPackage::create(['name' => 'متابعة غذائية شهرية', 'service' => 'nutrition', 'sessions_count' => 4, 'session_minutes' => 30, 'price' => 25, 'validity_days' => 30]);
+        $members = Member::whereHas('memberships', fn ($q) => $q->where('status', Membership::ACTIVE))
+            ->whereDoesntHave('ptSubscriptions')->orderBy('id')->skip(($record->id * 3) % 40)->limit(3)->get();
+
+        $owner = User::where('tenant_id', $record->tenant_id)->whereHas('role', fn ($q) => $q->where('key', SystemRoles::OWNER))->orderBy('id')->first();
+        $previous = Auth::guard('web')->user();
+        $owner && Auth::guard('web')->setUser($owner);
+        try {
+            foreach ($members as $member) {
+                DB::transaction(function () use ($member, $package, $record) {
+                    $sub = app(PtService::class)->sell($member, $package, $record);
+                    app(PaymentService::class)->record($sub->invoice()->firstOrFail(), $sub->price, 'cash');
+                });
+            }
+        } catch (Throwable $e) {
+            $this->warnings[] = $name.': لم تُضف لها مشتركات تغذية ('.$e->getMessage().').';
+        } finally {
+            $previous ? Auth::guard('web')->setUser($previous) : Auth::guard('web')->forgetUser();
+        }
     }
 }
