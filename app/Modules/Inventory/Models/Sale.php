@@ -8,6 +8,7 @@ use App\Core\Tenancy\OwnedByBranch;
 use App\Models\Branch;
 use App\Models\User;
 use App\Modules\Finance\Models\Invoice;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -45,6 +46,18 @@ class Sale extends Model implements BranchOwned
      * made (it has no handing over). What every report dates a sale by (تقرير المبيعات, مبيعات المنتجات).
      */
     public const COMPLETED_AT = 'coalesce(sales.delivered_at, sales.created_at)';
+
+    /** When a voided sale or a cancelled order was voided or cancelled, as SQL (تقرير المبيعات counts it then). */
+    public const ENDED_AT = 'coalesce(sales.voided_at, sales.cancelled_at, sales.created_at)';
+
+    /**
+     * The date a sale is filed under, as SQL — the owner's decision on #200 (2026-12-09): one date everywhere, the date
+     * the sale was completed. The sales screen and its export use it for their period and sort, so for any period they
+     * count what تقرير المبيعات counts: a completed sale when it was completed (COMPLETED_AT), a voided or cancelled one
+     * when it was voided or cancelled (ENDED_AT), and an order still waiting when it was placed (nothing happened since).
+     */
+    public const DATED_AT = "case when sales.status = 'completed' then ".self::COMPLETED_AT
+        ." when sales.status in ('voided', 'cancelled') then ".self::ENDED_AT.' else sales.created_at end';
 
     /**
      * The lines of these sales, each with net_total: its amount after the discount on the whole sale, taken off the
@@ -113,6 +126,16 @@ class Sale extends Model implements BranchOwned
     public function isOrder(): bool
     {
         return $this->source === self::WEBSITE;
+    }
+
+    /** The moment this sale is filed under (DATED_AT, in PHP). */
+    public function datedAt(): CarbonInterface
+    {
+        return match ($this->status) {
+            self::COMPLETED => $this->delivered_at ?? $this->created_at,
+            self::VOIDED, self::CANCELLED => $this->voided_at ?? $this->cancelled_at ?? $this->created_at,
+            default => $this->created_at,
+        };
     }
 
     /** Name shown for the buyer: the member, the name typed at checkout, or a walk-in. */

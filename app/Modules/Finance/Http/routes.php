@@ -44,11 +44,14 @@ Route::get('/payments/{payment}/receipt', [PaymentController::class, 'receipt'])
 Route::get('/payments/{payment}/proof', [PaymentController::class, 'proof'])->middleware('can:invoices.view')->name('payments.proof');
 
 // The cash drawer's shifts: viewing with cash_shifts.view or .manage (checked in the controller), acting with .manage.
+// Whoever holds the drawer (cash_shifts.own, 2026-12-09) opens, sees and closes her own shift only («ورديتي»): opening
+// and closing check either permission in the controller; moving cash stays .manage.
 Route::get('/cash-shifts', [CashShiftController::class, 'index'])->name('cash-shifts.index');
+Route::get('/my-cash-shift', [CashShiftController::class, 'mine'])->middleware('can:cash_shifts.own')->name('my-cash-shift');
 Route::get('/cash-shifts/{shift}', [CashShiftController::class, 'show'])->whereNumber('shift')->name('cash-shifts.show');
-Route::middleware(['can:cash_shifts.manage', 'throttle:30,1'])->group(function () {
+Route::middleware('throttle:30,1')->group(function () {
     Route::post('/cash-shifts', [CashShiftController::class, 'store'])->name('cash-shifts.store');
-    Route::post('/cash-shifts/{shift}/movements', [CashShiftController::class, 'move'])->whereNumber('shift')->name('cash-shifts.move');
+    Route::post('/cash-shifts/{shift}/movements', [CashShiftController::class, 'move'])->middleware('can:cash_shifts.manage')->whereNumber('shift')->name('cash-shifts.move');
     Route::post('/cash-shifts/{shift}/close', [CashShiftController::class, 'close'])->whereNumber('shift')->name('cash-shifts.close');
 });
 

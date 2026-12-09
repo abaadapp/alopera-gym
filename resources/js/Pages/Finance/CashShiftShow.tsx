@@ -9,14 +9,15 @@ import { Difference, ShiftFigures, type ShiftRow, type ShiftSummary } from './Ca
 type Movement = { id: number; direction: 'in' | 'out'; amount: string; account: string | null; reason: string; by: string | null; at: string };
 
 /** One shift's closing report: who opened and closed it, what passed through it by method, the count and the difference. */
-export default function CashShiftShow({ shift }: { shift: ShiftRow & { summary: ShiftSummary | null; movements: Movement[] } }) {
+/** `mine`: the user sees only her own shifts (cash_shifts.own), so back is «ورديتي». */
+export default function CashShiftShow({ shift, mine = false }: { shift: ShiftRow & { summary: ShiftSummary | null; movements: Movement[] }; mine?: boolean }) {
     const currency = useCurrency();
     const closed = shift.status === 'closed';
 
     return (
         <ClubLayout title={`الوردية ${shift.number}`}>
             <PageHeader
-                back={<span className="no-print"><BackLink href={route('club.cash-shifts.index')}>ورديات الصندوق</BackLink></span>}
+                back={<span className="no-print"><BackLink href={route(mine ? 'club.my-cash-shift' : 'club.cash-shifts.index')}>{mine ? 'ورديتي في الصندوق' : 'ورديات الصندوق'}</BackLink></span>}
                 title={<span className="flex items-center gap-2"><span className="num">{shift.number}</span><Badge tone={closed ? 'gray' : 'green'}>{closed ? 'مقفلة' : 'مفتوحة'}</Badge></span>}
                 subtitle={`تقرير ${closed ? 'إقفال' : 'حالة'} الوردية — ${shift.drawer ?? ''}${shift.branch ? ` · ${shift.branch}` : ''}`}
                 actions={<span className="no-print"><Button variant="outline" icon={<Printer className="size-4" />} onClick={() => window.print()}>طباعة</Button></span>}

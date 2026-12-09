@@ -53,7 +53,8 @@ final class SystemRoles
                     'accounting.all_branches',
                     // Sensitive business documents are the owner's unless shared one by one.
                     'documents.confidential',
-                    // Undoing money, the books' closed months and the drawer's shifts stay the owner's until granted by name.
+                    // Undoing money, the books' closed months and the drawer's shifts stay the owner's until granted by name
+                    // (a shift of her own at the drawer, cash_shifts.own, she has, as the desk does: 2026-12-09).
                     'payments.cancel', 'accounting.close', 'accounting.reopen', 'cash_shifts.manage', 'cash_shifts.view',
                     // Paymob money that did not match its invoice: the owner's to review, or whom the owner names.
                     'payments.review',
@@ -74,6 +75,9 @@ final class SystemRoles
                     'checkin.perform', 'checkin.view',
                     'invoices.view', 'invoices.manage', 'payments.record',
                     'pos.sell', 'orders.manage', 'papers.print',
+                    // Whoever holds the drawer opens and closes her own cash shift and sees its summary (owner's decision,
+                    // 2026-12-09); every shift and the cash closing report stay cash_shifts.view / .manage.
+                    'cash_shifts.own',
                     // The chats assigned to reception, answered; templates to a member from the profile.
                     'whatsapp.view_assigned', 'whatsapp.reply', 'whatsapp.send',
                 ],
@@ -111,7 +115,8 @@ final class SystemRoles
             self::CASHIER => [
                 'name' => 'موظف المبيعات ونقطة البيع',
                 'description' => 'البيع من نقطة البيع: المنتجات والعضويات وتجديدها والتدريب الشخصي، وطباعة الإيصالات.',
-                'permissions' => ['pos.sell', 'members.view', 'memberships.sell', 'pt.sell', 'papers.print'],
+                // Her own cash shift at the till (cash_shifts.own, 2026-12-09), not the others'.
+                'permissions' => ['pos.sell', 'members.view', 'memberships.sell', 'pt.sell', 'papers.print', 'cash_shifts.own'],
                 'home' => 'club.pos.index',
             ],
         ];
