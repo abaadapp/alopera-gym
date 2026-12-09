@@ -83,8 +83,22 @@ class PaymentController extends Controller
         });
 
         return back()->with('success', $pending
-            ? 'تم تسجيل التحويل بانتظار تأكيد المالية. تُفعّل العضوية بعد التأكيد.'
+            ? 'تم تسجيل التحويل بانتظار تأكيد المالية.'.self::activatedAfter($invoice)
             : 'تم تسجيل الدفعة. رقم الإيصال '.$receipt);
+    }
+
+    /** What waits for the confirmation, by what the invoice sells (QA FIN-12): nothing is promised on an invoice without it. */
+    private static function activatedAfter(Invoice $invoice): string
+    {
+        $kinds = InvoiceController::categoriesOf([$invoice->id])[$invoice->id] ?? [];
+        $what = match (true) {
+            in_array('membership', $kinds, true) && in_array('pt', $kinds, true) => 'العضوية وباقة التدريب',
+            in_array('membership', $kinds, true) => 'العضوية',
+            in_array('pt', $kinds, true) => 'باقة التدريب',
+            default => null,
+        };
+
+        return $what ? ' تُفعّل '.$what.' بعد التأكيد.' : '';
     }
 
     /** A transfer seen on the statement, or a refund waiting to be made now made (with its reference at the bank or Paymob). */

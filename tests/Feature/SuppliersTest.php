@@ -175,4 +175,33 @@ class SuppliersTest extends TestCase
         });
         $this->assertEqualsCanonicalizing(['suppliers.manage', 'suppliers.view', 'suppliers.create'], json_decode(DB::table('users')->where('id', $person->id)->value('custom_permissions'), true));
     }
+
+    /** The same supplier twice (QA FIN-08): the same name and phone is refused, in Arabic; another club's is not counted. */
+    public function test_a_supplier_with_the_same_name_and_phone_is_not_added_twice(): void
+    {
+        $club = $this->club();
+        $owner = $this->owner($club);
+        $existing = $this->supplier($club, ['name' => 'مؤسسة الصحة', 'phone' => '96891234567']);
+        $this->supplier($this->club('Other'), ['name' => 'مياه النقاء', 'phone' => '96899000111']);
+        $store = fn (array $form) => $this->actingAs($owner)->post(route('club.purchases.suppliers.store'), $form + ['is_active' => true]);
+        $refusal = 'يوجد مورد بالاسم ورقم الهاتف نفسيهما: «مؤسسة الصحة». افتحه وعدّله بدل إضافته مرة ثانية.';
+
+        // Written with other spaces, letter case or the phone without its country code: still the same supplier.
+        $store(['name' => '  مؤسسة الصحة ', 'phone' => '91234567'])->assertSessionHasErrors(['name' => $refusal]);
+        $this->asTenant($club, fn () => $this->assertSame(1, Supplier::count()));
+
+        // The same name with another phone, or the same phone under another name, is another supplier.
+        $store(['name' => 'مؤسسة الصحة', 'phone' => '92223333'])->assertSessionHasNoErrors();
+        $store(['name' => 'مؤسسة الرياضة', 'phone' => '91234567'])->assertSessionHasNoErrors();
+        // Without a phone, the same name twice is the same supplier.
+        $store(['name' => 'Gulf Water'])->assertSessionHasNoErrors();
+        $store(['name' => 'gulf water'])->assertSessionHasErrors(['name' => 'يوجد مورد بالاسم نفسه بلا رقم هاتف: «Gulf Water». افتحه وعدّله بدل إضافته مرة ثانية.']);
+        // Another club's supplier is not this club's.
+        $store(['name' => 'مياه النقاء', 'phone' => '99000111'])->assertSessionHasNoErrors();
+
+        // Editing a supplier into another one's name and phone is refused; saving it as it is is not.
+        $other = $this->asTenant($club, fn () => Supplier::where('name', 'مؤسسة الرياضة')->sole());
+        $this->actingAs($owner)->put(route('club.purchases.suppliers.update', $other), ['name' => 'مؤسسة الصحة', 'phone' => '91234567', 'is_active' => true])->assertSessionHasErrors(['name' => $refusal]);
+        $this->actingAs($owner)->put(route('club.purchases.suppliers.update', $existing), ['name' => 'مؤسسة الصحة', 'phone' => '91234567', 'is_active' => true])->assertSessionHasNoErrors();
+    }
 }

@@ -10,6 +10,7 @@ import { useCurrency } from '@/hooks/useShared';
 import { claimAutoPrint } from '@/lib/printing/print-log';
 import { abandonAutoPrint, commitAutoPrint, insideApp, prepareAutoPrint } from '@/lib/printing/printer-service';
 import type { PrinterLike } from '@/lib/printing/types';
+import { cn } from '@/lib/cn';
 import { money, number } from '@/lib/format';
 
 interface Item {
@@ -154,7 +155,7 @@ export default function SaleShow({ sale, can, printOrders = false, printer = nul
                                                 <td>{p.method_label}{p.reference && <div className="text-[11px] text-[#9ca3af] num" dir="ltr">{p.reference}</div>}</td>
                                                 <td className="text-[#6b7280] num" dir="ltr">{p.paid_at ?? '—'}</td>
                                                 <td className="text-[#6b7280]">{p.receiver ?? '—'}</td>
-                                                <td className="text-end font-medium tabular-nums">{m(p.amount)}</td>
+                                                <td className={cn('text-end font-medium tabular-nums', p.kind === 'refund' && 'text-[#b91c1c]')}>{p.kind === 'refund' ? '− ' : ''}{m(p.amount)}</td>
                                             </tr>
                                         ))}
                                     </tbody>
@@ -180,7 +181,8 @@ export default function SaleShow({ sale, can, printOrders = false, printer = nul
                         <CardHeader title="الدفع" />
                         <dl className="space-y-2 text-[13px]">
                             <Row label="طريقة الدفع" value={sale.method_label} />
-                            <Row label="الحالة" value={sale.paid ? <Badge tone="green">مدفوع</Badge> : <Badge tone="amber">غير مدفوع</Badge>} />
+                            {/* A voided or cancelled sale is not shown as paid (QA FIN-09): its money went back, or it was never taken. */}
+                            <Row label="الحالة" value={sale.status === 'voided' || sale.status === 'cancelled' ? <Badge tone="red">{sale.status_label}</Badge> : sale.paid ? <Badge tone="green">مدفوع</Badge> : <Badge tone="amber">غير مدفوع</Badge>} />
                             {sale.reserved_until && !sale.paid && <Row label="مهلة الدفع" value={<span className="inline-flex items-center gap-1 num"><Timer className="size-3.5 text-[#9ca3af]" />{sale.reserved_until}</span>} />}
                             {sale.invoice && <Row label="الفاتورة" value={can.invoices ? <Link href={route('club.invoices.show', sale.invoice.id)} className="inline-flex items-center gap-1 text-[#1d4ed8] num"><FileText className="size-3.5" />{sale.invoice.number}</Link> : <span className="num">{sale.invoice.number}</span>} />}
                         </dl>
