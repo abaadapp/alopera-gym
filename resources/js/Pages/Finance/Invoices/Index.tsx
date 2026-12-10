@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { BadgeDollarSign, Coins, HandCoins, Plus, ShoppingCart, Wallet } from 'lucide-react';
+import { BadgeDollarSign, Coins, HandCoins, PiggyBank, Plus, ShoppingCart, Wallet } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
 import PeriodTabs, { periodParams, type Period } from '@/Components/PeriodTabs';
 import { Button, DataTable, PageHeader, StatCard, type Column, type PageMeta, type TableFilter } from '@/Components/ui';
@@ -67,7 +67,8 @@ export function InvoiceState({ state }: { state: string }) {
 interface Props {
     invoices: Paginated<InvoiceRow>;
     /** The club's figures: null for whoever lacks reports.financial (the server leaves them out). */
-    totals: { receivable: string; overdue: string; due_soon: string; refund_due: string } | null;
+    /** customer_credit: the customers' credit balances in the ledger (2104), apart from refund_due (FIN-11, 2026-12-09). */
+    totals: { receivable: string; overdue: string; due_soon: string; refund_due: string; customer_credit: string } | null;
     filters: Record<string, string | undefined>;
     period: Period;
     states: Record<string, string>;
@@ -196,11 +197,13 @@ export default function InvoicesIndex({ invoices, totals, filters, period, state
 
             <PeriodTabs period={period} params={filters} />
 
-            {(summary || totals) && <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {(summary || totals) && <div className={cn('mb-4 grid grid-cols-2 gap-3', summary && totals ? 'lg:grid-cols-5' : 'lg:grid-cols-3')}>
                 {summary && <StatCard label="المبيعات في الفترة" value={m(summary.sold)} hint={`${summary.count} فاتورة`} icon={<BadgeDollarSign />} tone="violet" />}
                 {summary && <StatCard label="المحصّل منها" value={m(summary.collected)} icon={<HandCoins />} tone="green" />}
                 {totals && <StatCard label="المتبقي على العملاء" value={m(totals.receivable)} hint={Number(totals.overdue) > 0 ? `منها متأخر ${m(totals.overdue)}` : undefined} icon={<Wallet />} tone="amber" href={route('club.invoices.index', { status: 'open' })} active={filters.status === 'open'} />}
                 {totals && <StatCard label="مستحق ردّه للعملاء" value={m(totals.refund_due)} icon={<Coins />} tone="red" />}
+                {/* Money received and not yet applied to an invoice nor paid back: a figure of its own (FIN-11), its list on the payments page. */}
+                {totals && <StatCard label="رصيد دائن للعملاء" value={m(totals.customer_credit)} hint="مبالغ مقبوضة لم تُخصَّص لفاتورة بعد" icon={<PiggyBank />} tone="blue" href={can('invoices.view') ? route('club.payments.index', { status: 'credit' }) : undefined} />}
             </div>}
 
             <DataTable

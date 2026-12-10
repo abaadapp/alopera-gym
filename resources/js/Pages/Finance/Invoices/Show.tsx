@@ -11,7 +11,7 @@ import { useCan, useCurrency } from '@/hooks/useShared';
 import { cn } from '@/lib/cn';
 import { date, dayCount, money } from '@/lib/format';
 import { invoiceStatus, invoiceType, label, paymentMethod, paymentStatus, refundStatus } from '@/lib/labels';
-import { activatedBy, defaultRefundMethod, voidNote } from '@/lib/invoice-words';
+import { activatedBy, defaultRefundMethod, pendingTransferWarning, voidNote, type PendingTransfer } from '@/lib/invoice-words';
 import { INVOICE_STATES } from './Index';
 import PrintButton, { PrintLink } from '@/Components/Printing/PrintButton';
 import PaymentReviews, { type PaymentReviewRow } from '@/Components/PaymentReviews';
@@ -106,6 +106,8 @@ interface Invoice {
     allocations: { id: number; amount: string; from: string | null; date: string }[];
     credit_notes: CreditNoteRow[];
     pay_link: string | null;
+    /** A bank transfer still waiting for approval: the payment dialog warns before cash or a card is taken. */
+    pending_transfer: PendingTransfer | null;
     public_link: string;
 }
 
@@ -494,6 +496,7 @@ function RecordPaymentModal({ open, onClose, invoice, currency, accounts }: { op
         account_id: '',
     });
     const suiting = accounts.filter((a) => METHOD_KINDS[form.data.method]?.includes(a.kind));
+    const warning = pendingTransferWarning(invoice.pending_transfer, form.data.method, currency);
 
     // The balance shrinks after each payment; reopening the modal must offer what is left now.
     useEffect(() => {
@@ -538,6 +541,7 @@ function RecordPaymentModal({ open, onClose, invoice, currency, accounts }: { op
                     ))}
                 </div>
                 {form.errors.method && <p className="text-xs text-red-600">{form.errors.method}</p>}
+                {warning && <Notice tone="amber" icon={<AlertTriangle />}>{warning}</Notice>}
                 <Field label="المبلغ" error={form.errors.amount} required>
                     <Input type="number" step="0.001" min="0.001" max={invoice.balance} dir="ltr" value={form.data.amount} onChange={(e) => form.setData('amount', e.target.value)} required />
                 </Field>

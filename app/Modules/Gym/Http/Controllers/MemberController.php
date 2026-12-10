@@ -184,8 +184,13 @@ class MemberController extends Controller
         $branches = app(BranchContext::class);
         $invoices = $user->can('invoices.view')
             ? Invoice::where('billable_type', 'member')->where('billable_id', $member->id)->latest('id')->limit(50)->get()
-                ->map(fn (Invoice $i) => $i->only('id', 'number', 'type', 'status', 'total', 'paid_total', 'issue_date') + ['balance' => $i->balance(), 'issue_date' => $i->issue_date->toDateString(), 'reachable' => $branches->allows($user, $i->owningBranchId())])
-            : [];
+            : collect();
+        // A bank transfer still waiting for approval, by invoice: the payment dialog warns before cash or a card is taken.
+        $waiting = Payment::pendingTransfers($invoices->pluck('id'));
+        $invoices = $invoices->map(fn (Invoice $i) => $i->only('id', 'number', 'type', 'status', 'total', 'paid_total', 'issue_date') + [
+            'balance' => $i->balance(), 'issue_date' => $i->issue_date->toDateString(), 'reachable' => $branches->allows($user, $i->owningBranchId()),
+            'pending_transfer' => $waiting[$i->id] ?? null,
+        ])->all();
         $payments = $user->can('invoices.view')
             ? Payment::where('payer_type', 'member')->where('payer_id', $member->id)->latest('id')->limit(50)->get()
                 ->map(fn (Payment $p) => $p->only('id', 'receipt_number', 'kind', 'method', 'status', 'amount', 'reference') + ['paid_at' => $p->paid_at?->format('Y-m-d H:i'), 'invoice_id' => $p->invoice_id, 'reachable' => $branches->allows($user, $p->owningBranchId())])

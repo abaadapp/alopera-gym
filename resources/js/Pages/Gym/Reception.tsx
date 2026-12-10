@@ -3,17 +3,18 @@ import PaymentPicker, { paymentNote, type SaleMethod } from '@/Components/Gym/Pa
 import { QuoteBox, useQuote } from '@/Components/Gym/Quote';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
-    Ban, CalendarPlus, CheckCircle2, CreditCard, DoorOpen, FileText, LogIn, MessageCircle, QrCode, ScanLine, ShoppingBag, UserPlus, UserRound, Wallet, XCircle, CalendarCheck,
+    AlertTriangle, Ban, CalendarPlus, CheckCircle2, CreditCard, DoorOpen, FileText, LogIn, MessageCircle, QrCode, ScanLine, ShoppingBag, UserPlus, UserRound, Wallet, XCircle, CalendarCheck,
 } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
 import { cn } from '@/lib/cn';
 import { clientKey } from '@/Components/Inventory/parts';
-import { Badge, Button, Card, CardHeader, ChoiceCard, choiceClass, EmptyState, Field, Input, ItemCard, MemberPicker, Modal, PageHeader, Select, StatCard, StatGrid, type MemberHit } from '@/Components/ui';
+import { Badge, Button, Card, CardHeader, ChoiceCard, choiceClass, EmptyState, Field, Input, ItemCard, MemberPicker, Modal, Notice, PageHeader, Select, StatCard, StatGrid, type MemberHit } from '@/Components/ui';
 import { useCan, useCurrency } from '@/hooks/useShared';
 import { useLiveReload } from '@/hooks/useLiveReload';
 import { date, money, number, time, whatsappUrl, dayCount } from '@/lib/format';
 import { typesOnGlass } from '@/lib/touch';
 import { checkinReason, label, membershipStatus } from '@/lib/labels';
+import { pendingTransferWarning, type PendingTransfer } from '@/lib/invoice-words';
 
 interface SessionItem {
     id: number;
@@ -44,7 +45,7 @@ interface Props {
     todaySessions: SessionItem[];
     recentCheckins: { id: number; member: string | null; member_id: number | null; result: string; reason: string | null; at: string }[];
     expiringToday: { member_id: number; member: string | null; ends_on: string; plan: string }[];
-    pendingPayments: { member_id: number; member: string | null; invoice_id: number | null; number: string | null; balance: string | null }[];
+    pendingPayments: { member_id: number; member: string | null; invoice_id: number | null; number: string | null; balance: string | null; pending_transfer: PendingTransfer | null }[];
     /** Website sign-ups of the last 30 days that chose to pay here and were sold nothing yet (WEB-01). */
     websiteSignups: { member_id: number; member: string; phone: string; at: string }[];
     plans: PlanItem[];
@@ -89,7 +90,7 @@ export default function Reception({ todaySessions, recentCheckins, expiringToday
     const [busy, setBusy] = useState(false);
     const [sellOpen, setSellOpen] = useState(false);
     const [bookOpen, setBookOpen] = useState(false);
-    const [payFor, setPayFor] = useState<{ id: number; number: string; balance: string | null } | null>(null);
+    const [payFor, setPayFor] = useState<{ id: number; number: string; balance: string | null; pending_transfer: PendingTransfer | null } | null>(null);
     const scanRef = useRef<HTMLInputElement>(null);
 
     // Keep the scanner field focused so USB/Bluetooth QR readers (keyboard wedge) work without clicking. Not on a phone
@@ -216,7 +217,7 @@ export default function Reception({ todaySessions, recentCheckins, expiringToday
                                     <Button variant="secondary" icon={<CalendarCheck className="size-4" />} onClick={() => setBookOpen(true)}>حجز حصة</Button>
                                 )}
                                 {selectedPending?.invoice_id && can('payments.record') && (
-                                    <Button variant="secondary" icon={<Wallet className="size-4" />} onClick={() => setPayFor({ id: selectedPending.invoice_id as number, number: selectedPending.number ?? '', balance: selectedPending.balance })}>
+                                    <Button variant="secondary" icon={<Wallet className="size-4" />} onClick={() => setPayFor({ id: selectedPending.invoice_id as number, number: selectedPending.number ?? '', balance: selectedPending.balance, pending_transfer: selectedPending.pending_transfer })}>
                                         تحصيل <span className="num">{money(selectedPending.balance, currency)}</span>
                                     </Button>
                                 )}
@@ -283,7 +284,7 @@ export default function Reception({ todaySessions, recentCheckins, expiringToday
                                         <span className="flex shrink-0 items-center gap-2">
                                             <span className="num text-red-600">{money(p.balance, currency)}</span>
                                             {p.invoice_id && can('payments.record') && (
-                                                <button onClick={() => setPayFor({ id: p.invoice_id as number, number: p.number ?? '', balance: p.balance })} className="grid size-8 place-items-center rounded-lg text-brand hover:bg-brand-50" title="تحصيل">
+                                                <button onClick={() => setPayFor({ id: p.invoice_id as number, number: p.number ?? '', balance: p.balance, pending_transfer: p.pending_transfer })} className="grid size-8 place-items-center rounded-lg text-brand hover:bg-brand-50" title="تحصيل">
                                                     <CreditCard className="size-4" />
                                                 </button>
                                             )}
@@ -425,9 +426,10 @@ function QuickBookModal({ open, onClose, memberId, sessions }: { open: boolean; 
     );
 }
 
-function QuickPayModal({ invoice, onClose }: { invoice: { id: number; number: string; balance: string | null } | null; onClose: () => void }) {
+function QuickPayModal({ invoice, onClose }: { invoice: { id: number; number: string; balance: string | null; pending_transfer: PendingTransfer | null } | null; onClose: () => void }) {
     const currency = useCurrency();
     const form = useForm({ amount: '', method: 'cash', reference: '', client_key: '' });
+    const warning = pendingTransferWarning(invoice?.pending_transfer, form.data.method, currency);
 
     // A new key each time it opens: the same form sent twice records one payment (SubmittedOnce).
     useEffect(() => {
@@ -460,6 +462,7 @@ function QuickPayModal({ invoice, onClose }: { invoice: { id: number; number: st
                         <option value="bank_transfer">تحويل بنكي (بانتظار تأكيد المالية)</option>
                     </Select>
                 </Field>
+                {warning && <Notice tone="amber" icon={<AlertTriangle />}>{warning}</Notice>}
                 {form.data.method !== 'cash' && (
                     <Field label={form.data.method === 'card' ? 'رقم العملية من جهاز الشبكة' : 'مرجع التحويل'} error={form.errors.reference} required={form.data.method === 'card'}>
                         <Input dir="ltr" value={form.data.reference} onChange={(e) => form.setData('reference', e.target.value)} />

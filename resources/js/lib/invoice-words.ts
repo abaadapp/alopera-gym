@@ -1,3 +1,5 @@
+import { money } from '@/lib/format';
+
 /** Choices and words on an invoice's page that depend on how it was paid and what it sells (QA FIN-06, FIN-12). */
 
 type PaidWith = { id: number; kind: string; status: string; method: string; gateway: boolean; from_credit?: boolean };
@@ -35,4 +37,19 @@ export function voidNote(categories: string[] | undefined): string | null {
     ].filter(Boolean);
 
     return parts.length ? parts.join(' ') : null;
+}
+
+/** Bank transfers recorded on an invoice and still waiting for approval (Payment::pendingTransfers). */
+export type PendingTransfer = { amount: string; count: number };
+
+/**
+ * The payment dialogs' warning before money is taken at the desk on an invoice whose bank transfer still waits for
+ * approval — the owner's decision (2026-12-09): a warning, not a block. Null when nothing waits, or when the payment
+ * being recorded is itself a transfer (it waits for approval the same way).
+ */
+export function pendingTransferWarning(pending: PendingTransfer | null | undefined, method: string, currency: string): string | null {
+    if (!pending || pending.count < 1 || method === 'bank_transfer') return null;
+    const what = pending.count === 1 ? 'تحويل بنكي' : pending.count === 2 ? 'تحويلان بنكيان' : `${pending.count} تحويلات بنكية`;
+
+    return `على هذه الفاتورة ${what} بانتظار الاعتماد بمبلغ ${money(pending.amount, currency)}، تأكدي قبل قبض المبلغ.`;
 }

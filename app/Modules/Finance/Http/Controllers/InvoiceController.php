@@ -15,6 +15,7 @@ use App\Core\Tenancy\TenantRule;
 use App\Http\Controllers\Controller;
 use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Rules\OpenPeriod;
+use App\Modules\Accounting\Services\FinanceReports;
 use App\Modules\Finance\Models\Invoice;
 use App\Modules\Finance\Models\InvoiceAttachment;
 use App\Modules\Finance\Models\Payment;
@@ -132,7 +133,13 @@ class InvoiceController extends Controller
 
         return Inertia::render('Finance/Invoices/Index', [
             'invoices' => $invoices,
-            'totals' => $totals ? collect(['receivable', 'overdue', 'due_soon', 'refund_due'])->mapWithKeys(fn ($k) => [$k => Money::normalize($totals->{$k} ?? 0)]) : null,
+            'totals' => $totals ? collect(['receivable', 'overdue', 'due_soon', 'refund_due'])->mapWithKeys(fn ($k) => [$k => Money::normalize($totals->{$k} ?? 0)])->put(
+                // FIN-11, the owner's decision (2026-12-09): the customers' credit balances — money received and not yet
+                // applied to an invoice nor paid back — are a figure of their own, never inside «مستحق ردّه للعملاء» (what
+                // invoices were overpaid by). Read from the ledger account that holds them (customer_credits, 2104),
+                // for the branch in view. Display only: nothing is posted.
+                'customer_credit', app(FinanceReports::class)->balanceIn('customer_credits', app(BranchContext::class)->id($request->user())),
+            ) : null,
             'filters' => $request->only('state', 'status', 'type', 'category', 'source', 'q', 'due', 'due_from', 'due_to', 'per_page'),
             'summary' => $summary ? ['count' => (int) $summary->n, 'sold' => Money::normalize($summary->sold), 'collected' => Money::normalize($summary->collected)] : null,
             'categories' => self::CATEGORY_LABELS,
@@ -623,6 +630,8 @@ class InvoiceController extends Controller
                 'credit_notes' => $invoice->creditNotes->map(fn ($n) => $n->only('id', 'number', 'amount', 'refunded_total', 'reason') + [
                     'refundable' => $n->refundable(), 'issued_at' => $n->created_at->format('Y-m-d H:i'), 'creator' => $n->creator?->name,
                 ]),
+                // A bank transfer still waiting for approval: the payment dialog warns before cash or a card is taken.
+                'pending_transfer' => Payment::pendingTransfers([$invoice->id])[$invoice->id] ?? null,
                 'pay_link' => $invoice->isOpen() ? app(MemberNotifier::class)->paymentLink($invoice) : null,
                 'public_link' => app(MemberNotifier::class)->invoiceLink($invoice),
             ],

@@ -130,6 +130,8 @@ export const NAV: NavGroup[] = [
                     { label: 'المستحقات', route: 'club.dues', permission: 'dues.view' },
                     { label: 'المصروفات', route: 'club.expenses.index', permission: 'expenses.manage', match: 'club.expenses.*' },
                     { label: 'ورديات الصندوق', route: 'club.cash-shifts.index', permission: ['cash_shifts.view', 'cash_shifts.manage'], match: 'club.cash-shifts.*' },
+                    // Her own shift at the drawer (cash_shifts.own, 2026-12-09): the cashier, reception, the manager.
+                    { label: 'ورديتي في الصندوق', route: 'club.my-cash-shift', permission: 'cash_shifts.own', match: 'club.cash-shifts.show' },
                     { label: 'الحسابات البنكية', route: 'club.finance.banks', permission: 'accounting.view', clubWide: true },
                     { label: 'القيود اليومية', route: 'club.finance.journal', permission: 'accounting.view', clubWide: true },
                     { label: 'شجرة الحسابات', route: 'club.finance.accounts', permission: 'accounting.view', clubWide: true },
