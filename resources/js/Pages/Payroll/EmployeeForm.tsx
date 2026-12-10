@@ -29,6 +29,13 @@ interface Props {
     confidential: boolean;
 }
 
+/** The job titles that go with a department's role (JobTitle::DEFAULTS and the client's own). */
+const TITLE_FOR_ROLE: Record<string, string[]> = {
+    reception: ['موظف استقبال', 'موظفة استقبال'],
+    trainer: ['مدرب', 'مدربة'],
+    nutritionist: ['أخصائية تغذية', 'أخصائي تغذية'],
+};
+
 /** Adding or editing a staff file, section by section; each section is shown to whoever may write it. */
 export default function EmployeeForm({ employee, jobTitles, branches, trainers, statuses, access, can, confidential }: Props) {
     const editing = employee !== null;
@@ -80,6 +87,13 @@ export default function EmployeeForm({ employee, jobTitles, branches, trainers, 
     // «مالك» or «مستخدم»: both get a sign-in account (their attendance and the gate device go by it). The owner's role
     // is offered to an owner only (the server checks it too); a user's role is chosen below.
     const ownerRole = access?.roles.find((r) => r.key === 'owner' && r.assignable) ?? null;
+    // The department picked once: a role with no job title yet takes the matching one (reception, trainer, nutritionist).
+    const pickRole = (roleId: string) => {
+        const key = access?.roles.find((r) => String(r.id) === roleId)?.key;
+        const names = key ? TITLE_FOR_ROLE[key] ?? [] : [];
+        const title = form.data.job_title_id === '' ? jobTitles.find((t) => names.includes(t.name)) : undefined;
+        form.setData((d) => ({ ...d, account_role_id: roleId, job_title_id: title ? String(title.id) : d.job_title_id }));
+    };
     const kind: 'owner' | 'user' | null = form.data.account_mode !== 'new' ? null : ownerRole && form.data.account_role_id === String(ownerRole.id) ? 'owner' : 'user';
     const choose = (k: 'owner' | 'user') => form.setData((d) => ({
         ...d,
@@ -159,7 +173,7 @@ export default function EmployeeForm({ employee, jobTitles, branches, trainers, 
                                 {Object.entries(statuses).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                             </Select>
                         </Field>
-                        <Field label="ملف المدرب" hint="يربط الموظف بملفه في فريق التدريب، فلا يتكرر" error={form.errors.trainer_id}>
+                        <Field label="ملف المدرب" hint="يُربط تلقائيًا عند فتح حساب بدور المدرب أو أخصائية التغذية — اختره هنا فقط لربطها بملف موجود" error={form.errors.trainer_id}>
                             <Select value={form.data.trainer_id} onChange={(e) => form.setData('trainer_id', e.target.value)} placeholder="ليس مدربًا">
                                 {trainers.map((t) => <option key={t.id} value={t.id} disabled={t.linked}>{t.name}{t.linked ? ' — مرتبط بموظف آخر' : ''}</option>)}
                             </Select>
@@ -189,8 +203,8 @@ export default function EmployeeForm({ employee, jobTitles, branches, trainers, 
                                 {kind === 'owner' ? (
                                     <Field label="الدور"><p className="flex h-11 items-center gap-2 text-sm font-medium"><Crown className="size-4" />مالك — كل الصلاحيات</p></Field>
                                 ) : (
-                                    <Field label="الدور" error={form.errors.account_role_id} required>
-                                        <Select value={form.data.account_role_id} onChange={(e) => form.setData('account_role_id', e.target.value)} placeholder="اختر الدور">
+                                    <Field label="الدور" hint="يحدد القسم: المدربة وأخصائية التغذية تُفتح لوحتها مباشرة" error={form.errors.account_role_id} required>
+                                        <Select value={form.data.account_role_id} onChange={(e) => pickRole(e.target.value)} placeholder="اختر الدور">
                                             {access.roles.filter((r) => r.key !== 'owner').map((r) => <option key={r.id} value={r.id} disabled={!r.assignable}>{r.name}{!r.assignable ? ' — يفتح ما لا تملكه' : ''}</option>)}
                                         </Select>
                                     </Field>
