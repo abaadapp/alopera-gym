@@ -19,7 +19,7 @@ export interface GiftVerification {
     code: string | null;
     /** The message she sends: her consent to the club's messages and the code; nothing of a gift or a price. */
     text: string | null;
-    /** wa.me to the club's number with that message ready. */
+    /** WhatsApp to the club's number with that message ready. */
     link: string | null;
     club_number: string | null;
     refusal: string | null;

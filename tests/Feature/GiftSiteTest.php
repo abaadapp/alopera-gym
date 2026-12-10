@@ -174,7 +174,7 @@ class GiftSiteTest extends TestCase
         $html = $this->get(route('site.gift.show', ['club' => $club->slug, 'token' => $token]))->assertOk()
             ->assertInertia(fn ($page) => $page->where('gift.recipient_name', 'Noor')->where('gift.giver_name', 'Sara Giver')
                 ->where('gift.status', 'paid')->where('claim_url', fn ($url) => str_contains($url, '/claim'))
-                ->where('whatsapp', fn ($url) => str_starts_with($url, 'https://wa.me/?text=')))
+                ->where('whatsapp', fn ($url) => str_starts_with($url, 'https://api.whatsapp.com/send?text=')))
             ->getContent();
         foreach (['91234567', '30.000', 'INV-'] as $secret) {
             $this->assertStringNotContainsString($secret, $html, $secret.' is on the public card.');
@@ -387,7 +387,7 @@ class GiftSiteTest extends TestCase
         foreach (['site.gift.show', 'site.gift.claim'] as $name) {
             $response = $this->get(route($name, ['club' => $club->slug, 'token' => $token]))->assertOk()
                 ->assertHeader('X-Robots-Tag', 'noindex, nofollow')
-                // Only the origin crosses to another site (wa.me, the gateway): never the path that holds the token.
+                // Only the origin crosses to another site (WhatsApp, the gateway): never the path that holds the token.
                 ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
             $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
         }
