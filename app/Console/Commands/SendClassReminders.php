@@ -5,12 +5,13 @@ namespace App\Console\Commands;
 use App\Models\Tenant;
 use App\Modules\Gym\Models\Booking;
 use App\Modules\Gym\Models\ClassSession;
+use App\Modules\Gym\Models\PtSession;
 use App\Modules\Messaging\Services\MemberNotifier;
 
 /**
- * A WhatsApp reminder before each booked class (setting class_reminder_hours; 0 = off). Sent once per booking
- * (dedupe key), and only for a booking made before the reminder window opened — someone who books an hour before
- * the class already has the booking confirmation.
+ * A WhatsApp reminder before each booked class, and before each session with a coach or a nutritionist (setting
+ * class_reminder_hours; 0 = off for both). Sent once per booking (dedupe key), and only for a booking made before the
+ * reminder window opened — someone who books an hour before already has the booking confirmation.
  */
 class SendClassReminders extends ForEachTenant
 {
@@ -39,6 +40,18 @@ class SendClassReminders extends ForEachTenant
                 $sent++;
             });
 
-        return "class_reminders={$sent}";
+        $sessions = 0;
+        PtSession::with(['member', 'trainer', 'subscription'])
+            ->where('status', PtSession::SCHEDULED)
+            ->where('starts_at', '>', now())->where('starts_at', '<=', now()->addHours($hours))
+            ->each(function (PtSession $session) use ($notifier, $hours, &$sessions) {
+                if ($session->created_at->greaterThan($session->starts_at->subHours($hours))) {
+                    return;
+                }
+                $notifier->ptSession($session, 'reminder');
+                $sessions++;
+            });
+
+        return "class_reminders={$sent} pt_reminders={$sessions}";
     }
 }

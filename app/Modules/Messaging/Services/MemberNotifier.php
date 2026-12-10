@@ -2,6 +2,7 @@
 
 namespace App\Modules\Messaging\Services;
 
+use App\Core\Support\ArabicCount;
 use App\Core\Support\ClubTime;
 use App\Core\Support\Money;
 use App\Core\Tenancy\TenantContext;
@@ -9,6 +10,11 @@ use App\Modules\Finance\Models\Invoice;
 use App\Modules\Gym\Models\Booking;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
+use App\Modules\Gym\Models\PtPackage;
+use App\Modules\Gym\Models\PtSession;
+use App\Modules\Gym\Models\PtSubscription;
+use App\Modules\Inventory\Models\Sale;
+use App\Modules\Inventory\Services\ShopSettings;
 use App\Modules\Messaging\Models\Message;
 use App\Modules\Messaging\Models\MessageTemplate;
 use App\Modules\Payments\Models\PaymentLink;
@@ -61,11 +67,13 @@ final class MemberNotifier
             return null;
         }
 
-        return $this->whatsapp->queueTemplate($member, $stage === 'before' ? 'invoice_due_soon' : 'invoice_overdue', $this->base($member) + [
+        $key = $stage === 'before' ? 'invoice_due_soon' : 'invoice_overdue';
+
+        return $this->whatsapp->queueTemplate($member, $key, $this->base($member) + [
             'invoice_number' => $invoice->number,
             'amount' => $this->money($invoice->balance()),
             'due_date' => $invoice->due_date?->format('Y-m-d') ?? '',
-            'days' => (string) $days,
+            'days' => TemplateCatalog::countValue($key, 'days', $days),
             'payment_link' => $this->paymentLink($invoice),
         ], $invoice, $byHand ? 'dues:'.$invoice->id.':hand:'.today()->toDateString() : 'dues:'.$invoice->id.':'.$stage.':'.$days);
     }
@@ -181,7 +189,7 @@ final class MemberNotifier
         }
         $membership->loadMissing('member');
         $this->whatsapp->queueTemplate($membership->member, 'membership_expiring', $this->base($membership->member) + $this->membershipValues($membership) + [
-            'days_left' => (string) $daysLeft,
+            'days_left' => TemplateCatalog::countValue('membership_expiring', 'days_left', $daysLeft),
             'renew_link' => $this->portalLink('portal.renew'),
         ], $membership, 'expiring:'.$membership->id.':'.$daysLeft);
     }
@@ -229,6 +237,67 @@ final class MemberNotifier
         $this->whatsapp->queueTemplate($booking->member, 'booking_cancelled', $this->base($booking->member) + $this->bookingValues($booking) + [
             'reason' => $reason ?: '—',
         ], $booking, 'booking_cancelled:'.$booking->id);
+    }
+
+    /**
+     * A personal-training or nutrition package paid and activated (PtService::activate): its sessions and how long it
+     * runs, each said in words when there are none («دون جلسات متابعة», «دون تاريخ انتهاء»).
+     */
+    public function ptPackageActivated(PtSubscription $subscription): void
+    {
+        if (! $this->auto('pt_package_activated')) {
+            return;
+        }
+        $subscription->loadMissing('member');
+        $sessions = (int) $subscription->sessions_total;
+        $this->whatsapp->queueTemplate($subscription->member, 'pt_package_activated', $this->base($subscription->member) + [
+            'package_name' => (string) PtPackage::withTrashed()->whereKey($subscription->pt_package_id)->value('name'),
+            'sessions' => $sessions > 0 ? ArabicCount::sessions($sessions) : 'دون جلسات متابعة',
+            'valid_until' => $subscription->expires_on ? 'حتى '.$subscription->expires_on->format('Y/m/d') : 'دون تاريخ انتهاء',
+        ], $subscription, 'pt_activated:'.$subscription->id);
+    }
+
+    /**
+     * A session with a coach or a nutritionist: booked, reminded before it (gym:class-reminders), or cancelled. One
+     * text for both services; the kind of session and the coach's name are its values. Staff notes are never sent.
+     *
+     * @param  'booked'|'reminder'|'cancelled'  $moment
+     */
+    public function ptSession(PtSession $session, string $moment): void
+    {
+        $key = 'pt_session_'.$moment;
+        if (! $this->auto($key)) {
+            return;
+        }
+        $session->loadMissing(['member', 'trainer', 'subscription']);
+        $nutrition = PtPackage::withTrashed()->whereKey($session->subscription?->pt_package_id)->first()?->serviceKind() === 'nutrition';
+        $this->whatsapp->queueTemplate($session->member, $key, $this->base($session->member) + [
+            'session_kind' => $nutrition ? 'جلسة المتابعة الغذائية' : 'جلسة التدريب الشخصي',
+            'coach_name' => (string) ($session->trainer?->name ?: ($nutrition ? 'أخصائية التغذية' : 'المدربة')),
+            'date' => ClubTime::day($session->starts_at),
+            'time' => ClubTime::clock($session->starts_at),
+        ], $session, 'pt_'.$moment.':'.$session->id);
+    }
+
+    /**
+     * A website order staff marked ready to collect: to its member (signed in when ordering), or to the one member the
+     * number belongs to. A number of nobody's gets nothing: no consent to message it is held.
+     */
+    public function orderReady(Sale $sale): void
+    {
+        if (! $this->auto('order_ready')) {
+            return;
+        }
+        $member = $sale->customer_type === 'member' ? Member::find($sale->customer_id) : null;
+        $member ??= $sale->customer_phone ? app(Conversations::class)->matchMember((string) $sale->customer_phone) : null;
+        if (! $member) {
+            return;
+        }
+        $note = trim((string) preg_replace('/\s+/u', ' ', (string) ShopSettings::of($this->tenants->require())['pickup_note']));
+        $this->whatsapp->queueTemplate($member, 'order_ready', $this->base($member) + [
+            'order_number' => (string) $sale->number,
+            'pickup_note' => $note !== '' ? mb_substr($note, 0, 200) : 'استقبال النادي',
+        ], $sale, 'order_ready:'.$sale->id);
     }
 
     /** @return array<string, string> */

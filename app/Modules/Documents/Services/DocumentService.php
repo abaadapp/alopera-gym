@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Modules\Documents\Models\BusinessDocument;
 use App\Modules\Documents\Models\DocumentAlert;
 use App\Modules\Documents\Models\DocumentRenewal;
+use App\Modules\Messaging\Services\TemplateCatalog;
 use App\Modules\Messaging\Services\WhatsAppService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
@@ -208,7 +209,7 @@ final class DocumentService
             'user_name' => $user->name,
             'document_name' => $document->name,
             'expiry_date' => $document->expiry_date->toDateString(),
-            'days_left' => (string) max(0, $alert->days_left),
+            'days_left' => TemplateCatalog::countValue('document_expiry', 'days_left', max(0, $alert->days_left)),
         ], $document, 'document-alert:'.$alert->id);
 
         return $message === null ? 'skipped:whatsapp_off' : ($message->error_code ? 'skipped:'.$message->error_code : 'queued');
