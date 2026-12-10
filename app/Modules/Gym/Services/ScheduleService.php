@@ -42,6 +42,31 @@ final class ScheduleService
         });
     }
 
+    /** Carbon's weekday (0 Sunday … 6 Saturday) in Arabic, for the messages. */
+    public const DAY_NAMES = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+
+    /**
+     * The same class on several days (owner's decision, 2026-12-10): one slot per day, each with its classes ahead. All
+     * or none: a trainer busy at that time on any one of the days saves none, and the message names the day.
+     *
+     * @param  list<int>  $weekdays
+     * @return list<ClassSchedule>
+     */
+    public function saveOnDays(array $data, array $weekdays): array
+    {
+        return DB::transaction(function () use ($data, $weekdays) {
+            foreach ($weekdays as $day) {
+                try {
+                    $this->assertNoTrainerClash(['weekday' => $day] + $data);
+                } catch (BusinessRuleException $e) {
+                    throw new BusinessRuleException($e->rule, rtrim($e->getMessage(), '.').' يوم '.self::DAY_NAMES[$day].'.', $e->field);
+                }
+            }
+
+            return array_map(fn (int $day) => $this->save(['weekday' => $day] + $data), $weekdays);
+        });
+    }
+
     /** Stop a slot: its unbooked future classes go, booked ones stay until cancelled by hand. */
     public function deactivate(ClassSchedule $schedule): void
     {
