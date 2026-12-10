@@ -236,7 +236,9 @@ class DemoStaffTest extends TestCase
             $this->assertSame(0, Invoice::whereIn('status', [...Invoice::OPEN_STATUSES, Invoice::DRAFT])->count());
         });
 
-        $this->actingAs($account)->get(route('club.nutrition.index'))->assertOk()->assertInertia(fn ($page) => $page->where('linked', true)->etc());
+        // She sees her three clients on her page, as she opens it (active, the default tab).
+        $this->actingAs($account)->get(route('club.nutrition.index'))->assertOk()
+            ->assertInertia(fn ($page) => $page->where('linked', true)->where('subscriptions.total', 3)->etc());
 
         // Run again: still one record, no more clients made up.
         $count = $this->asTenant($demo, fn () => PtSubscription::count());
