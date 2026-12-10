@@ -18,7 +18,9 @@ export type MembershipRequestRow = {
     plan_from: string | null;
     plan_to: string | null;
     starts_on: string | null;
-    difference: string;
+    /** Only to whoever sees what members pay: the difference, and what the desk collects with VAT. */
+    difference?: string;
+    due?: string;
     reason: string;
     requested_by: string | null;
     created_at: string | null;
@@ -34,7 +36,7 @@ const TONES: Record<string, 'amber' | 'blue' | 'green' | 'red' | 'gray'> = { pen
 /** What the request asks, in a line. */
 export function requestSummary(r: MembershipRequestRow): string {
     return r.type === 'upgrade'
-        ? `من «${r.plan_from ?? ''}» إلى «${r.plan_to ?? ''}» — الفرق ${r.difference}`
+        ? `من «${r.plan_from ?? ''}» إلى «${r.plan_to ?? ''}»${r.due ? ` — يُحصَّل ${r.due}` : ''}`
         : `بداية «${r.plan_from ?? ''}» من ${r.starts_on ? date(r.starts_on) : ''}`;
 }
 

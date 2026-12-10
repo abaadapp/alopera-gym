@@ -2,8 +2,10 @@
 
 namespace App\Modules\Gym\Http\Controllers;
 
+use App\Core\Support\Money;
 use App\Core\Support\SubmittedOnce;
 use App\Core\Tenancy\BranchContext;
+use App\Core\Tenancy\TenantContext;
 use App\Core\Tenancy\TenantRule;
 use App\Http\Controllers\Controller;
 use App\Modules\Gym\Models\Membership;
@@ -90,15 +92,19 @@ class MembershipRequestController extends Controller
     }
 
     /** A request as the screens show it. */
-    public static function row(MembershipRequest $r, $viewer): array
+    public static function row(MembershipRequest $r, $viewer, bool $money = true): array
     {
-        return [
+        // What the desk will collect: the difference and the VAT on it, as the invoice adds it (InvoiceService).
+        $rate = (float) app(TenantContext::class)->require()->setting('vat_rate', 0);
+        $due = Money::add($r->difference, Money::fromMinor(max(0, (int) round(Money::toMinor($r->difference) * $rate / 100))));
+
+        return ($money ? ['difference' => $r->difference, 'due' => $due] : []) + [
             'id' => $r->id, 'type' => $r->type, 'type_label' => MembershipRequest::TYPES[$r->type] ?? $r->type,
             'status' => $r->status, 'status_label' => MembershipRequest::STATUSES[$r->status] ?? $r->status,
             'member' => $r->member?->full_name, 'member_id' => $r->member_id, 'membership_id' => $r->membership_id, 'member_no' => $r->member?->member_no,
             'plan_from' => $r->membership?->plan_snapshot['name'] ?? null,
             'plan_to' => $r->type === MembershipRequest::UPGRADE ? $r->plan()?->name : null,
-            'starts_on' => $r->data['starts_on'] ?? null, 'difference' => $r->difference, 'reason' => $r->reason,
+            'starts_on' => $r->data['starts_on'] ?? null, 'reason' => $r->reason,
             'requested_by' => $r->requester?->staffName(), 'created_at' => $r->created_at?->toIso8601String(),
             'decided_by' => $r->decider?->staffName(), 'decision_note' => $r->decision_note,
             'can_decide' => $r->status === MembershipRequest::PENDING && MembershipRequestService::mayDecide($viewer, $r),

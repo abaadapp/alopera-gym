@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Modules\Gym\Http\GymPresenter;
+use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Services\PaidSales;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -56,6 +58,24 @@ class MembershipRequestPagesTest extends TestCase
             ->assertInertia(fn (AssertableInertia $page) => $page->component('Gym/MembershipRequests/Index')->has('pending', 2)->where('pending.0.can_decide', true));
         $this->actingAs($reception)->get(route('club.membership-requests.index'))->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page->has('pending', 1));
+    }
+
+    public function test_the_shared_membership_row_says_waiting_and_the_request_shows_what_is_due_with_vat_only_to_who_sees_money(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-10 10:00', 'Asia/Muscat'));
+        $club = $this->club();
+        $club->forceFill(['settings' => ['vat_rate' => 5] + ($club->settings ?? [])])->save();
+        $member = $this->member($club, ['enrolled' => false]);
+        $monthly = $this->plan($club, ['price' => 15]);
+        $quarterly = $this->plan($club, ['name' => 'ثلاثية', 'price' => 40, 'duration_value' => 3]);
+        $m = $this->asTenant($club, fn () => app(PaidSales::class)->membership($member, $monthly, 'new', [], ['method' => 'cash']));
+        $this->assertTrue($this->asTenant($club, fn () => GymPresenter::membership(Membership::findOrFail($m->id))['waiting']));
+        $this->actingAs($this->staff($club, 'reception'))->post(route('club.membership-requests.store', $m), ['type' => 'upgrade', 'membership_plan_id' => $quarterly->id, 'reason' => 'الحصص']);
+
+        $this->actingAs($this->owner($club))->get(route('club.members.show', $member))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('membershipRequests.0.due', '26.250'));
+        $this->actingAs($this->staff($club, 'trainer'))->get(route('club.members.show', $member))
+            ->assertInertia(fn (AssertableInertia $page) => $page->missing('membershipRequests.0.difference')->missing('membershipRequests.0.due'));
     }
 
     public function test_a_trainer_cannot_open_the_list(): void

@@ -172,8 +172,10 @@ class Membership extends Model
     /** An earlier period of the same member is frozen: this one cannot start before it resumes (and moves it back). */
     public function heldByFreeze(): bool
     {
+        // Also behind an earlier period still waiting for her first day (2026-12-10): it starts after that one.
         return self::where('member_id', $this->member_id)->whereKeyNot($this->id)
-            ->where('status', self::FROZEN)->where('starts_on', '<', $this->starts_on)->exists();
+            ->where(fn ($q) => $q->where('status', self::FROZEN)->orWhere(fn ($q) => $q->where('status', self::SCHEDULED)->where('starts_on_activation', true)))
+            ->where('starts_on', '<', $this->starts_on)->exists();
     }
 
     /**

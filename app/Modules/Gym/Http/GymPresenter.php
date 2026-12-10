@@ -88,6 +88,8 @@ final class GymPresenter
             'books_classes' => $m->booksClasses(),
             'invoice_id' => $m->invoice_id,
             'cancel_reason' => $m->cancel_reason,
+            // Waiting for her first day (2026-12-10): its dates are provisional until she comes.
+            'waiting' => $m->isWaiting(),
             'activated_at' => $m->activated_at?->format('Y-m-d H:i'),
             'created_at' => $m->created_at?->format('Y-m-d H:i'),
         ];

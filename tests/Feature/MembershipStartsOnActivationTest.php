@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Core\Support\BusinessRuleException;
 use App\Models\Tenant;
 use App\Models\TenantIntegration;
+use App\Modules\Gym\Events\MembershipActivated;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Services\MembershipService;
@@ -13,6 +15,7 @@ use App\Modules\Messaging\Models\MessageTemplate;
 use App\Modules\Messaging\Services\TemplateCatalog;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Tests\Concerns\BuildsClubs;
 use Tests\TestCase;
@@ -143,6 +146,50 @@ class MembershipStartsOnActivationTest extends TestCase
         $this->actingAs($this->owner($club))->post(route('club.members.enroll', $member), ['face' => '1', 'fingerprint' => '1']);
 
         $this->assertSame(1, $this->asTenant($club, fn () => Message::where('member_id', $member->id)->where('template_key', 'membership_activated')->count()));
+    }
+
+    public function test_a_renewal_sold_while_she_waits_follows_her_first_period(): void
+    {
+        $this->at('2026-12-01');
+        $club = $this->club();
+        $member = $this->member($club, ['enrolled' => false]);
+        $plan = $this->plan($club);
+        $first = $this->asTenant($club, fn () => app(PaidSales::class)->membership($member, $plan, 'new', [], ['method' => 'cash']));
+        $renewal = $this->asTenant($club, fn () => app(PaidSales::class)->membership($member, $plan, 'renewal', [], ['method' => 'cash']));
+
+        $this->at('2027-01-05');
+        $this->asTenant($club, fn () => app(MembershipService::class)->runDailyTransitions(CarbonImmutable::parse('2027-01-05')));
+        $this->assertSame(Membership::SCHEDULED, $this->fresh($club, $renewal)->status, 'held behind the period still waiting');
+
+        $this->actingAs($this->owner($club))->postJson(route('club.checkins.store'), ['member_id' => $member->id])->assertOk()->assertJson(['allowed' => true]);
+
+        $f = $this->fresh($club, $first);
+        $r = $this->fresh($club, $renewal);
+        $this->assertSame([Membership::ACTIVE, '2027-01-05'], [$f->status, $f->starts_on->toDateString()]);
+        $this->assertSame($f->ends_on->addDay()->toDateString(), $r->starts_on->toDateString());
+    }
+
+    public function test_a_new_sale_is_refused_while_one_waits(): void
+    {
+        $this->at('2026-12-01');
+        $club = $this->club();
+        $member = $this->member($club, ['enrolled' => false]);
+        $this->sold($club, $member);
+
+        $this->expectException(BusinessRuleException::class);
+        $this->sold($club, $member);
+    }
+
+    public function test_a_new_start_date_for_a_waiting_membership_announces_it(): void
+    {
+        $this->at('2026-12-01');
+        $club = $this->club();
+        $membership = $this->sold($club, $this->member($club, ['enrolled' => false]));
+        Event::fake([MembershipActivated::class]);
+
+        $this->asTenant($club, fn () => app(MembershipService::class)->changeStart(Membership::findOrFail($membership->id), CarbonImmutable::parse('2026-12-05'), 'تبدأ الجمعة'));
+
+        Event::assertDispatched(MembershipActivated::class);
     }
 
     public function test_the_invoice_is_unchanged_when_it_starts(): void

@@ -216,7 +216,7 @@ class MemberController extends Controller
             'seesMoney' => $money,
             'membershipRequests' => MembershipRequest::with(['member:id,full_name,member_no', 'membership:id,plan_snapshot', 'requester:id,name', 'requester.employee:id,user_id,name', 'decider:id,name', 'decider.employee:id,user_id,name'])
                 ->where('member_id', $member->id)->whereIn('status', [MembershipRequest::PENDING, MembershipRequest::APPROVED])->oldest()->get()
-                ->map(fn (MembershipRequest $r) => MembershipRequestController::row($r, $user))->values(),
+                ->map(fn (MembershipRequest $r) => MembershipRequestController::row($r, $user, $money))->values(),
             'paymentLink' => $link && $link->invoice ? [
                 'id' => $link->id,
                 'channel' => $link->channel,

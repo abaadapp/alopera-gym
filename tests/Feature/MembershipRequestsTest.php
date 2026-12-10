@@ -163,6 +163,15 @@ class MembershipRequestsTest extends TestCase
         $this->assertSame(MembershipRequest::WITHDRAWN, $r->fresh()->status);
     }
 
+    public function test_a_direct_change_is_refused_while_a_request_is_open(): void
+    {
+        $club = $this->club();
+        [$current, $quarterly] = $this->sale($club);
+        $this->askUpgrade($this->staff($club, 'reception'), $current, $quarterly);
+
+        $this->actingAs($this->owner($club))->post(route('club.memberships.start-date', $current), ['starts_on' => '2026-12-20', 'reason' => 'خطأ'])->assertSessionHasErrors('request');
+    }
+
     public function test_a_membership_of_another_club_is_not_found(): void
     {
         $other = $this->club('B');

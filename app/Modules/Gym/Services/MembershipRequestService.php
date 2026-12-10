@@ -97,7 +97,7 @@ final class MembershipRequestService
             return $request;
         }));
 
-        $this->tell($request, $request->status === MembershipRequest::APPROVED ? 'اعتُمد طلب الانتقال؛ حصّلي الفرق '.$request->difference : 'اعتُمد طلبك ونُفّذ');
+        $this->tell($request, $request->status === MembershipRequest::APPROVED ? 'اعتُمد طلب الانتقال؛ حصّلي الفرق من ملف المشتركة' : 'اعتُمد طلبك ونُفّذ');
 
         return $request;
     }

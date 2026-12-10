@@ -1,4 +1,4 @@
-import { Link, router, useForm } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import QRCode from 'react-qr-code';
 import {
@@ -420,6 +420,8 @@ function MembershipsTab({ memberships, events, plans, member, onSell, membership
     const [changeFor, setChangeFor] = useState<MembershipItem | null>(null);
     const [startFor, setStartFor] = useState<MembershipItem | null>(null);
     const [collecting, setCollecting] = useState<MembershipRequestRow | null>(null);
+    // A refused approval or withdrawal comes back under «request».
+    const requestError = (usePage().props.errors as Record<string, string> | undefined)?.request;
     // One open request per membership: while it is open, no new one is offered on it.
     const openOn = (m: MembershipItem) => membershipRequests.some((r) => r.membership_id === m.id);
 
@@ -437,6 +439,7 @@ function MembershipsTab({ memberships, events, plans, member, onSell, membership
                 {membershipRequests.length > 0 && (
                     <Card>
                         <CardHeader title="طلبات الموافقة المفتوحة" />
+                        {requestError && <p className="mb-2 text-sm text-red-600">{requestError}</p>}
                         <ul className="divide-y divide-line">
                             {membershipRequests.map((r) => (
                                 <li key={r.id} className="flex flex-wrap items-center gap-2 py-2.5">
@@ -445,7 +448,7 @@ function MembershipsTab({ memberships, events, plans, member, onSell, membership
                                         <p className="mt-1 text-sm">{requestSummary(r)}</p>
                                         <p className="text-xs text-muted">السبب: {r.reason} · من {r.requested_by}</p>
                                     </div>
-                                    {r.can_collect && <Button size="sm" icon={<Wallet className="size-4" />} onClick={() => setCollecting(r)}>تحصيل الفرق {r.difference}</Button>}
+                                    {r.can_collect && <Button size="sm" icon={<Wallet className="size-4" />} onClick={() => setCollecting(r)}>تحصيل {r.due ?? r.difference}</Button>}
                                     {r.can_decide && <Button size="sm" onClick={() => router.post(route('club.membership-requests.approve', r.id), {}, { preserveScroll: true })}>اعتماد</Button>}
                                     {r.can_withdraw && <Button size="sm" variant="ghost" onClick={() => router.post(route('club.membership-requests.withdraw', r.id), {}, { preserveScroll: true })}>سحب</Button>}
                                 </li>
@@ -869,7 +872,7 @@ function CollectModal({ request, onClose }: { request: MembershipRequestRow | nu
 
     return (
         <Modal open={request !== null} onClose={onClose} title="تحصيل فرق الانتقال" description={request ? requestSummary(request) : undefined}
-            footer={<><Button variant="outline" onClick={onClose}>إلغاء</Button><Button onClick={submit} loading={form.processing} disabled={!form.data.payment_method}>تحصيل {request?.difference} وتنفيذ الانتقال</Button></>}>
+            footer={<><Button variant="outline" onClick={onClose}>إلغاء</Button><Button onClick={submit} loading={form.processing} disabled={!form.data.payment_method}>تحصيل {request?.due ?? request?.difference} وتنفيذ الانتقال</Button></>}>
             <form onSubmit={submit} className="space-y-4">
                 <PaymentPicker
                     method={form.data.payment_method}

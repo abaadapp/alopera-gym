@@ -18,6 +18,7 @@ use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Models\MembershipCheckout;
 use App\Modules\Gym\Models\MembershipPlan;
+use App\Modules\Gym\Models\MembershipRequest;
 use App\Modules\Gym\Services\CouponService;
 use App\Modules\Gym\Services\MembershipCheckouts;
 use App\Modules\Gym\Services\MembershipService;
@@ -305,6 +306,7 @@ class MembershipController extends Controller
             'payment_reference' => ['nullable', 'string', 'max:120', 'required_if:payment_method,card'],
             'client_key' => SubmittedOnce::RULE,
         ], ['payment_method.required' => 'اختاري طريقة الدفع.', 'payment_reference.required_if' => 'أدخلي رقم العملية من جهاز الشبكة.']);
+        $this->noOpenRequest($membership);
         $options = array_filter(['coupon_code' => $data['coupon_code'] ?? null]);
         if ($branch = app(BranchContext::class)->id()) {
             $options['branch_id'] = $branch;
@@ -322,9 +324,18 @@ class MembershipController extends Controller
             'starts_on' => ['required', 'date'],
             'reason' => ['required', 'string', 'max:255'],
         ], [], ['starts_on' => 'تاريخ البداية', 'reason' => 'السبب']);
+        $this->noOpenRequest($membership);
         $this->service->changeStart($membership, CarbonImmutable::parse($data['starts_on']), $data['reason']);
 
         return back()->with('success', 'عُدّل تاريخ بداية العضوية.');
+    }
+
+    /** A request still open on it is decided first (2026-12-10): a change made beside it would leave it stranded. */
+    private function noOpenRequest(Membership $membership): void
+    {
+        if (MembershipRequest::where('membership_id', $membership->id)->whereIn('status', [MembershipRequest::PENDING, MembershipRequest::APPROVED])->exists()) {
+            throw ValidationException::withMessages(['request' => 'على هذه العضوية طلب موافقة مفتوح؛ اعتمديه أو ارفضيه من «طلبات الموافقة» أولًا.']);
+        }
     }
 
     /** Withdraws a payment link reception sent (MembershipCheckouts::cancel). */

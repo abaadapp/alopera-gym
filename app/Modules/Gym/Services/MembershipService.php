@@ -187,7 +187,8 @@ final class MembershipService
 
         $today = CarbonImmutable::today();
         // A frozen period has not ended where its date says: the renewal follows it, and moves when it resumes.
-        $start = $latest && ($latest->ends_on->gte($today) || $latest->status === Membership::FROZEN) ? $latest->ends_on->addDay() : $today;
+        // So has one waiting for her first day (2026-12-10): the renewal waits behind it and moves when it starts.
+        $start = $latest && ($latest->ends_on->gte($today) || $latest->status === Membership::FROZEN || $latest->isWaiting()) ? $latest->ends_on->addDay() : $today;
 
         // A renewal starts where the current period ends, whatever start date the request still carries.
         return [$plan, $latestAny ? Membership::KIND_RENEWAL : Membership::KIND_NEW, [
@@ -217,6 +218,8 @@ final class MembershipService
             'credit' => $terms['value'],
             'freeze_days_used' => (int) $current->freeze_days_used,
             'freezes_count' => (int) $current->freezes_count,
+            // The same period: the classes she already used stay used.
+            'sessions_used' => (int) $current->sessions_used,
             'branch_id' => $current->branch_id,
         ]);
     }
@@ -245,7 +248,8 @@ final class MembershipService
         $start = $current->starts_on;
         $end = $plan->endDateFrom($start)->addDays((int) $current->freeze_days_used);
         // The same length is fine (more for the same days); one ending before the current one is not a move up.
-        if ($end->lt(CarbonImmutable::today()) || $end->lt($current->ends_on)) {
+        // One waiting for her first day has only provisional dates: it is not over, whatever they say.
+        if ((! $current->isWaiting() && $end->lt(CarbonImmutable::today())) || $end->lt($current->ends_on)) {
             throw new BusinessRuleException('membership.upgrade_shorter', 'هذه الباقة تنتهي قبل الحالية؛ بيعي تجديدًا بدلًا منها.', 'membership_plan_id');
         }
 
@@ -399,6 +403,7 @@ final class MembershipService
                 // The freezes she already took stay counted on a move up (2026-12-10).
                 'freeze_days_used' => (int) ($options['freeze_days_used'] ?? 0),
                 'freezes_count' => (int) ($options['freezes_count'] ?? 0),
+                'sessions_used' => (int) ($options['sessions_used'] ?? 0),
                 'sessions_total' => $gift ? ($gift->plan_snapshot['sessions_limit'] ?? null) : $plan->sessions_limit,
                 // A gift keeps the terms it was bought with.
                 'plan_snapshot' => $gift ? array_diff_key($gift->plan_snapshot, array_flip(['name_en', 'duration_label'])) : $plan->snapshot(),
@@ -880,6 +885,7 @@ final class MembershipService
 
             $from = $membership->starts_on;
             $oldEnd = $membership->ends_on;
+            $wasWaiting = $membership->isWaiting();
             $end = $oldEnd->addDays((int) round($from->diffInDays($start, false)));
             $membership->forceFill([
                 'starts_on' => $start, 'ends_on' => $end, 'starts_on_activation' => false,
@@ -888,6 +894,10 @@ final class MembershipService
             $this->pushBack($membership, $oldEnd);
             $this->assertNoOverlap($membership->member, $start, $end, 'starts_on', $membership->id);
             $this->event($membership, 'start_changed', ['from' => $from->toDateString(), 'to' => $start->toDateString(), 'ends_on' => $end->toDateString(), 'reason' => $reason]);
+            // Its activation was held for her first day: with a day chosen now, it is announced with its real dates.
+            if ($wasWaiting) {
+                MembershipActivated::dispatch($membership);
+            }
 
             return $membership;
         });

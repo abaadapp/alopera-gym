@@ -507,6 +507,8 @@ function DoneView({ done }: { done: Done }) {
     const [statusLabel, tone] = label(membershipStatus, done.membership.status);
     // A renewal paid early waits for the current period to end, and starts on its own.
     const scheduled = done.membership.status === 'scheduled';
+    // A new member's membership waits for her first day (2026-12-10): it starts when she comes, not on these dates.
+    const waiting = Boolean((done.membership as { waiting?: boolean }).waiting);
     return (
         <ClubLayout title="تم الاشتراك">
             <div className="mx-auto max-w-2xl py-4">
@@ -516,11 +518,13 @@ function DoneView({ done }: { done: Done }) {
                     <p className="mt-1 text-[13px] text-[#6b7280]">
                         <b className="text-ink">{done.member.full_name}</b> · <span className="num">{done.member.member_no}</span>
                     </p>
-                    {scheduled && <p className="mt-1 text-[13px] text-[#6b7280]">يبدأ تلقائيًا في <span className="num">{date(done.membership.starts_on)}</span> بعد نهاية اشتراكه الحالي.</p>}
+                    {waiting ? (
+                        <p className="mt-1 text-[13px] text-[#6b7280]">يبدأ من أول يوم تحضر فيه وتُفعَّل بصمتها، وتُحسب مدته من ذلك اليوم.</p>
+                    ) : scheduled && <p className="mt-1 text-[13px] text-[#6b7280]">يبدأ تلقائيًا في <span className="num">{date(done.membership.starts_on)}</span> بعد نهاية اشتراكه الحالي.</p>}
                     <div className="mx-auto mt-5 max-w-sm space-y-0 text-start">
                         <SummaryRow label="الباقة" value={done.membership.plan} />
-                        <SummaryRow label="يبدأ" value={<span className="num">{date(done.membership.starts_on)}</span>} />
-                        <SummaryRow label="ينتهي" value={<span className="num">{date(done.membership.ends_on)}</span>} />
+                        <SummaryRow label="يبدأ" value={waiting ? 'بأول حضور' : <span className="num">{date(done.membership.starts_on)}</span>} />
+                        {!waiting && <SummaryRow label="ينتهي" value={<span className="num">{date(done.membership.ends_on)}</span>} />}
                         <SummaryRow label="الحالة" value={<Badge tone={tone}>{statusLabel}</Badge>} />
                         {done.payment && <SummaryRow label="المدفوع" value={money(done.payment.amount, currency)} strong />}
                     </div>

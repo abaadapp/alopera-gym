@@ -132,6 +132,32 @@ class MembershipUpgradeDifferenceTest extends TestCase
         $this->asTenant($club, fn () => $this->assertTrue(Membership::findOrFail($new->id)->isWaiting()));
     }
 
+    public function test_a_move_up_keeps_the_sessions_already_used(): void
+    {
+        $club = $this->club();
+        $current = $this->sold($club, $this->plan($club, ['name' => '12 حصة', 'price' => 30, 'sessions_limit' => 12]));
+        $this->asTenant($club, fn () => Membership::whereKey($current->id)->update(['sessions_used' => 11]));
+        $more = $this->plan($club, ['name' => '16 حصة', 'price' => 40, 'sessions_limit' => 16]);
+
+        $new = $this->up($club, $current, $more);
+
+        $this->asTenant($club, fn () => $this->assertSame([11, 16], [Membership::findOrFail($new->id)->sessions_used, Membership::findOrFail($new->id)->sessions_total]));
+    }
+
+    public function test_a_long_waiting_membership_moves_up_to_a_plan_of_the_same_length(): void
+    {
+        $club = $this->club();
+        $member = $this->member($club, ['enrolled' => false]);
+        $monthly = $this->months($club, 1, 15, 'شهرية');
+        $this->travelTo(CarbonImmutable::parse('2026-10-01 10:00', 'Asia/Muscat'));
+        $current = $this->asTenant($club, fn () => app(PaidSales::class)->membership($member, $monthly, 'new', [], ['method' => 'cash']));
+        $this->travelTo(CarbonImmutable::parse('2026-12-10 10:00', 'Asia/Muscat'));
+
+        $new = $this->up($club, $current, $this->months($club, 1, 25, 'شهرية مع الحصص'));
+
+        $this->asTenant($club, fn () => $this->assertTrue(Membership::findOrFail($new->id)->isWaiting()));
+    }
+
     public function test_the_quote_shows_the_same_difference(): void
     {
         $club = $this->club();
