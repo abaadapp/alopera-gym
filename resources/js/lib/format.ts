@@ -92,7 +92,10 @@ export function phone(value: string | null | undefined): string {
 }
 
 export function whatsappUrl(value: string | null | undefined, text = ''): string {
-    return `https://wa.me/${value ?? ''}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
+    // WhatsApp's own address: wa.me does not resolve on the club's network, so its links opened an empty tab (2026-12-10).
+    const phone = (value ?? '').replace(/\D+/g, '');
+    const query = [phone && `phone=${phone}`, text && `text=${encodeURIComponent(text)}`].filter(Boolean).join('&');
+    return `https://api.whatsapp.com/send${query ? `?${query}` : ''}`;
 }
 
 /** Day counts with Arabic number agreement: «يوم واحد»، «يومين»، «3 أيام»، «12 يومًا». */
