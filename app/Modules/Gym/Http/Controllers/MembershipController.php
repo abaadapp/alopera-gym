@@ -141,8 +141,18 @@ class MembershipController extends Controller
         $member = ! empty($data['member_id']) ? Member::findOrFail($data['member_id']) : new Member;
         $plan = MembershipPlan::findOrFail($data['membership_plan_id']);
         $credit = '0.000';
+        $upgradeError = null;
+        $upgradeEnd = null;
+        $upgradeStart = null;
         if (! empty($data['upgrade_from'])) {
-            $credit = $this->service->unusedValue(Membership::findOrFail($data['upgrade_from']));
+            // A move up (2026-12-10): what her current membership is worth, from its own start; or why it may not be.
+            try {
+                $terms = $this->service->upgradeTerms(Membership::findOrFail($data['upgrade_from']), $plan);
+                [$credit, $upgradeStart, $upgradeEnd] = [$terms['value'], $terms['starts_on'], $terms['ends_on']];
+            } catch (BusinessRuleException $e) {
+                $upgradeError = $e->getMessage();
+                $credit = $this->service->paidValue(Membership::findOrFail($data['upgrade_from']));
+            }
             $credit = Money::cmp($credit, $plan->price) > 0 ? Money::normalize($plan->price) : $credit;
         }
         $isFirst = ! $member->exists || ! $member->memberships()->whereNot('status', Membership::CANCELLED)->exists();
@@ -183,7 +193,9 @@ class MembershipController extends Controller
             'due' => Money::add($total, $tax),
             'coupon_error' => $couponError,
             'discount_error' => $discountError,
-            'ends_on' => $plan->endDateFrom($start)->toDateString(),
+            'upgrade_error' => $upgradeError,
+            'starts_on' => ($upgradeStart ?? $start)->toDateString(),
+            'ends_on' => ($upgradeEnd ?? $plan->endDateFrom($start))->toDateString(),
         ]);
     }
 

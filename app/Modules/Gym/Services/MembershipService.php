@@ -196,30 +196,72 @@ final class MembershipService
     }
 
     /**
-     * Upgrade an active membership to another plan starting today. The unused
-     * value of the current plan is credited against the new one. The current
-     * membership keeps working until the upgrade is paid.
+     * «الانتقال لباقة أعلى» (owner's choice, 2026-12-10): she pays the higher plan's price less what her current one is
+     * worth (paidValue), and the higher plan runs from the same start day, with the freeze days she already took. Only
+     * up: a dearer plan that does not end before the current one; not from a frozen membership (or one with a freeze booked), nor from one
+     * that ended. The current membership keeps working until the difference is paid; then it is replaced (activate()).
+     * A membership waiting for her first day moves up still waiting.
      *
-     * @param  array{coupon_code?: string|null, discount?: string|float|null, notes?: string|null}  $options
+     * @param  array{coupon_code?: string|null, discount?: string|float|null, notes?: string|null, branch_id?: int|null}  $options
      */
     public function upgrade(Membership $current, MembershipPlan $plan, array $options = []): Membership
     {
-        if ($current->status !== Membership::ACTIVE) {
-            throw new BusinessRuleException('membership.upgrade_inactive', 'يمكن الترقية فقط من عضوية نشطة.');
-        }
-
-        if ($plan->id === $current->membership_plan_id) {
-            throw new BusinessRuleException('membership.upgrade_same', 'اختر باقة مختلفة للترقية.', 'membership_plan_id');
-        }
-
-        $credit = $this->unusedValue($current);
+        $terms = $this->upgradeTerms($current, $plan);
 
         return $this->create($current->member, $plan, Membership::KIND_UPGRADE, $options + [
-            'starts_on' => CarbonImmutable::today()->toDateString(),
+            'starts_on' => $terms['starts_on']->toDateString(),
+            'ends_on' => $terms['ends_on'],
+            'starts_on_activation' => $terms['waiting'],
             'previous_membership_id' => $current->id,
-            'credit' => $credit,
+            'credit' => $terms['value'],
+            'freeze_days_used' => (int) $current->freeze_days_used,
+            'freezes_count' => (int) $current->freezes_count,
             'branch_id' => $current->branch_id,
         ]);
+    }
+
+    /**
+     * What a move up from $current to $plan would be, or why it may not be.
+     *
+     * @return array{value: string, starts_on: CarbonImmutable, ends_on: CarbonImmutable, waiting: bool}
+     */
+    public function upgradeTerms(Membership $current, MembershipPlan $plan): array
+    {
+        if ($current->status === Membership::FROZEN || $current->openFreeze()->exists()) {
+            throw new BusinessRuleException('membership.upgrade_frozen', 'العضوية مجمّدة أو عليها تجميد مجدول. استأنفيها أو ألغي التجميد المجدول أولًا.');
+        }
+        if (! in_array($current->status, [Membership::ACTIVE, Membership::SCHEDULED], true)) {
+            throw new BusinessRuleException('membership.upgrade_inactive', 'الانتقال لباقة أعلى من عضوية قائمة فقط؛ للمنتهية بيعي اشتراكًا جديدًا.');
+        }
+        if ($plan->id === $current->membership_plan_id) {
+            throw new BusinessRuleException('membership.upgrade_same', 'اختاري باقة مختلفة.', 'membership_plan_id');
+        }
+        $gift = GiftMembership::where('membership_id', $current->id)->first(['id', 'price']);
+        $reference = $gift ? Money::normalize($gift->price) : Money::normalize($current->price);
+        if (Money::cmp($plan->price, $reference) <= 0) {
+            throw new BusinessRuleException('membership.upgrade_not_higher', 'الانتقال لباقة أعلى سعرًا فقط؛ لا نزول لباقة أقل.', 'membership_plan_id');
+        }
+        $start = $current->starts_on;
+        $end = $plan->endDateFrom($start)->addDays((int) $current->freeze_days_used);
+        // The same length is fine (more for the same days); one ending before the current one is not a move up.
+        if ($end->lt(CarbonImmutable::today()) || $end->lt($current->ends_on)) {
+            throw new BusinessRuleException('membership.upgrade_shorter', 'هذه الباقة تنتهي قبل الحالية؛ بيعي تجديدًا بدلًا منها.', 'membership_plan_id');
+        }
+
+        return ['value' => $this->paidValue($current), 'starts_on' => $start, 'ends_on' => $end, 'waiting' => (bool) $current->starts_on_activation];
+    }
+
+    /**
+     * What her current membership is worth when she moves up (2026-12-10): what was paid for its plan — its price less
+     * its discount, without taking off the credit it carried (that credit was money paid before, in the chain of moves
+     * up); a gift is worth what the gift cost. Signup fees are never part of it.
+     */
+    public function paidValue(Membership $membership): string
+    {
+        $gift = GiftMembership::where('membership_id', $membership->id)->first(['id', 'price']);
+        $value = $gift ? Money::normalize($gift->price) : Money::sub($membership->price, $membership->discount);
+
+        return Money::max($value, 0);
     }
 
     /**
@@ -306,7 +348,8 @@ final class MembershipService
                 throw new BusinessRuleException('membership.pending', 'للمشترك اشتراك بانتظار الدفع'.($waiting->invoice ? ' (الفاتورة '.$waiting->invoice->number.')' : '').'. أكمل دفعه أو ألغِه قبل بيع اشتراك آخر.', 'membership_plan_id');
             }
             $start = CarbonImmutable::parse($options['starts_on'] ?? today())->startOfDay();
-            $end = ($gift ? $gift->durationPlan() : $plan)->endDateFrom($start);
+            // A move up gives its own end (its plan from the same start, with the freeze days already taken).
+            $end = isset($options['ends_on']) ? CarbonImmutable::instance($options['ends_on'])->startOfDay() : ($gift ? $gift->durationPlan() : $plan)->endDateFrom($start);
             // An upgrade replaces the period it starts in, and moves the ones after it, when it is paid (activate()).
             if ($kind !== Membership::KIND_UPGRADE) {
                 $this->assertNoOverlap($member, $start, $end, isset($options['starts_on']) ? 'starts_on' : 'membership_plan_id');
@@ -352,6 +395,9 @@ final class MembershipService
                 'discount' => $discount,
                 'credit_applied' => $credit,
                 'total' => Money::sub(Money::add($price, $signupFee), Money::add($discount, $credit)),
+                // The freezes she already took stay counted on a move up (2026-12-10).
+                'freeze_days_used' => (int) ($options['freeze_days_used'] ?? 0),
+                'freezes_count' => (int) ($options['freezes_count'] ?? 0),
                 'sessions_total' => $gift ? ($gift->plan_snapshot['sessions_limit'] ?? null) : $plan->sessions_limit,
                 // A gift keeps the terms it was bought with.
                 'plan_snapshot' => $gift ? array_diff_key($gift->plan_snapshot, array_flip(['name_en', 'duration_label'])) : $plan->snapshot(),
