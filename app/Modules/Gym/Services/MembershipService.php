@@ -15,6 +15,7 @@ use App\Modules\Gym\Events\MembershipCreated;
 use App\Modules\Gym\Events\MembershipExpired;
 use App\Modules\Gym\Events\MembershipFrozen;
 use App\Modules\Gym\Events\MembershipResumed;
+use App\Modules\Gym\Models\CheckIn;
 use App\Modules\Gym\Models\GiftMembership;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
@@ -441,9 +442,10 @@ final class MembershipService
      * always passes. Read under the member's lock taken in create(), so two sales at once are checked one after the
      * other. Overlaps already in the data are left as they are.
      */
-    private function assertNoOverlap(Member $member, CarbonImmutable $start, CarbonImmutable $end, string $field): void
+    private function assertNoOverlap(Member $member, CarbonImmutable $start, CarbonImmutable $end, string $field, ?int $except = null): void
     {
         $covering = Membership::where('member_id', $member->id)
+            ->when($except, fn ($q) => $q->whereKeyNot($except))
             ->whereIn('status', [Membership::ACTIVE, Membership::SCHEDULED, Membership::FROZEN])
             ->where('starts_on', '<=', $end->toDateString())
             ->where('ends_on', '>=', $start->toDateString())
@@ -851,6 +853,43 @@ final class MembershipService
             MembershipActivated::dispatch($membership);
 
             return true;
+        });
+    }
+
+    /**
+     * A new start for a membership she has not used yet (2026-12-10): from today on, its length kept, her later periods
+     * moved back with it; never over another of her periods. Not one she was let in with, nor a frozen one. A
+     * membership waiting for her first day waits no more: the day is now chosen. The invoice is not touched.
+     */
+    public function changeStart(Membership $membership, CarbonImmutable $start, string $reason): Membership
+    {
+        $start = $start->startOfDay();
+        if ($start->lt(CarbonImmutable::today())) {
+            throw new BusinessRuleException('membership.start_past', 'اختاري تاريخ بداية من اليوم فصاعدًا.', 'starts_on');
+        }
+
+        return DB::transaction(function () use ($membership, $start, $reason) {
+            Member::whereKey($membership->member_id)->lockForUpdate()->first();
+            $membership = Membership::whereKey($membership->id)->lockForUpdate()->firstOrFail();
+            if (! in_array($membership->status, [Membership::ACTIVE, Membership::SCHEDULED], true) || $membership->openFreeze()->exists()) {
+                throw new BusinessRuleException('membership.start_status', 'يُعدَّل تاريخ البداية لعضوية قائمة غير مجمّدة فقط.', 'starts_on');
+            }
+            if (CheckIn::where('membership_id', $membership->id)->where('result', 'allowed')->exists()) {
+                throw new BusinessRuleException('membership.used', 'دخلت المشتركة النادي بهذه العضوية، فلا يُغيَّر تاريخ بدايتها.', 'starts_on');
+            }
+
+            $from = $membership->starts_on;
+            $oldEnd = $membership->ends_on;
+            $end = $oldEnd->addDays((int) round($from->diffInDays($start, false)));
+            $membership->forceFill([
+                'starts_on' => $start, 'ends_on' => $end, 'starts_on_activation' => false,
+                'status' => $start->gt(CarbonImmutable::today()) ? Membership::SCHEDULED : Membership::ACTIVE,
+            ])->save();
+            $this->pushBack($membership, $oldEnd);
+            $this->assertNoOverlap($membership->member, $start, $end, 'starts_on', $membership->id);
+            $this->event($membership, 'start_changed', ['from' => $from->toDateString(), 'to' => $start->toDateString(), 'ends_on' => $end->toDateString(), 'reason' => $reason]);
+
+            return $membership;
         });
     }
 

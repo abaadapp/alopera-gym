@@ -84,6 +84,7 @@ Route::post('/memberships/{membership}/freeze/cancel', [MembershipController::cl
 Route::post('/memberships/{membership}/resume', [MembershipController::class, 'resume'])->middleware('can:memberships.freeze')->name('memberships.resume');
 Route::post('/memberships/{membership}/cancel', [MembershipController::class, 'cancel'])->middleware('can:memberships.cancel')->name('memberships.cancel');
 Route::post('/memberships/{membership}/upgrade', [MembershipController::class, 'upgrade'])->middleware('can:memberships.upgrade')->name('memberships.upgrade');
+Route::post('/memberships/{membership}/start-date', [MembershipController::class, 'startDate'])->middleware('can:memberships.start_date')->name('memberships.start-date');
 Route::post('/membership-links/{checkout}/cancel', [MembershipController::class, 'cancelLink'])->middleware('can:memberships.sell')->name('memberships.link.cancel');
 // «اشتراك جديد»: a subscriber (picked, or registered with the sale), a plan and the whole payment, in one guided step.
 Route::get('/subscriptions/new', [SubscriptionWizardController::class, 'create'])->middleware('can:memberships.sell')->name('subscriptions.create');

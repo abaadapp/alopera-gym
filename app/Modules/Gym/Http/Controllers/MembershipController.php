@@ -315,6 +315,18 @@ class MembershipController extends Controller
         return redirect()->route('club.invoices.show', $invoiceId)->with('success', 'تم تغيير الباقة ودفعها، وطُبّقت.');
     }
 
+    /** A new start for a membership she has not used yet (2026-12-10, memberships.start_date). */
+    public function startDate(Request $request, Membership $membership): RedirectResponse
+    {
+        $data = $request->validate([
+            'starts_on' => ['required', 'date'],
+            'reason' => ['required', 'string', 'max:255'],
+        ], [], ['starts_on' => 'تاريخ البداية', 'reason' => 'السبب']);
+        $this->service->changeStart($membership, CarbonImmutable::parse($data['starts_on']), $data['reason']);
+
+        return back()->with('success', 'عُدّل تاريخ بداية العضوية.');
+    }
+
     /** Withdraws a payment link reception sent (MembershipCheckouts::cancel). */
     public function cancelLink(MembershipCheckout $checkout): RedirectResponse
     {
