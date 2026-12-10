@@ -6,6 +6,7 @@ use App\Core\Audit\AuditLogger;
 use App\Core\Support\BusinessRuleException;
 use App\Core\Support\Money;
 use App\Core\Support\Phone;
+use App\Core\Support\WhatsAppLink;
 use App\Core\Tenancy\TenantContext;
 use App\Modules\Finance\Models\Invoice;
 use App\Modules\Finance\Models\Payment;
@@ -334,7 +335,7 @@ final class PaymentLinks
         $text = $hello.'هذا رابط دفع من '.$club.' لـ«'.$link->description.'» بمبلغ '.$invoice->balance().' '.$invoice->currency.":\n".$this->url($link);
         $phone = $invoice->customer_phone ? Phone::normalize($invoice->customer_phone) : '';
 
-        return 'https://wa.me/'.$phone.'?text='.rawurlencode($text);
+        return WhatsAppLink::to($phone, $text);
     }
 
     /**

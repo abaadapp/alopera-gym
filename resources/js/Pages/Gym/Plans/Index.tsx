@@ -51,7 +51,9 @@ interface Plan {
     live_count: number;
 }
 
-export default function PlansIndex({ plans, programs, categories }: { plans: Plan[]; programs: Option[]; categories: Record<string, string> }) {
+type PackageRow = { id: number; name: string; service: 'training' | 'nutrition' | null; sessions_count: number; price: string; is_active: boolean; is_public: boolean; validity_label: string | null; trainer: string | null };
+
+export default function PlansIndex({ plans, programs, categories, packages = [], can }: { plans: Plan[]; programs: Option[]; categories: Record<string, string>; packages?: PackageRow[]; can?: { managePackages: boolean; viewPackages: boolean } }) {
     const currency = useCurrency();
     // plans.view reads the list (reception, trainers); adding, editing and removing a plan needs plans.manage.
     const manages = useCan()('plans.manage');
@@ -115,6 +117,39 @@ export default function PlansIndex({ plans, programs, categories }: { plans: Pla
                     ))}
                 </div>
             )}
+
+            {(['nutrition', 'training'] as const).map((service) => {
+                const rows = packages.filter((p) => (p.service ?? 'training') === service);
+                if (rows.length === 0) return null;
+                return (
+                    <section key={service} className="mt-8">
+                        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                            <h2 className="text-[17px] font-semibold text-[#111]">{service === 'nutrition' ? 'باقات التغذية' : 'باقات التدريب الشخصي'}</h2>
+                            {can?.viewPackages && (
+                                <Button size="sm" variant="outline" href={route('club.pt-packages.index', { tab: service })}>{can.managePackages ? 'إدارة الباقات' : 'التفاصيل'}</Button>
+                            )}
+                        </div>
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                            {rows.map((p) => (
+                                <Card key={p.id} fill className={p.is_active ? '' : 'opacity-60'}>
+                                    <h3 className="text-[15px] font-semibold text-[#111]">{p.name}</h3>
+                                    <p className="mt-3 text-[22px] font-bold leading-8 tracking-tight text-[#111]"><span className="num">{money(p.price, currency)}</span></p>
+                                    <p className="text-sm text-muted">
+                                        {p.sessions_count > 0 ? `${p.sessions_count} ${service === 'nutrition' ? 'جلسة متابعة' : 'جلسة'}` : 'بلا جلسات متابعة'}
+                                        {p.validity_label && <> · {p.validity_label}</>}
+                                    </p>
+                                    <div className="mt-3 flex flex-wrap gap-1.5">
+                                        <Badge tone="brand">{service === 'nutrition' ? 'تغذية' : 'تدريب شخصي'}</Badge>
+                                        {p.trainer && <Badge tone="gray">{p.trainer}</Badge>}
+                                        {!p.is_public && <Badge tone="amber">غير ظاهرة بالموقع</Badge>}
+                                        {!p.is_active && <Badge tone="red">موقوفة</Badge>}
+                                    </div>
+                                </Card>
+                            ))}
+                        </div>
+                    </section>
+                );
+            })}
 
             <PlanModal
                 key={editing?.id ?? (creating ? 'new' : 'closed')}

@@ -178,7 +178,7 @@ class GiftWhatsAppTest extends TestCase
 
         $v = $this->asTenant($club, fn () => app(GiftWhatsApp::class)->verification($gift));
         $this->assertSame('waiting', $v['state']);
-        $this->assertStringStartsWith('https://wa.me/'.self::CLUB_WHATSAPP.'?text=', $v['link']);
+        $this->assertStringStartsWith('https://api.whatsapp.com/send?phone='.self::CLUB_WHATSAPP.'&text=', $v['link']);
         $this->assertStringContainsString($v['code'], $v['text']);
         $this->assertStringContainsString('أوافق على استلام رسائل', $v['text']);
         // The message she sends names no gift and no price.
@@ -381,7 +381,7 @@ class GiftWhatsAppTest extends TestCase
         // The buyer checks the number and corrects it before it is confirmed; the page shows how she confirms it.
         $this->get(route('site.gift.verify', ['club' => $club->slug, 'token' => $token]))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
             ->component('Site/GiftVerify', false)->where('recipient_phone', '96895550000')->where('verification.state', 'waiting')
-            ->where('verification.link', fn ($l) => str_starts_with((string) $l, 'https://wa.me/'.self::CLUB_WHATSAPP))->where('can_pay', false));
+            ->where('verification.link', fn ($l) => str_starts_with((string) $l, 'https://api.whatsapp.com/send?phone='.self::CLUB_WHATSAPP))->where('can_pay', false));
         $this->post(route('site.gift.phone', ['club' => $club->slug, 'token' => $token]), ['recipient_phone' => '81234567'])->assertSessionHasErrors('recipient_phone');
         $this->post(route('site.gift.phone', ['club' => $club->slug, 'token' => $token]), ['recipient_phone' => '95551234'])->assertRedirectContains('/verify');
         $gift = $this->asTenant($club, fn () => $gift->fresh());

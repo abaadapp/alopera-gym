@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useForm } from '@inertiajs/react';
-import { CalendarDays, Clock, MapPin, Plus, Users } from 'lucide-react';
+import { CalendarDays, Clock, Copy, MapPin, Plus, Users } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
 import { Badge, Button, Card, ConfirmAction, EmptyState, Field, Input, Modal, PageHeader, Select, Toggle } from '@/Components/ui';
 import { useCan } from '@/hooks/useShared';
@@ -33,6 +33,8 @@ type SlotForm = {
     trainer_id: number | string | null;
     branch_id: number | string | null;
     weekday: number | string;
+    /** A new class: every day it repeats on (owner's decision, 2026-12-10) — one slot per day. */
+    weekdays: number[];
     starts_at: string;
     duration_minutes: number | string;
     capacity: number | string;
@@ -63,6 +65,7 @@ export default function ScheduleIndex({ slots, programs, trainers, branches }: {
         trainer_id: null,
         branch_id: null,
         weekday: 6,
+        weekdays: [6],
         starts_at: '09:00',
         duration_minutes: 60,
         capacity: 15,
@@ -84,6 +87,7 @@ export default function ScheduleIndex({ slots, programs, trainers, branches }: {
             trainer_id: null,
             branch_id: null,
             weekday,
+            weekdays: [weekday],
             starts_at: '09:00',
             duration_minutes: first?.duration_minutes ?? 60,
             capacity: first?.default_capacity ?? 15,
@@ -104,6 +108,7 @@ export default function ScheduleIndex({ slots, programs, trainers, branches }: {
             trainer_id: s.trainer_id,
             branch_id: s.branch_id,
             weekday: s.weekday,
+            weekdays: [s.weekday],
             starts_at: s.starts_at,
             duration_minutes: s.duration_minutes,
             capacity: s.capacity,
@@ -114,6 +119,18 @@ export default function ScheduleIndex({ slots, programs, trainers, branches }: {
         });
         setOpen(true);
     };
+
+    /** «نسخ لأيام أخرى»: a new class with everything of this one, on the days chosen next. */
+    const copyToDays = () => {
+        setEditing(null);
+        form.clearErrors();
+        form.setData((d) => ({ ...d, weekdays: [], is_active: true, valid_from: '', valid_until: '' }));
+    };
+
+    const toggleDay = (day: number) =>
+        form.setData('weekdays', form.data.weekdays.includes(day) ? form.data.weekdays.filter((d) => d !== day) : [...form.data.weekdays, day]);
+
+    const dayError = form.errors.weekdays ?? Object.entries(form.errors).find(([key]) => key.startsWith('weekdays.'))?.[1];
 
     const pickProgram = (id: string) => {
         const p = programs.find((x) => String(x.id) === id);
@@ -128,8 +145,14 @@ export default function ScheduleIndex({ slots, programs, trainers, branches }: {
     const submit = (e: FormEvent) => {
         e.preventDefault();
         const options = { preserveScroll: true, onSuccess: () => setOpen(false) };
-        if (editing) form.put(route('club.schedule.update', editing.id), options);
-        else form.post(route('club.schedule.store'), options);
+        // A new class goes on its days (weekdays); an edit stays on its own day (weekday).
+        if (editing) {
+            form.transform(({ weekdays: _many, ...d }) => d);
+            form.put(route('club.schedule.update', editing.id), options);
+        } else {
+            form.transform(({ weekday: _one, ...d }) => d);
+            form.post(route('club.schedule.store'), options);
+        }
     };
 
     const activeCount = slots.filter((s) => s.is_active).length;
@@ -214,7 +237,10 @@ export default function ScheduleIndex({ slots, programs, trainers, branches }: {
                 title={editing ? 'تعديل حصة الجدول' : 'حصة جديدة في الجدول'} size="large"
                 footer={
                     <div className="flex w-full flex-wrap items-center justify-between gap-2">
-                        <div>
+                        <div className="flex flex-wrap gap-2">
+                            {editing && (
+                                <Button variant="outline" icon={<Copy className="size-4" />} onClick={copyToDays}>نسخ لأيام أخرى</Button>
+                            )}
                             {editing && editing.is_active && (
                                 <ConfirmAction
                                     url={route('club.schedule.destroy', editing.id)}
@@ -240,11 +266,32 @@ export default function ScheduleIndex({ slots, programs, trainers, branches }: {
                             {programs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                         </Select>
                     </Field>
-                    <Field label="اليوم" error={form.errors.weekday}>
-                        <Select value={form.data.weekday} onChange={(e) => form.setData('weekday', Number(e.target.value))}>
-                            {WEEK_ORDER.map((d) => <option key={d} value={d}>{WEEKDAYS[d]}</option>)}
-                        </Select>
-                    </Field>
+                    {editing ? (
+                        <Field label="اليوم" error={form.errors.weekday}>
+                            <Select value={form.data.weekday} onChange={(e) => form.setData('weekday', Number(e.target.value))}>
+                                {WEEK_ORDER.map((d) => <option key={d} value={d}>{WEEKDAYS[d]}</option>)}
+                            </Select>
+                        </Field>
+                    ) : (
+                        <Field label="الأيام" error={dayError} hint="اختر كل يوم تتكرر فيه الحصة: تُضاف لكل يوم مرة واحدة" required className="sm:col-span-2">
+                            <div className="flex flex-wrap gap-1.5" role="group" aria-label="الأيام">
+                                {WEEK_ORDER.map((d) => {
+                                    const on = form.data.weekdays.includes(d);
+                                    return (
+                                        <button
+                                            key={d}
+                                            type="button"
+                                            aria-pressed={on}
+                                            onClick={() => toggleDay(d)}
+                                            className={`rounded-full border px-3 py-1.5 text-sm transition ${on ? 'border-[#111] bg-[#111] text-white' : 'border-line text-muted hover:border-[#111] hover:text-[#111]'}`}
+                                        >
+                                            {WEEKDAYS[d]}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </Field>
+                    )}
                     <Field label="وقت البداية" error={form.errors.starts_at} hint={form.data.starts_at ? `تنتهي ${time(endTime(form.data.starts_at, Number(form.data.duration_minutes) || 0))}` : undefined}>
                         <Input type="time" dir="ltr" value={form.data.starts_at} onChange={(e) => form.setData('starts_at', e.target.value)} required />
                     </Field>

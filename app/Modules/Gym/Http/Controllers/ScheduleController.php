@@ -34,11 +34,26 @@ class ScheduleController extends Controller
         ]);
     }
 
+    /**
+     * One day (weekday), or the same class on several days at once (weekdays, owner's decision 2026-12-10): one slot per
+     * day, all or none.
+     */
     public function store(Request $request): RedirectResponse
     {
-        $this->schedule->save($this->validated($request));
+        if (! $request->has('weekdays')) {
+            $this->schedule->save($this->validated($request));
 
-        return back()->with('success', 'تمت إضافة الحصة للجدول وتوليد مواعيدها القادمة.');
+            return back()->with('success', 'تمت إضافة الحصة للجدول وتوليد مواعيدها القادمة.');
+        }
+
+        $data = $this->validated($request, many: true);
+        $days = array_map('intval', $data['weekdays']);
+        unset($data['weekdays']);
+        $this->schedule->saveOnDays($data, $days);
+
+        return back()->with('success', count($days) === 1
+            ? 'تمت إضافة الحصة للجدول وتوليد مواعيدها القادمة.'
+            : 'أُضيفت الحصة إلى '.count($days).' أيام وتولّدت مواعيدها القادمة.');
     }
 
     public function update(Request $request, ClassSchedule $schedule): RedirectResponse
@@ -56,14 +71,16 @@ class ScheduleController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function validated(Request $request): array
+    private function validated(Request $request, bool $many = false): array
     {
-        $data = $request->validate([
+        $days = $many
+            ? ['weekdays' => ['required', 'array', 'min:1', 'max:7'], 'weekdays.*' => ['required', 'integer', 'between:0,6', 'distinct']]
+            : ['weekday' => ['required', 'integer', 'between:0,6']];
+        $data = $request->validate($days + [
             // Not a deleted program: its slot would make no class and only hold its trainer's hour.
             'program_id' => ['required', TenantRule::exists('gym_programs')->whereNull('deleted_at')],
             'trainer_id' => ['nullable', TenantRule::exists('gym_trainers')],
             'branch_id' => ['nullable', ...app(BranchContext::class)->rule()],
-            'weekday' => ['required', 'integer', 'between:0,6'],
             'starts_at' => ['required', 'date_format:H:i'],
             'duration_minutes' => ['required', 'integer', 'min:10', 'max:300'],
             'capacity' => ['required', 'integer', 'min:1', 'max:500'],
@@ -71,11 +88,13 @@ class ScheduleController extends Controller
             'valid_from' => ['nullable', 'date'],
             'valid_until' => ['nullable', 'date', 'after_or_equal:valid_from'],
             'is_active' => ['boolean'],
-        ]);
+        ], [], ['weekdays' => 'الأيام', 'weekdays.*' => 'اليوم']);
         $data['valid_from'] ??= today()->toDateString();
         // The form sends what was typed as text («45»); Carbon needs numbers to build the classes.
         foreach (['weekday', 'duration_minutes', 'capacity'] as $key) {
-            $data[$key] = (int) $data[$key];
+            if (isset($data[$key])) {
+                $data[$key] = (int) $data[$key];
+            }
         }
 
         return $data;

@@ -67,7 +67,8 @@ const blankFor = (service: Service): PackageForm => ({
 
 export default function PtPackages({ packages, trainers }: { packages: PtPackage[]; trainers: TeamOption[] }) {
     const currency = useCurrency();
-    const [tab, setTab] = useState<Service>('training');
+    // Opened from «الباقات والأسعار» on one kind (?tab=nutrition): that tab first.
+    const [tab, setTab] = useState<Service>(() => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'nutrition' ? 'nutrition' : 'training'));
     // Viewing needs pt.view (or scheduling); changing a package, its sessions or its price needs pt.manage.
     const manages = useCan()('pt.manage');
     const [editing, setEditing] = useState<PtPackage | null>(null);
