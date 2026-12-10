@@ -33,7 +33,7 @@ type Tab = 'basic' | 'pricing' | 'photos' | 'addons';
 
 const TAB_FIELDS: Record<Tab, string[]> = {
     basic: ['name', 'description', 'name_en', 'description_en', 'product_category_id', 'category_name', 'sku', 'barcode'],
-    pricing: ['price', 'reorder_level', 'opening_stock', 'opening_cost'],
+    pricing: ['price', 'reorder_level', 'opening_stock', 'opening_cost', 'cost'],
     photos: ['photos'],
     addons: ['addon_ids'],
 };
@@ -62,6 +62,8 @@ export default function ProductForm({ product, categories, addons, maxPhotos }: 
         show_on_website: product?.show_on_website ?? false,
         opening_stock: '',
         opening_cost: '',
+        // An edit carries the cost as it stands, to be corrected or left (2026-12-10).
+        cost: product ? String(Number(product.cost)) : '',
         photos: [] as File[],
         photos_preview: [] as (File | null)[],
         photos_direct: [] as (string | null)[],
@@ -74,7 +76,7 @@ export default function ProductForm({ product, categories, addons, maxPhotos }: 
 
     const existing = product?.photos ?? [];
     const room = maxPhotos - existing.length - form.data.photos.length;
-    const cost = product ? Number(product.cost) : Number(form.data.opening_cost || 0);
+    const cost = product ? Number(form.data.cost || 0) : Number(form.data.opening_cost || 0);
     const price = Number(form.data.price || 0);
     const margin = price > 0 ? ((price - cost) / price) * 100 : null;
     const categoryId = form.data.product_category_id ? Number(form.data.product_category_id) : null;
@@ -213,8 +215,8 @@ export default function ProductForm({ product, categories, addons, maxPhotos }: 
                                         <Input type="number" step="0.001" min="0" dir="ltr" value={form.data.price} onChange={(e) => form.setData('price', e.target.value)} />
                                     </Field>
                                     {product ? (
-                                        <Field label="متوسط التكلفة" hint="يُحسب تلقائيًا من المشتريات والرصيد الافتتاحي">
-                                            <Input dir="ltr" value={money(product.cost, currency)} readOnly disabled />
+                                        <Field label={`تكلفة الوحدة (${currency})`} error={form.errors.cost} hint="تُحدَّث تلقائيًا بالمتوسط مع كل شراء؛ يمكن تصحيحها هنا">
+                                            <Input type="number" step="0.001" min="0" dir="ltr" value={form.data.cost} onChange={(e) => form.setData('cost', e.target.value)} />
                                         </Field>
                                     ) : (
                                         <Field label={`تكلفة الوحدة (${currency})`} error={form.errors.opening_cost} hint="للرصيد الافتتاحي؛ تُحدَّث بعد ذلك من المشتريات">

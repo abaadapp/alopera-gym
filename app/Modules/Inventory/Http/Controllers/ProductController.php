@@ -103,6 +103,11 @@ class ProductController extends Controller
         $product = $this->keepingPhotos($photos, fn () => DB::transaction(function () use ($data, $request, $stock, $photos) {
             $product = new Product($this->attributes($data));
             $product->product_category_id = $this->category($data);
+            // The unit cost typed is kept with or without an opening stock (2026-12-10); an opening stock below averages
+            // from it, at that same cost.
+            if (isset($data['opening_cost'])) {
+                $product->cost = $data['opening_cost'];
+            }
             $paths = $photos;
             $product->image_path = array_shift($paths);
             $product->images = $paths ?: null;
@@ -131,6 +136,10 @@ class ProductController extends Controller
         $this->keepingPhotos($photos, fn () => DB::transaction(function () use ($data, $request, $product, $photos) {
             $product->fill($this->attributes($data));
             $product->product_category_id = $this->category($data);
+            // Whoever manages the products may correct the cost (2026-12-10); purchases keep averaging it from there.
+            if (isset($data['cost'])) {
+                $product->cost = $data['cost'];
+            }
             $paths = $photos;
             if ($paths && ! $product->image_path) {
                 $product->image_path = array_shift($paths);
@@ -401,6 +410,7 @@ class ProductController extends Controller
             'category_name' => ['nullable', 'string', 'max:80'],
             'opening_stock' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'opening_cost' => ['nullable', 'numeric', 'min:0', 'max:99999'],
+            'cost' => ['nullable', 'numeric', 'min:0', 'max:99999'],
             'photos' => ['nullable', 'array', 'max:'.self::PHOTOS],
             // A photo put straight into the bucket is sent as its ticket (photos_direct), its file slot left empty.
             'photos.*' => ImageRule::rules(),
