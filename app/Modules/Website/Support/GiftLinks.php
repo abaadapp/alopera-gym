@@ -2,6 +2,7 @@
 
 namespace App\Modules\Website\Support;
 
+use App\Core\Support\WhatsAppLink;
 use App\Core\Tenancy\TenantContext;
 use App\Modules\Gym\Models\GiftMembership;
 use App\Modules\Gym\Models\MembershipPlan;
@@ -44,7 +45,7 @@ final class GiftLinks
         return route('site.gift.show', ['club' => $this->tenants->require()->slug, 'token' => $gift->linkToken()]);
     }
 
-    /** The usual WhatsApp share (wa.me with no number: the sender picks the chat). Nothing is sent by the system. */
+    /** The usual WhatsApp share (no number: the sender picks the chat). Nothing is sent by the system. */
     public function whatsapp(GiftMembership $gift, bool $english = false): string
     {
         $club = $this->tenants->require()->name;
@@ -56,6 +57,6 @@ final class GiftLinks
             ? "🎁 {$gift->recipient_name}, {$giver} sent you a gift: the {$plan} ".($package ? 'package' : 'membership')." at {$club}. Open it here:"
             : "🎁 {$gift->recipient_name}، لديكِ هدية من {$giver}: ".($package ? 'باقة' : 'اشتراك')." {$plan} في {$club}. افتحيها من هنا:";
 
-        return 'https://wa.me/?text='.rawurlencode($text.' '.$this->card($gift));
+        return WhatsAppLink::to(null, $text.' '.$this->card($gift));
     }
 }
