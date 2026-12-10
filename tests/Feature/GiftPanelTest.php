@@ -161,7 +161,8 @@ class GiftPanelTest extends TestCase
         $this->asTenant($club, function () use ($gift) {
             $member = Member::where('full_name', 'Noor Gift')->sole();
             $this->assertSame($member->id, $gift->fresh()->member_id);
-            $this->assertSame(Membership::ACTIVE, $member->memberships()->sole()->status);
+            // A new member not enrolled yet: paid, and waiting for her first day (owner's rule, 2026-12-10).
+            $this->assertSame(Membership::SCHEDULED, $member->memberships()->sole()->status);
             $this->assertSame('0.000', $member->memberships()->sole()->invoice->total);
         });
     }

@@ -34,7 +34,7 @@ final class SendOwnerAlerts
         $m = $e->membership;
         $title = match ($m->kind) {
             Membership::KIND_RENEWAL => 'تجديد اشتراك',
-            Membership::KIND_UPGRADE => 'تغيير باقة',
+            Membership::KIND_UPGRADE => 'انتقال لباقة أعلى',
             default => 'اشتراك جديد',
         };
         $this->alerts->send('subscriptions', 'membership:'.$m->id.':active', $title, $this->who($m).' — '.($m->plan_snapshot['name'] ?? '').' حتى '.$m->ends_on->toDateString().'.');

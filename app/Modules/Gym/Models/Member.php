@@ -100,9 +100,11 @@ class Member extends Authenticatable implements Billable
     {
         $zone = app(TenantContext::class)->get()?->timezone ?: (string) config('app.timezone');
 
+        // One waiting for her first day counts whatever its provisional end: her enrolment is what starts it.
         return $this->memberships()
             ->whereIn('status', [Membership::ACTIVE, Membership::FROZEN, Membership::SCHEDULED])
-            ->whereDate('ends_on', '>=', now($zone)->toDateString())
+            ->where(fn ($q) => $q->whereDate('ends_on', '>=', now($zone)->toDateString())
+                ->orWhere(fn ($q) => $q->where('status', Membership::SCHEDULED)->where('starts_on_activation', true)))
             ->exists();
     }
 

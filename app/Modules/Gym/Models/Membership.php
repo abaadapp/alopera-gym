@@ -52,7 +52,7 @@ class Membership extends Model
         self::FROZEN => 'مجمّدة', self::EXPIRED => 'منتهية', self::CANCELLED => 'ملغاة',
     ];
 
-    public const KIND_LABELS = [self::KIND_NEW => 'جديد', self::KIND_RENEWAL => 'تجديد', self::KIND_UPGRADE => 'تغيير باقة'];
+    public const KIND_LABELS = [self::KIND_NEW => 'جديد', self::KIND_RENEWAL => 'تجديد', self::KIND_UPGRADE => 'انتقال لباقة أعلى'];
 
     protected $table = 'gym_memberships';
 
@@ -73,7 +73,17 @@ class Membership extends Model
             'plan_snapshot' => 'array',
             'activated_at' => 'datetime',
             'cancelled_at' => 'datetime',
+            'starts_on_activation' => 'boolean',
         ];
+    }
+
+    /**
+     * Waiting for her first day (2026-12-10): a new member's paid membership starts when she is enrolled or first let in,
+     * whichever comes first (MembershipService::startOnActivation); until then neither the clock starts nor ends it.
+     */
+    public function isWaiting(): bool
+    {
+        return $this->status === self::SCHEDULED && (bool) $this->starts_on_activation;
     }
 
     public function member(): BelongsTo
@@ -147,6 +157,11 @@ class Membership extends Model
      */
     public function grantsAccessOn(CarbonImmutable $date): bool
     {
+        // Waiting for her first day: it opens the door whatever its provisional dates, and that entry starts it.
+        if ($this->isWaiting()) {
+            return true;
+        }
+
         return $this->coversDate($date) && match ($this->status) {
             self::ACTIVE => true,
             self::SCHEDULED => ! $this->heldByFreeze(),
@@ -157,8 +172,10 @@ class Membership extends Model
     /** An earlier period of the same member is frozen: this one cannot start before it resumes (and moves it back). */
     public function heldByFreeze(): bool
     {
+        // Also behind an earlier period still waiting for her first day (2026-12-10): it starts after that one.
         return self::where('member_id', $this->member_id)->whereKeyNot($this->id)
-            ->where('status', self::FROZEN)->where('starts_on', '<', $this->starts_on)->exists();
+            ->where(fn ($q) => $q->where('status', self::FROZEN)->orWhere(fn ($q) => $q->where('status', self::SCHEDULED)->where('starts_on_activation', true)))
+            ->where('starts_on', '<', $this->starts_on)->exists();
     }
 
     /**

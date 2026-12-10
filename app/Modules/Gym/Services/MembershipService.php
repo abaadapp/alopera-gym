@@ -15,6 +15,8 @@ use App\Modules\Gym\Events\MembershipCreated;
 use App\Modules\Gym\Events\MembershipExpired;
 use App\Modules\Gym\Events\MembershipFrozen;
 use App\Modules\Gym\Events\MembershipResumed;
+use App\Modules\Gym\Models\Booking;
+use App\Modules\Gym\Models\CheckIn;
 use App\Modules\Gym\Models\GiftMembership;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
@@ -186,7 +188,8 @@ final class MembershipService
 
         $today = CarbonImmutable::today();
         // A frozen period has not ended where its date says: the renewal follows it, and moves when it resumes.
-        $start = $latest && ($latest->ends_on->gte($today) || $latest->status === Membership::FROZEN) ? $latest->ends_on->addDay() : $today;
+        // So has one waiting for her first day (2026-12-10): the renewal waits behind it and moves when it starts.
+        $start = $latest && ($latest->ends_on->gte($today) || $latest->status === Membership::FROZEN || $latest->isWaiting()) ? $latest->ends_on->addDay() : $today;
 
         // A renewal starts where the current period ends, whatever start date the request still carries.
         return [$plan, $latestAny ? Membership::KIND_RENEWAL : Membership::KIND_NEW, [
@@ -196,30 +199,73 @@ final class MembershipService
     }
 
     /**
-     * Upgrade an active membership to another plan starting today. The unused
-     * value of the current plan is credited against the new one. The current
-     * membership keeps working until the upgrade is paid.
+     * «الانتقال لباقة أعلى» (owner's choice, 2026-12-10): she pays the higher plan's price less what her current one is
+     * worth (paidValue), and the higher plan runs from the same start day, with the freeze days she already took. Only
+     * up: a dearer plan that does not end before the current one; not from a frozen membership (or one with a freeze booked), nor from one
+     * that ended. The current membership keeps working until the difference is paid; then it is replaced (activate()).
+     * A membership waiting for her first day moves up still waiting.
      *
-     * @param  array{coupon_code?: string|null, discount?: string|float|null, notes?: string|null}  $options
+     * @param  array{coupon_code?: string|null, discount?: string|float|null, notes?: string|null, branch_id?: int|null}  $options
      */
     public function upgrade(Membership $current, MembershipPlan $plan, array $options = []): Membership
     {
-        if ($current->status !== Membership::ACTIVE) {
-            throw new BusinessRuleException('membership.upgrade_inactive', 'يمكن الترقية فقط من اشتراك نشط.');
-        }
-
-        if ($plan->id === $current->membership_plan_id) {
-            throw new BusinessRuleException('membership.upgrade_same', 'اختر باقة مختلفة للترقية.', 'membership_plan_id');
-        }
-
-        $credit = $this->unusedValue($current);
+        $terms = $this->upgradeTerms($current, $plan);
 
         return $this->create($current->member, $plan, Membership::KIND_UPGRADE, $options + [
-            'starts_on' => CarbonImmutable::today()->toDateString(),
+            'starts_on' => $terms['starts_on']->toDateString(),
+            'ends_on' => $terms['ends_on'],
+            'starts_on_activation' => $terms['waiting'],
             'previous_membership_id' => $current->id,
-            'credit' => $credit,
+            'credit' => $terms['value'],
+            'freeze_days_used' => (int) $current->freeze_days_used,
+            'freezes_count' => (int) $current->freezes_count,
             'branch_id' => $current->branch_id,
         ]);
+    }
+
+    /**
+     * What a move up from $current to $plan would be, or why it may not be.
+     *
+     * @return array{value: string, starts_on: CarbonImmutable, ends_on: CarbonImmutable, waiting: bool}
+     */
+    public function upgradeTerms(Membership $current, MembershipPlan $plan): array
+    {
+        if ($current->status === Membership::FROZEN || $current->openFreeze()->exists()) {
+            throw new BusinessRuleException('membership.upgrade_frozen', 'الاشتراك مجمّد أو عليه تجميد مجدول. استأنفيه أو ألغي التجميد المجدول أولًا.');
+        }
+        if (! in_array($current->status, [Membership::ACTIVE, Membership::SCHEDULED], true)) {
+            throw new BusinessRuleException('membership.upgrade_inactive', 'الانتقال لباقة أعلى من اشتراك قائم فقط؛ للمنتهية بيعي اشتراكًا جديدًا.');
+        }
+        if ($plan->id === $current->membership_plan_id) {
+            throw new BusinessRuleException('membership.upgrade_same', 'اختاري باقة مختلفة.', 'membership_plan_id');
+        }
+        $gift = GiftMembership::where('membership_id', $current->id)->first(['id', 'price']);
+        $reference = $gift ? Money::normalize($gift->price) : Money::normalize($current->price);
+        if (Money::cmp($plan->price, $reference) <= 0) {
+            throw new BusinessRuleException('membership.upgrade_not_higher', 'الانتقال لباقة أعلى سعرًا فقط؛ لا نزول لباقة أقل.', 'membership_plan_id');
+        }
+        $start = $current->starts_on;
+        $end = $plan->endDateFrom($start)->addDays((int) $current->freeze_days_used);
+        // The same length is fine (more for the same days); one ending before the current one is not a move up.
+        // One waiting for her first day has only provisional dates: it is not over, whatever they say.
+        if ((! $current->isWaiting() && $end->lt(CarbonImmutable::today())) || $end->lt($current->ends_on)) {
+            throw new BusinessRuleException('membership.upgrade_shorter', 'هذه الباقة تنتهي قبل الحالية؛ بيعي تجديدًا بدلًا منها.', 'membership_plan_id');
+        }
+
+        return ['value' => $this->paidValue($current), 'starts_on' => $start, 'ends_on' => $end, 'waiting' => (bool) $current->starts_on_activation];
+    }
+
+    /**
+     * What her current membership is worth when she moves up (2026-12-10): what was paid for its plan — its price less
+     * its discount, without taking off the credit it carried (that credit was money paid before, in the chain of moves
+     * up); a gift is worth what the gift cost. Signup fees are never part of it.
+     */
+    public function paidValue(Membership $membership): string
+    {
+        $gift = GiftMembership::where('membership_id', $membership->id)->first(['id', 'price']);
+        $value = $gift ? Money::normalize($gift->price) : Money::sub($membership->price, $membership->discount);
+
+        return Money::max($value, 0);
     }
 
     /**
@@ -306,7 +352,8 @@ final class MembershipService
                 throw new BusinessRuleException('membership.pending', 'للمشترك اشتراك بانتظار الدفع'.($waiting->invoice ? ' (الفاتورة '.$waiting->invoice->number.')' : '').'. أكمل دفعه أو ألغِه قبل بيع اشتراك آخر.', 'membership_plan_id');
             }
             $start = CarbonImmutable::parse($options['starts_on'] ?? today())->startOfDay();
-            $end = ($gift ? $gift->durationPlan() : $plan)->endDateFrom($start);
+            // A move up gives its own end (its plan from the same start, with the freeze days already taken).
+            $end = isset($options['ends_on']) ? CarbonImmutable::instance($options['ends_on'])->startOfDay() : ($gift ? $gift->durationPlan() : $plan)->endDateFrom($start);
             // An upgrade replaces the period it starts in, and moves the ones after it, when it is paid (activate()).
             if ($kind !== Membership::KIND_UPGRADE) {
                 $this->assertNoOverlap($member, $start, $end, isset($options['starts_on']) ? 'starts_on' : 'membership_plan_id');
@@ -352,10 +399,18 @@ final class MembershipService
                 'discount' => $discount,
                 'credit_applied' => $credit,
                 'total' => Money::sub(Money::add($price, $signupFee), Money::add($discount, $credit)),
+                // The freezes she already took stay counted on a move up (2026-12-10).
+                'freeze_days_used' => (int) ($options['freeze_days_used'] ?? 0),
+                'freezes_count' => (int) ($options['freezes_count'] ?? 0),
+                'sessions_used' => (int) ($options['sessions_used'] ?? 0),
                 'sessions_total' => $gift ? ($gift->plan_snapshot['sessions_limit'] ?? null) : $plan->sessions_limit,
                 // A gift keeps the terms it was bought with.
                 'plan_snapshot' => $gift ? array_diff_key($gift->plan_snapshot, array_flip(['name_en', 'duration_label'])) : $plan->snapshot(),
                 'notes' => $gift ? 'هدية '.$gift->number : ($options['notes'] ?? null),
+                // A new member not enrolled yet starts on her first day, not on the sale's (owner's rule, 2026-12-10),
+                // unless staff chose another day themselves (she began training, then paid; or a day ahead).
+                'starts_on_activation' => $options['starts_on_activation'] ?? ($kind === Membership::KIND_NEW && $member->enrolled_at === null
+                    && (empty($options['starts_on']) || $start->equalTo(CarbonImmutable::today()))),
                 'created_by' => Auth::guard('web')->id(),
             ]);
 
@@ -391,9 +446,10 @@ final class MembershipService
      * always passes. Read under the member's lock taken in create(), so two sales at once are checked one after the
      * other. Overlaps already in the data are left as they are.
      */
-    private function assertNoOverlap(Member $member, CarbonImmutable $start, CarbonImmutable $end, string $field): void
+    private function assertNoOverlap(Member $member, CarbonImmutable $start, CarbonImmutable $end, string $field, ?int $except = null): void
     {
         $covering = Membership::where('member_id', $member->id)
+            ->when($except, fn ($q) => $q->whereKeyNot($except))
             ->whereIn('status', [Membership::ACTIVE, Membership::SCHEDULED, Membership::FROZEN])
             ->where('starts_on', '<=', $end->toDateString())
             ->where('ends_on', '>=', $start->toDateString())
@@ -423,6 +479,8 @@ final class MembershipService
         }
 
         $membership->status = match (true) {
+            // Waiting for her first day: scheduled whatever its provisional dates (startOnActivation starts it).
+            (bool) $membership->starts_on_activation => Membership::SCHEDULED,
             $membership->starts_on->gt($today), $membership->heldByFreeze() => Membership::SCHEDULED,
             $membership->ends_on->lt($today) => Membership::EXPIRED,
             default => Membership::ACTIVE,
@@ -443,6 +501,11 @@ final class MembershipService
                     'cancel_reason' => 'upgraded',
                 ])->save();
                 $previous->openFreeze?->update(['ended_on' => $today, 'days' => 0]);
+                // The same period (2026-12-10): the classes she already used stay used on the plan above. Those of her
+                // future bookings are counted when the bookings move to it (BookingService::carryFuture), not twice.
+                $moving = Booking::where('membership_id', $previous->id)->where('status', Booking::BOOKED)->where('consumed_session', true)
+                    ->whereHas('session', fn ($q) => $q->where('starts_at', '>', $previous->cancelled_at ?? now()))->count();
+                $membership->forceFill(['sessions_used' => (int) $membership->sessions_used + max(0, (int) $previous->sessions_used - $moving)])->save();
                 $this->event($previous, 'upgraded', ['to' => $membership->id]);
                 // What hung on the old period moves to the new one: a renewal already sold now, its future bookings once
                 // this transaction (the payment's) has committed.
@@ -736,7 +799,8 @@ final class MembershipService
 
         // Each period is read again under its lock before its status changes: staff may have cancelled, frozen or moved
         // it since the list was read, and writing the status from that copy brought a cancelled period back to life.
-        Membership::where('status', Membership::SCHEDULED)->where('starts_on', '<=', $today)
+        // A membership waiting for her first day is started by that day (startOnActivation), never by the clock.
+        Membership::where('status', Membership::SCHEDULED)->where('starts_on', '<=', $today)->where('starts_on_activation', false)
             ->eachById(function (Membership $m) use ($today, &$counts) {
                 $started = DB::transaction(function () use ($m, $today) {
                     $m = Membership::whereKey($m->id)->lockForUpdate()->first();
@@ -772,6 +836,82 @@ final class MembershipService
             });
 
         return $counts;
+    }
+
+    /**
+     * Her first day (owner's rule, 2026-12-10): a membership waiting for it starts on $day — enrolment or her first entry
+     * let in, whichever comes first — and lasts its plan's length from there; later periods move back with it. Under
+     * the row's lock, once: whoever comes second finds it started and changes nothing. The invoice is not touched.
+     */
+    public function startOnActivation(Membership $membership, CarbonImmutable $day): bool
+    {
+        return DB::transaction(function () use ($membership, $day) {
+            $membership = Membership::whereKey($membership->id)->lockForUpdate()->first();
+            if (! $membership || ! $membership->isWaiting()) {
+                return false;
+            }
+            $day = $day->startOfDay();
+            $gift = GiftMembership::where('membership_id', $membership->id)->first();
+            $from = $membership->starts_on;
+            $oldEnd = $membership->ends_on;
+            $end = ($gift ? $gift->durationPlan() : $membership->plan)->endDateFrom($day);
+            $membership->forceFill(['starts_on' => $day, 'ends_on' => $end, 'status' => Membership::ACTIVE, 'starts_on_activation' => false])->save();
+            $this->pushBack($membership, $oldEnd);
+            $this->event($membership, 'started_on_activation', ['from' => $from->toDateString(), 'to' => $day->toDateString(), 'ends_on' => $end->toDateString()]);
+            // Announced now, with its real dates: its payment did not announce it (MemberNotifier::membershipActivated).
+            MembershipActivated::dispatch($membership);
+
+            return true;
+        });
+    }
+
+    /**
+     * A new start for a membership she has not used yet (2026-12-10): from today on, its length kept, her later periods
+     * moved back with it; never over another of her periods. Not one she was let in with, nor a frozen one. A
+     * membership waiting for her first day waits no more: the day is now chosen. The invoice is not touched.
+     */
+    public function changeStart(Membership $membership, CarbonImmutable $start, string $reason): Membership
+    {
+        $start = $start->startOfDay();
+        if ($start->lt(CarbonImmutable::today())) {
+            throw new BusinessRuleException('membership.start_past', 'اختاري تاريخ بداية من اليوم فصاعدًا.', 'starts_on');
+        }
+
+        return DB::transaction(function () use ($membership, $start, $reason) {
+            Member::whereKey($membership->member_id)->lockForUpdate()->first();
+            $membership = Membership::whereKey($membership->id)->lockForUpdate()->firstOrFail();
+            if (! in_array($membership->status, [Membership::ACTIVE, Membership::SCHEDULED], true) || $membership->openFreeze()->exists()) {
+                throw new BusinessRuleException('membership.start_status', 'يُعدَّل تاريخ البداية لاشتراك قائم غير مجمّد فقط.', 'starts_on');
+            }
+            if (CheckIn::where('membership_id', $membership->id)->where('result', 'allowed')->exists()) {
+                throw new BusinessRuleException('membership.used', 'دخلت المشتركة النادي بهذا الاشتراك، فلا يُغيَّر تاريخ بدايتها.', 'starts_on');
+            }
+
+            $from = $membership->starts_on;
+            $oldEnd = $membership->ends_on;
+            $wasWaiting = $membership->isWaiting();
+            $end = $oldEnd->addDays((int) round($from->diffInDays($start, false)));
+            $membership->forceFill([
+                'starts_on' => $start, 'ends_on' => $end, 'starts_on_activation' => false,
+                'status' => $start->gt(CarbonImmutable::today()) ? Membership::SCHEDULED : Membership::ACTIVE,
+            ])->save();
+            $this->pushBack($membership, $oldEnd);
+            $this->assertNoOverlap($membership->member, $start, $end, 'starts_on', $membership->id);
+            $this->event($membership, 'start_changed', ['from' => $from->toDateString(), 'to' => $start->toDateString(), 'ends_on' => $end->toDateString(), 'reason' => $reason]);
+            // Its activation was held for her first day: with a day chosen now, it is announced with its real dates.
+            if ($wasWaiting) {
+                MembershipActivated::dispatch($membership);
+            }
+
+            return $membership;
+        });
+    }
+
+    /** On enrolment: each of her memberships waiting for her first day starts today. */
+    public function startWaitingFor(Member $member, CarbonImmutable $day): int
+    {
+        return Membership::where('member_id', $member->id)->where('status', Membership::SCHEDULED)->where('starts_on_activation', true)->get()
+            ->filter(fn (Membership $m) => $this->startOnActivation($m, $day))->count();
     }
 
     /**

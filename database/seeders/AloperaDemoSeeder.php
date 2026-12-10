@@ -347,6 +347,8 @@ class AloperaDemoSeeder extends Seeder
             $member = $this->travel($start->setTime(10, 0), function () use ($memberService, $memberships, $payments, $plan, $scenario, $i) {
                 $data = Member::factory()->make()->only(['full_name', 'phone', 'email', 'gender', 'date_of_birth', 'source', 'marketing_opt_in']);
                 $member = $memberService->create($data + ['joined_on' => today()], $i < 10 ? self::PASSWORD : null);
+                // Enrolled: her membership runs by its dates, not waiting for her first day (2026-12-10).
+                $member->forceFill(['enrolled_at' => now()])->saveQuietly();
                 $membership = $memberships->sell($member, $plan, $i % 7 === 0 && $scenario === 'active' ? ['coupon_code' => 'WELCOME10'] : []);
                 $invoice = $membership->invoice()->first();
 

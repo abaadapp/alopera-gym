@@ -14,6 +14,7 @@ use App\Modules\Gym\Models\ClassSession;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Models\StaffAttendance;
+use App\Modules\Gym\Services\MembershipService;
 use App\Modules\Payroll\Models\Employee;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -192,6 +193,11 @@ final class AccessControlService
                 'performed_by' => Auth::guard('web')->id(),
                 'checked_in_at' => $at,
             ]);
+
+            // Her first entry let in starts a membership waiting for her first day (2026-12-10).
+            if ($decision->allowed && $decision->membership?->isWaiting()) {
+                app(MembershipService::class)->startOnActivation($decision->membership, CarbonImmutable::parse($at->setTimezone($this->zone())->toDateString()));
+            }
 
             if ($decision->allowed && ! $decision->isDuplicate() && $member) {
                 if (! $member->last_check_in_at || $member->last_check_in_at->lt($at)) {
