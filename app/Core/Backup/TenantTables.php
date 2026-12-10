@@ -26,6 +26,8 @@ final class TenantTables
         'gym_memberships', 'gym_coupon_redemptions', 'gym_loyalty_entries', 'gym_membership_freezes', 'gym_membership_events',
         // A membership bought online waiting for its payment: after the member, the plan, its invoice and its membership.
         'gym_membership_checkouts',
+        // Approval requests on memberships (2026-12-10): after the membership they change and the one they produced.
+        'gym_membership_requests',
         'gym_member_documents', 'gym_member_notes',
         'gym_class_schedules', 'gym_class_sessions', 'gym_bookings',
         'gym_pt_packages', 'gym_pt_subscriptions', 'gym_pt_sessions',

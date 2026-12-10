@@ -73,7 +73,17 @@ class Membership extends Model
             'plan_snapshot' => 'array',
             'activated_at' => 'datetime',
             'cancelled_at' => 'datetime',
+            'starts_on_activation' => 'boolean',
         ];
+    }
+
+    /**
+     * Waiting for her first day (2026-12-10): a new member's paid membership starts when she is enrolled or first let in,
+     * whichever comes first (MembershipService::startOnActivation); until then neither the clock starts nor ends it.
+     */
+    public function isWaiting(): bool
+    {
+        return $this->status === self::SCHEDULED && (bool) $this->starts_on_activation;
     }
 
     public function member(): BelongsTo

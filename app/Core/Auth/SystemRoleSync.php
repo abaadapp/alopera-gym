@@ -28,7 +28,7 @@ use Illuminate\Support\Facades\DB;
 final class SystemRoleSync
 {
     /** The permissions introduced since the system roles were last defined (the staff shifts: 2026-12-09). */
-    public const NEW = ['plans.view', 'pt.view', 'pt.sessions', 'nutrition.view', 'nutrition.view_all', 'staff_shifts.view', 'staff_shifts.manage'];
+    public const NEW = ['plans.view', 'pt.view', 'pt.sessions', 'nutrition.view', 'nutrition.view_all', 'staff_shifts.view', 'staff_shifts.manage', 'memberships.start_date'];
 
     /** What reception and the trainer never hold (the club's rule, 2026-12): kept off the stored roles by every sync. */
     private const NEVER_STAFF = [
