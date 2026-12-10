@@ -39,7 +39,7 @@ export default function NotificationSettings({ rules }: { rules: Rules }) {
         <SettingsScreen title="الإشعارات والقوالب">
                 <form onSubmit={submit}>
                     <SettingsSection icon={BellRing} title="رسائل واتساب التلقائية" description="متى تُرسل رسائل التذكير والمتابعة للمشتركين (تتطلب قوالب معتمدة)">
-                        <DaysField label="تذكير قبل انتهاء العضوية بـ (أيام)" values={form.data.expiry_reminder_days} onChange={(v) => form.setData('expiry_reminder_days', v)} max={60} min={0} error={errors.expiry_reminder_days} />
+                        <DaysField label="تذكير قبل انتهاء الاشتراك بـ (أيام)" values={form.data.expiry_reminder_days} onChange={(v) => form.setData('expiry_reminder_days', v)} max={60} min={0} error={errors.expiry_reminder_days} />
                         <DaysField label="متابعة بعد الانتهاء بـ (أيام)" values={form.data.expired_followup_days} onChange={(v) => form.setData('expired_followup_days', v)} max={180} min={1} error={errors.expired_followup_days} />
                         <div className="mt-2">
                             <Toggle checked={form.data.notify_class_changes} onChange={(v) => form.setData('notify_class_changes', v)} label="إبلاغ أصحاب الحجوزات عند تعديل الحصة" hint="تغيير الموعد أو المدرب أو القاعة" />

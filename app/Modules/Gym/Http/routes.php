@@ -141,7 +141,7 @@ Route::post('/pt/{subscription}/sessions', [PtController::class, 'schedule'])->m
 // Selling a package is a permission of its own (the point of sale sells them too, nutrition packages included).
 Route::post('/members/{member}/pt', [PtController::class, 'store'])->middleware('can:pt.sell')->name('pt.store');
 // Closed by whoever marks attendance, or by the nutritionist for her own follow-ups (pt.close; the controller still
-// allows a trainer or nutritionist only her own sessions).
+// allows a trainer or nutritionist only her own sessions, and cancelling only to pt.schedule).
 Route::post('/pt-sessions/{ptSession}/close', [PtController::class, 'close'])->middleware('can:pt.close')->name('pt.close');
 
 // ─── Nutrition ─────────────────────────────────────────────────────────

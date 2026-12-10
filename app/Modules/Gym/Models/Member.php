@@ -107,7 +107,7 @@ class Member extends Authenticatable implements Billable
     }
 
     /** The owner's words for why a member without one may not be enrolled. */
-    public const NO_MEMBERSHIP_TO_ENROLL = 'لا يمكن تسجيل بصمة مشترك ليس عنده عضوية مدفوعة سارية. بِع له اشتراكًا أولًا.';
+    public const NO_MEMBERSHIP_TO_ENROLL = 'لا يمكن تسجيل بصمة مشترك ليس عنده اشتراك مدفوع ساري. بِع له اشتراكًا أولًا.';
 
     /** «إيقاف مؤقت» on the door device: kept on it, let in no more until «إعادة التفعيل». */
     public function isDeviceSuspended(): bool

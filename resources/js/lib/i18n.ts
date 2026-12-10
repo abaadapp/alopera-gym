@@ -10,7 +10,7 @@ import { currentLocale, toLocale, type Locale } from '@/lib/locale';
 
 /**
  * The website's and portal's fixed words in the page's language. Every phrase is written in Arabic in the code, as
- * before, and wrapped: t('اشترك الآن'). On the Arabic site it is the phrase itself, unchanged; on the English site
+ * before, and wrapped: t('اشتركي الآن'). On the Arabic site it is the phrase itself, unchanged; on the English site
  * (/en/...) its English from resources/js/i18n/*.en.json, or the Arabic when a phrase has none yet. Values in a
  * phrase are named: t('متبقي :count مقاعد', { count: 3 }). The club's own words (plans, sections) come translated
  * from the server.

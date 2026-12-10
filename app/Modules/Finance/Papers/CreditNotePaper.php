@@ -99,7 +99,7 @@ final class CreditNotePaper extends PaperBuilder
             ]),
             'figure' => ['label' => 'إجمالي الإشعار', 'value' => F::amount(15), 'currency' => F::currency($currency)],
             'table' => ['columns' => [['key' => 'name', 'label' => 'البيان'], ['key' => 'total', 'label' => 'المبلغ', 'align' => 'amt', 'width' => 24]], 'rows' => [
-                ['name' => 'تخفيض على الفاتورة INV-'.today()->format('Y').'-000123', 'notes' => ['استرداد جزئي بعد تجميد العضوية'], 'total' => F::amount(15)],
+                ['name' => 'تخفيض على الفاتورة INV-'.today()->format('Y').'-000123', 'notes' => ['استرداد جزئي بعد تجميد الاشتراك'], 'total' => F::amount(15)],
             ]],
             'totals' => [['label' => 'إجمالي الإشعار', 'value' => F::amount(15), 'currency' => F::currency($currency), 'grand' => true], ['label' => 'صافي الفاتورة', 'value' => F::amount(65)]],
             'panels' => [],

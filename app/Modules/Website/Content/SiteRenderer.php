@@ -51,7 +51,7 @@ final class SiteRenderer
         'programs' => 'لا توجد برامج ظاهرة في الموقع بعد.',
         'schedule' => 'لا توجد حصص مجدولة في الأيام القادمة.',
         'trainers' => 'لا يوجد مدربون ظاهرون في الموقع بعد.',
-        'plans' => 'لا توجد باقات عضوية منشورة بعد.', // nor training or nutrition packages: the section lists both
+        'plans' => 'لا توجد باقات اشتراك منشورة بعد.', // nor training or nutrition packages: the section lists both
         'products' => 'لا توجد منتجات معروضة في الموقع، أو المتجر مغلق.',
         'posts' => 'لا توجد أخبار أو عروض منشورة بعد.',
         'join' => 'لا توجد باقات منشورة للتسجيل بعد، أو التسجيل الإلكتروني متوقف.',

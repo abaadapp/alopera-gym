@@ -11,8 +11,8 @@ use Tests\Concerns\BuildsClubs;
 use Tests\TestCase;
 
 /**
- * تقرير العضويات: its figures and «الباقات المباعة» count the memberships activated in the period (paid and started).
- * The export's «العضويات المسجلة» lists the same ones: a membership sold on 31 October and paid on 2 November is
+ * تقرير الاشتراكات: its figures and «الباقات المباعة» count the memberships activated in the period (paid and started).
+ * The export's «الاشتراكات المسجلة» lists the same ones: a membership sold on 31 October and paid on 2 November is
  * November's, as in the figures; one sold and never paid is in neither.
  */
 class MembersReportExportTest extends TestCase
@@ -33,13 +33,13 @@ class MembersReportExportTest extends TestCase
         $this->travelTo(CarbonImmutable::parse($muscat, 'Asia/Muscat'));
     }
 
-    /** The page's new memberships figure, and the export's «العضويات المسجلة» sheet. */
+    /** The page's new memberships figure, and the export's «الاشتراكات المسجلة» sheet. */
     private function report(string $from, string $to): array
     {
         $new = $this->get(route('club.reports.show', ['report' => 'members', 'from' => $from, 'to' => $to]))->assertOk()
             ->viewData('page')['props']['data']['report']['comparison']['new_memberships']['current'];
         $csv = $this->get(route('club.reports.export', ['report' => 'members', 'format' => 'csv', 'from' => $from, 'to' => $to]))->assertOk()->streamedContent();
-        $sheet = explode('العضويات المسجلة', $csv, 2)[1] ?? '';
+        $sheet = explode('الاشتراكات المسجلة', $csv, 2)[1] ?? '';
 
         return [(int) $new, $sheet];
     }

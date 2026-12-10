@@ -11,17 +11,17 @@ final class SitePages
 {
     /** @var array<string, array{label: string, title: string, subtitle: string, extra?: array<string, string>}> */
     public const PAGES = [
-        'plans' => ['label' => 'صفحة الباقات', 'title' => 'الباقات والأسعار', 'subtitle' => 'باقات العضوية المتاحة في النادي وأسعارها.', 'extra' => ['pt_title' => 'التدريب الشخصي', 'pt_subtitle' => '']],
+        'plans' => ['label' => 'صفحة الباقات', 'title' => 'الباقات والأسعار', 'subtitle' => 'باقات الاشتراك المتاحة في النادي وأسعارها.', 'extra' => ['pt_title' => 'التدريب الشخصي', 'pt_subtitle' => '']],
         'programs' => ['label' => 'صفحة البرامج', 'title' => 'البرامج التدريبية', 'subtitle' => 'برامج النادي المتاحة.'],
         'schedule' => ['label' => 'صفحة جدول الحصص', 'title' => 'جدول الحصص', 'subtitle' => 'حصص الأيام القادمة والمقاعد المتاحة. يحجز الأعضاء من بوابة الأعضاء.'],
         'trainers' => ['label' => 'صفحة فريق التدريب والتغذية', 'title' => 'فريق التدريب والتغذية', 'subtitle' => ''],
         'news' => ['label' => 'صفحة العروض والأخبار', 'title' => 'العروض والأخبار', 'subtitle' => 'آخر عروض النادي وأخباره.'],
         'contact' => ['label' => 'صفحة تواصل معنا', 'title' => 'تواصل معنا', 'subtitle' => 'بيانات التواصل مع النادي، ونموذج لإرسال رسالة.'],
-        'join' => ['label' => 'صفحة التسجيل', 'title' => 'اشترك الآن', 'subtitle' => 'اختر الباقة وأكمل بياناتك.'],
+        'join' => ['label' => 'صفحة التسجيل', 'title' => 'اشتركي الآن', 'subtitle' => 'اختاري الباقة وأكملي بياناتكِ.'],
         'shop' => ['label' => 'صفحة المتجر', 'title' => 'المتجر', 'subtitle' => 'منتجات النادي وأسعارها.'],
         // The legal pages: their text starts from legal/*.md (a starting point the owner reviews), then is the owner's.
         'privacy' => ['label' => 'صفحة سياسة الخصوصية', 'title' => 'سياسة الخصوصية', 'subtitle' => 'كيف نجمع بياناتكِ ونستخدمها ونحميها.', 'extra' => ['body' => '']],
-        'terms' => ['label' => 'صفحة الشروط والأحكام', 'title' => 'الشروط والأحكام', 'subtitle' => 'شروط العضوية واستخدام الموقع.', 'extra' => ['body' => '']],
+        'terms' => ['label' => 'صفحة الشروط والأحكام', 'title' => 'الشروط والأحكام', 'subtitle' => 'شروط الاشتراك واستخدام الموقع.', 'extra' => ['body' => '']],
     ];
 
     /** The legal pages' text: up to 20,000 characters; «## » starts a heading and «- » a point. */

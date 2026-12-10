@@ -26,7 +26,7 @@ const ACTORS: Record<string, string> = { user: 'موظف', member: 'مشتركة
 const QUICK = [
     { key: '', label: 'الكل' },
     { key: 'auth.', label: 'الدخول' },
-    { key: 'membership.', label: 'العضويات' },
+    { key: 'membership.', label: 'الاشتراكات' },
     { key: 'payment', label: 'الدفعات' },
     { key: 'invoice', label: 'الفواتير' },
     { key: 'user.', label: 'المستخدمون' },

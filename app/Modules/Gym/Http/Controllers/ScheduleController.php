@@ -59,7 +59,8 @@ class ScheduleController extends Controller
     private function validated(Request $request): array
     {
         $data = $request->validate([
-            'program_id' => ['required', TenantRule::exists('gym_programs')],
+            // Not a deleted program: its slot would make no class and only hold its trainer's hour.
+            'program_id' => ['required', TenantRule::exists('gym_programs')->whereNull('deleted_at')],
             'trainer_id' => ['nullable', TenantRule::exists('gym_trainers')],
             'branch_id' => ['nullable', ...app(BranchContext::class)->rule()],
             'weekday' => ['required', 'integer', 'between:0,6'],

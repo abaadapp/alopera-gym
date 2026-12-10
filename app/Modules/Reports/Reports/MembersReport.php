@@ -8,13 +8,13 @@ use App\Modules\Reports\Services\ReportService;
 use App\Modules\Reports\Support\ReportFilters;
 use App\Modules\Reports\Support\ReportSheet as S;
 
-/** العضويات والمشتركين: memberships started, renewed, changed, cancelled, frozen and ended, new members and visits. */
+/** الاشتراكات والمشتركين: memberships started, renewed, changed, cancelled, frozen and ended, new members and visits. */
 final class MembersReport extends Report
 {
     private const FIGURES = [
         'new_memberships' => ['اشتراكات جديدة', S::INT], 'renewals' => ['تجديدات', S::INT], 'upgrades' => ['تغيير/ترقية باقة', S::INT],
         'new_members' => ['مشتركين جدد', S::INT], 'cancellations' => ['إلغاءات', S::INT], 'freezes' => ['تجميدات', S::INT],
-        'expirations' => ['عضويات انتهت', S::INT], 'checkins' => ['مرات الدخول', S::INT],
+        'expirations' => ['اشتراكات انتهت', S::INT], 'checkins' => ['مرات الدخول', S::INT],
     ];
 
     public function __construct(private readonly ReportService $reports) {}
@@ -35,7 +35,7 @@ final class MembersReport extends Report
             S::summary($r['comparison'], self::FIGURES),
             new S('الباقات المباعة', [['الباقة', S::TEXT], ['المباع', S::INT], ['منها تجديد', S::INT], ...($financial ? [['القيمة', S::MONEY]] : [])],
                 array_map(fn ($p) => [$p['plan'], $p['sold'], $p['renewals'], ...($financial ? [$p['revenue']] : [])], $r['plans'])),
-            new S('العضويات المسجلة', [['رقم العضوية', S::TEXT], ['المشترك', S::TEXT], ['الباقة', S::TEXT], ['النوع', S::TEXT], ['الحالة', S::TEXT], ['من', S::TEXT], ['إلى', S::TEXT], ...($financial ? [['الإجمالي', S::MONEY]] : []), ['تاريخ التفعيل', S::TEXT]],
+            new S('الاشتراكات المسجلة', [['رقم المشترك', S::TEXT], ['المشترك', S::TEXT], ['الباقة', S::TEXT], ['النوع', S::TEXT], ['الحالة', S::TEXT], ['من', S::TEXT], ['إلى', S::TEXT], ...($financial ? [['الإجمالي', S::MONEY]] : []), ['تاريخ التفعيل', S::TEXT]],
                 (function () use ($f, $financial) {
                     // The memberships the figures and «الباقات المباعة» count: activated (paid and started) in the period.
                     foreach ($this->in(Membership::with('member:id,full_name,member_no')->whereBetween('activated_at', [$f->from, $f->to->endOfDay()]), $f)->orderBy('id')->lazy(500) as $m) {

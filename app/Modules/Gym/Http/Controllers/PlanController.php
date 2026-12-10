@@ -63,7 +63,7 @@ class PlanController extends Controller
             $plan->programs()->sync($data['program_ids'] ?? []);
         });
 
-        return back()->with('success', 'تم حفظ الباقة. العضويات الحالية تحتفظ بشروطها الأصلية.');
+        return back()->with('success', 'تم حفظ الباقة. الاشتراكات الحالية تحتفظ بشروطها الأصلية.');
     }
 
     public function destroy(MembershipPlan $plan): RedirectResponse
@@ -73,7 +73,7 @@ class PlanController extends Controller
             $plan->delete();
         });
 
-        return back()->with('success', 'تم حذف الباقة من البيع. العضويات السابقة لم تتأثر.');
+        return back()->with('success', 'تم حذف الباقة من البيع. الاشتراكات السابقة لم تتأثر.');
     }
 
     /** @return array<string, mixed> */

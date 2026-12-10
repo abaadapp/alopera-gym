@@ -22,13 +22,13 @@ describe('the audit log in words (ADM-08)', () => {
     it('names the events the server writes', () => {
         expect(auditEvent('invoice.voided')).toBe('إلغاء فاتورة');
         expect(auditEvent('payroll.payout_requested')).toBe('طلب صرف بتحويل بنكي');
-        expect(auditEvent('membership.frozen')).toBe('تجميد عضوية');
+        expect(auditEvent('membership.frozen')).toBe('تجميد اشتراك');
         expect(auditEvent('branch.deleted')).toBe('حذف فرع');
     });
 
     it('reads an unlisted model event from its parts, and leaves anything else to its key', () => {
         expect(auditEvent('supplier.created')).toBe('إضافة مورد');
-        expect(auditEvent('membership.updated')).toBe('تعديل عضوية');
+        expect(auditEvent('membership.updated')).toBe('تعديل اشتراك');
         expect(auditEvent('class_schedule.deleted')).toBe('حذف موعد حصة أسبوعي');
         expect(auditEvent('something.new')).toBeNull();
     });
@@ -63,15 +63,15 @@ describe('the refund a credit note starts on (FIN-06)', () => {
 
 describe('an invoice’s words by what it sells (FIN-12)', () => {
     it('promises a membership or a package only when the invoice sells one', () => {
-        expect(activatedBy(['membership'])).toBe('العضوية');
+        expect(activatedBy(['membership'])).toBe('الاشتراك');
         expect(activatedBy(['pt'])).toBe('باقة التدريب');
-        expect(activatedBy(['membership', 'pt'])).toBe('العضوية وباقة التدريب');
+        expect(activatedBy(['membership', 'pt'])).toBe('الاشتراك وباقة التدريب');
         expect(activatedBy(['products'])).toBeNull();
         expect(activatedBy(undefined)).toBeNull();
     });
 
     it('says what voiding undoes', () => {
-        expect(voidNote(['membership'])).toBe('العضوية المرتبطة بانتظار الدفع تُلغى أيضًا.');
+        expect(voidNote(['membership'])).toBe('الاشتراك المرتبط بانتظار الدفع يُلغى أيضًا.');
         expect(voidNote(['products'])).toBe('المنتجات التي خرجت من المخزون بهذه الفاتورة تعود إليه.');
         expect(voidNote(['other'])).toBeNull();
     });

@@ -25,7 +25,7 @@ final class WhatsAppAutomation
         'membership_expires_today' => ['label' => 'تنبيه يوم انتهاء الاشتراك', 'detail' => 'في آخر يوم من الاشتراك، إن لم يجدد المشترك.', 'templates' => ['membership_expires_today']],
         'membership_expired' => ['label' => 'إشعار بعد انتهاء الاشتراك', 'detail' => 'في اليوم التالي لانتهاء الاشتراك.', 'templates' => ['membership_expired']],
         'membership_followup' => ['label' => 'متابعة بعد الانتهاء (تسويقية)', 'detail' => 'بعد الانتهاء بالأيام المحددة لمن لم يجدد ووافق على الرسائل التسويقية.', 'templates' => ['membership_followup'], 'timing' => 'expired_followup_days'],
-        'membership_renewed' => ['label' => 'تأكيد تجديد العضوية', 'detail' => 'عند تفعيل التجديد بعد دفعه.', 'templates' => ['membership_renewed']],
+        'membership_renewed' => ['label' => 'تأكيد تجديد الاشتراك', 'detail' => 'عند تفعيل التجديد بعد دفعه.', 'templates' => ['membership_renewed']],
         'payment_received' => ['label' => 'تأكيد الدفع', 'detail' => 'عند تسجيل دفعة مؤكدة لها إيصال (التحويل البنكي بعد تأكيده فقط).', 'templates' => ['invoice_paid', 'payment_received', 'membership_paid_after_end']],
         'gift_received' => ['label' => 'إرسال هدية الاشتراك أو الباقة للمستلمة', 'detail' => 'بعد اكتمال دفع الهدية، إلى رقم المستلمة بعد أن تؤكده برسالة منها، باللغة التي اختارها المُهدي: كل لغة بقالبها المعتمد. هدية المُهدي الذي أخفى اسمه تُرسل بقالب «دون اسم المُهدي» متى اعتُمد.', 'templates' => ['gift_received', 'gift_received_en', 'gift_received_anonymous', 'gift_received_anonymous_en']],
     ];

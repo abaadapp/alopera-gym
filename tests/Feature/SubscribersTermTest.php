@@ -56,6 +56,9 @@ class SubscribersTermTest extends TestCase
         $this->assertSame($receptionNew, DB::table('roles')->where('tenant_id', $club->id)->where('key', 'reception')->value('description'));
         $this->assertSame('وصف كتبته المالكة للأعضاء', DB::table('roles')->where('tenant_id', $club->id)->where('key', 'trainer')->value('description'));
         $this->assertSame('ذمم المشتركين', DB::table('gym_accounts')->where('tenant_id', $club->id)->where('system_key', 'receivable')->value('name'));
-        $this->assertSame(SystemRoles::definitions()[SystemRoles::RECEPTION]['description'], $receptionNew);
+        // «العضويات» then became «الاشتراكات» (2026-12-09): the next migration takes this text to today's definition.
+        $next = require base_path('database/migrations/2026_12_09_000700_subscriptions_term_in_built_in_labels.php');
+        $this->assertSame($receptionNew, $next::ROLES['reception'][0]);
+        $this->assertSame(SystemRoles::definitions()[SystemRoles::RECEPTION]['description'], $next::ROLES['reception'][1]);
     }
 }

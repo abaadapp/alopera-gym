@@ -68,7 +68,7 @@ export function MembershipCard({ membership, compact = false }: { membership: Me
             <div className="pointer-events-none absolute -bottom-20 -start-10 size-48 rounded-full bg-white/5" />
             <div className="relative flex items-start justify-between gap-4">
                 <div>
-                    <p className="text-sm text-white/75">{t('عضويتي')}</p>
+                    <p className="text-sm text-white/75">{t('اشتراكي')}</p>
                     <p className="mt-1 font-display text-2xl font-semibold">{membership.plan}</p>
                 </div>
                 <Badge tone={tone} className="bg-white/95">{t(statusLabel)}</Badge>
@@ -105,7 +105,7 @@ export function MembershipCard({ membership, compact = false }: { membership: Me
                 </div>
             )}
             {membership.status === 'frozen' && (
-                <p className="relative mt-5 flex items-center gap-2 rounded-2xl bg-white/10 p-3 text-sm"><Snowflake className="size-4" /> {t('العضوية مجمّدة — يُمدَّد تاريخ الانتهاء بعدد أيام التجميد.')}</p>
+                <p className="relative mt-5 flex items-center gap-2 rounded-2xl bg-white/10 p-3 text-sm"><Snowflake className="size-4" /> {t('الاشتراك مجمّد — يُمدَّد تاريخ الانتهاء بعدد أيام التجميد.')}</p>
             )}
         </div>
     );
@@ -135,7 +135,7 @@ export default function Dashboard({ site, seo, profile, current, next, upcoming,
                     ) : (
                         <div className="rounded-[2rem] border border-dashed border-brand-200 bg-white p-8 text-center">
                             <Dumbbell className="mx-auto size-10 text-brand-300" />
-                            <p className="mt-3 font-display text-lg font-semibold">{t('لا توجد عضوية نشطة')}</p>
+                            <p className="mt-3 font-display text-lg font-semibold">{t('لا يوجد اشتراك نشط')}</p>
                             {/* Without online payment nothing is sold here: she subscribes at the desk (WEB-02), no button to a dead end. */}
                             <p className="mt-1 text-sm text-muted">{next?.status === 'pending' ? t('لديك اشتراك بانتظار الدفع.') : onlinePayments ? t('اختاري باقة وابدئي الآن.') : t('الدفع الإلكتروني غير متاح حاليًا: اشتركي أو جدّدي في الاستقبال.')}</p>
                             {onlinePayments && (
@@ -148,7 +148,7 @@ export default function Dashboard({ site, seo, profile, current, next, upcoming,
 
                     {expiringSoon && (
                         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4">
-                            <p className="flex items-center gap-2 text-sm text-amber-800"><CalendarClock className="size-5 shrink-0" /><span>{rich(onlinePayments ? t('عضويتكِ تنتهي بعد :days. جدّديها الآن دون أن تفقدي أي يوم.') : t('عضويتكِ تنتهي بعد :days. جدّديها في الاستقبال دون أن تفقدي أي يوم.'), { days: <span className="num font-semibold">{dayCount(current?.days_left)}</span> })}</span></p>
+                            <p className="flex items-center gap-2 text-sm text-amber-800"><CalendarClock className="size-5 shrink-0" /><span>{rich(onlinePayments ? t('اشتراككِ ينتهي بعد :days. جدّديه الآن دون أن تفقدي أي يوم.') : t('اشتراككِ ينتهي بعد :days. جدّديه في الاستقبال دون أن تفقدي أي يوم.'), { days: <span className="num font-semibold">{dayCount(current?.days_left)}</span> })}</span></p>
                             {onlinePayments && <Link href={route('portal.renew')} className="rounded-full bg-amber-500 px-4 py-2 text-sm font-medium text-white hover:bg-amber-600">{t('جدّدي الآن')}</Link>}
                         </div>
                     )}
@@ -230,7 +230,7 @@ export default function Dashboard({ site, seo, profile, current, next, upcoming,
                                 <div className="mx-auto mt-4 w-fit rounded-2xl border border-line bg-white p-4">
                                     <QRCode value={profile.qr_token} size={176} level="M" fgColor="#2a1f2d" title={t('رمز الدخول إلى النادي')} />
                                 </div>
-                                <p className="mt-3 text-xs text-muted">{t('اعرضي الرمز على قارئ الدخول أو في الاستقبال. يُسمح بالدخول تلقائيًا ما دامت عضويتكِ سارية.')}</p>
+                                <p className="mt-3 text-xs text-muted">{t('اعرضي الرمز على قارئ الدخول أو في الاستقبال. يُسمح بالدخول تلقائيًا ما دام اشتراككِ ساريًا.')}</p>
                             </>
                         ) : (
                             <p className="mt-4 text-sm text-muted">{t('رمز الدخول غير متاح حاليًا. تواصلي مع الاستقبال.')}</p>
@@ -246,7 +246,7 @@ export default function Dashboard({ site, seo, profile, current, next, upcoming,
                             )}
                             <div className="min-w-0">
                                 <p className="truncate font-medium">{profile.full_name}</p>
-                                <p className="text-xs text-muted">{rich(t('رقم العضوية :number'), { number: <span className="num">{profile.member_no}</span> })}</p>
+                                <p className="text-xs text-muted">{rich(t('رقم المشتركة :number'), { number: <span className="num">{profile.member_no}</span> })}</p>
                             </div>
                         </div>
                         <div className="mt-4 flex items-center justify-between rounded-xl bg-brand-50/60 p-3 text-sm">

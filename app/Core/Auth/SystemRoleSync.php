@@ -29,8 +29,8 @@ use Illuminate\Support\Facades\DB;
  */
 final class SystemRoleSync
 {
-    /** The permissions introduced since the system roles were last defined (the desk's own cash shift: 2026-12-09). */
-    public const NEW = ['plans.view', 'pt.view', 'pt.sessions', 'nutrition.view', 'nutrition.view_all', 'staff_shifts.view', 'staff_shifts.manage', 'cash_shifts.own'];
+    /** The permissions introduced since the system roles were last defined (the desk's own cash shift and the website's contact messages: 2026-12-09). */
+    public const NEW = ['plans.view', 'pt.view', 'pt.sessions', 'nutrition.view', 'nutrition.view_all', 'staff_shifts.view', 'staff_shifts.manage', 'cash_shifts.own', 'website.messages'];
 
     /** The roles that only take the NEW permissions of their definition, never the whole of it again. */
     private const NEW_ONLY = [SystemRoles::MANAGER, SystemRoles::CASHIER];

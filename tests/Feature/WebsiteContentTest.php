@@ -188,7 +188,7 @@ class WebsiteContentTest extends TestCase
         $this->assertTrue($props['chrome']['header']['show_login']);
         // The pages themselves still open for anyone who has their address.
         $this->get(route('site.plans', ['club' => $club->slug]))->assertOk();
-        // Nor «اشترك الآن» on the members' sign-in page.
+        // Nor «اشتركي الآن» on the members' sign-in page.
         $this->get(route('portal.login', ['club' => $club->slug]))->assertOk()
             ->assertInertia(fn (AssertableInertia $p) => $p->where('site.signup_enabled', false));
 

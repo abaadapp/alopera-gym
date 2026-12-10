@@ -42,10 +42,10 @@ export const NAV: NavGroup[] = [
         sections: [
             { label: 'المشتركين', icon: Users, tabs: [{ label: 'المشتركين', route: 'club.members.index', permission: 'members.view', match: ['club.members.*', 'club.subscriptions.*'] }] },
             {
-                label: 'العضويات والباقات',
+                label: 'الاشتراكات والباقات',
                 icon: Ticket,
                 tabs: [
-                    { label: 'العضويات', route: 'club.memberships.index', permission: 'memberships.view', match: 'club.memberships.*' },
+                    { label: 'الاشتراكات', route: 'club.memberships.index', permission: 'memberships.view', match: 'club.memberships.*' },
                     { label: 'هدايا الاشتراكات', route: 'club.gifts.index', permission: 'gifts.view', match: 'club.gifts.*' },
                     { label: 'الباقات والأسعار', route: 'club.plans.index', permission: ['plans.view', 'plans.manage'], match: 'club.plans.*' },
                     { label: 'الخصومات والعروض', route: 'club.coupons.index', permission: 'plans.manage', match: 'club.coupons.*' },
@@ -226,12 +226,13 @@ export const NAV: NavGroup[] = [
             {
                 label: 'الموقع الإلكتروني',
                 icon: Globe,
-                // The owner's, or whoever the owner grants website.manage to by name (no role holds it by default).
+                // The owner's, or whoever the owner grants website.manage to by name (no role holds it by default). The
+                // contact messages are the desk's too (website.messages: reception and the manager, 2026-12-09).
                 tabs: [
                     { label: 'إدارة الموقع', route: 'club.website.edit', permission: 'website.manage' },
                     { label: 'الهوية والألوان', route: 'club.website.branding', permission: 'website.manage' },
                     { label: 'الأخبار والعروض', route: 'club.website.posts.index', permission: 'website.manage', match: 'club.website.posts.*' },
-                    { label: 'رسائل التواصل', route: 'club.website.messages', permission: 'website.manage' },
+                    { label: 'رسائل التواصل', route: 'club.website.messages', permission: ['website.messages', 'website.manage'] },
                 ],
             },
         ],
@@ -316,7 +317,7 @@ const PHONE_TABS = {
     schedule: { label: 'جدول النادي', icon: CalendarDays, route: 'club.schedule.index', permission: 'classes.view', match: ['club.schedule.*', 'club.sessions.*'] },
     pt: { label: 'تدريب شخصي', icon: UserRound, route: 'club.pt.index', permission: ['pt.view', 'pt.sessions', 'pt.manage'], match: 'club.pt.*' },
     nutrition: { label: 'مشتركاتي', icon: Apple, route: 'club.nutrition.index', permission: ['nutrition.view', 'nutrition.view_all'], match: 'club.nutrition.*' },
-    memberships: { label: 'العضويات', icon: Ticket, route: 'club.memberships.index', permission: 'memberships.view', match: 'club.memberships.*' },
+    memberships: { label: 'الاشتراكات', icon: Ticket, route: 'club.memberships.index', permission: 'memberships.view', match: 'club.memberships.*' },
     sales: { label: 'المبيعات', icon: ShoppingBag, route: 'club.invoices.index', permission: 'invoices.view', match: ['club.invoices.*', 'club.credit-notes.*'] },
     // Her shifts (2026-12-09): shown to an account linked to an employee file, whatever its permissions.
     mine: { label: 'دوامي', icon: Clock, route: 'club.my-shifts', employeeOnly: true },

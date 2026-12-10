@@ -40,7 +40,7 @@ final class SectionTypes
                     self::lst('facts', 'نقاط مميزة أسفل الواجهة', 'نقطة', 4, [self::text('title', 'العنوان', 40), self::text('text', 'التفصيل', 60)]),
                     self::toggle('show_next_class', 'إظهار الحصة القادمة من جدول الحصص'),
                 ],
-                'defaults' => ['eyebrow' => '', 'title' => '', 'title_2' => '', 'subtitle' => '', 'primary' => ['label' => 'ابدئي عضويتكِ', 'href' => '@join'], 'secondary' => ['label' => 'جدول الحصص', 'href' => '#schedule'], 'image' => null, 'facts' => [], 'show_next_class' => true],
+                'defaults' => ['eyebrow' => '', 'title' => '', 'title_2' => '', 'subtitle' => '', 'primary' => ['label' => 'ابدئي اشتراككِ', 'href' => '@join'], 'secondary' => ['label' => 'جدول الحصص', 'href' => '#schedule'], 'image' => null, 'facts' => [], 'show_next_class' => true],
             ],
             'intro' => [
                 'label' => 'قسم تعريفي',
