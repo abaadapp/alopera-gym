@@ -92,13 +92,13 @@ class PaymentController extends Controller
     {
         $kinds = InvoiceController::categoriesOf([$invoice->id])[$invoice->id] ?? [];
         $what = match (true) {
-            in_array('membership', $kinds, true) && in_array('pt', $kinds, true) => 'العضوية وباقة التدريب',
-            in_array('membership', $kinds, true) => 'العضوية',
+            in_array('membership', $kinds, true) && in_array('pt', $kinds, true) => 'الاشتراك وباقة التدريب',
+            in_array('membership', $kinds, true) => 'الاشتراك',
             in_array('pt', $kinds, true) => 'باقة التدريب',
             default => null,
         };
 
-        return $what ? ' تُفعّل '.$what.' بعد التأكيد.' : '';
+        return $what ? ' يتم تفعيل '.$what.' بعد التأكيد.' : '';
     }
 
     /** A transfer seen on the statement, or a refund waiting to be made now made (with its reference at the bank or Paymob). */
@@ -126,7 +126,7 @@ class PaymentController extends Controller
         $invoice = $payment->invoice()->first();
 
         return back()->with('success', 'أُلغيت الدفعة '.($payment->receipt_number ?? '').'. الفاتورة '.$invoice?->number.' مستحق عليها الآن '.$invoice?->balance().'.'
-            .($invoice?->type === 'membership' || $invoice?->type === 'pt' ? ' ما دُفعت له (العضوية أو الباقة) يبقى كما هو؛ راجعه إن لزم.' : ''));
+            .($invoice?->type === 'membership' || $invoice?->type === 'pt' ? ' ما دُفعت له (الاشتراك أو الباقة) يبقى كما هو؛ راجعه إن لزم.' : ''));
     }
 
     /** Apply a customer's credit (money received and not applied) to another open invoice of theirs. */

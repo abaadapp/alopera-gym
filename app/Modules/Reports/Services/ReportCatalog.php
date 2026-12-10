@@ -29,7 +29,7 @@ final class ReportCatalog
         'sales' => 'تقارير المبيعات والمنتجات',
         'inventory' => 'تقارير المخزون',
         'purchasing' => 'تقارير المشتريات والموردين',
-        'members' => 'تقارير المشتركين والعضويات',
+        'members' => 'تقارير المشتركين والاشتراكات',
         'classes' => 'تقارير الحصص والحجوزات',
         'training' => 'تقارير التدريب والمدربين',
         'attendance' => 'تقارير الحضور والدخول',
@@ -120,10 +120,10 @@ final class ReportCatalog
             ['key' => 'goods-receipts', 'category' => 'purchasing', 'title' => 'استلام البضائع', 'icon' => 'package-check', 'class' => Reports\Stock\GoodsReceiptsReport::class, 'module' => 'inventory',
                 'desc' => 'سندات استلام البضاعة في الفترة: المعتمد والمنتظر والمرفوض، وما وصل ناقصًا عن المطلوب.'] + ['compare' => false] + $period,
 
-            ['key' => 'members', 'category' => 'members', 'title' => 'العضويات والمشتركين', 'icon' => 'ticket', 'class' => Reports\MembersReport::class,
+            ['key' => 'members', 'category' => 'members', 'title' => 'الاشتراكات والمشتركين', 'icon' => 'ticket', 'class' => Reports\MembersReport::class,
                 'desc' => 'الاشتراكات الجديدة والتجديدات والترقيات والإلغاءات والتجميد، والمشتركين الجدد ومرات الدخول، والباقات المباعة.'] + $period,
-            ['key' => 'expiring', 'category' => 'members', 'title' => 'العضويات قريبة الانتهاء', 'icon' => 'hourglass', 'class' => Reports\ExpiringReport::class,
-                'desc' => 'العضويات السارية التي تنتهي خلال الأيام القادمة، ومن جُدّدت عضويته مسبقًا ومن لم تُجدَّد.'] + $snapshot,
+            ['key' => 'expiring', 'category' => 'members', 'title' => 'الاشتراكات قريبة الانتهاء', 'icon' => 'hourglass', 'class' => Reports\ExpiringReport::class,
+                'desc' => 'الاشتراكات السارية التي تنتهي خلال الأيام القادمة، ومن جُدّد اشتراكه مسبقًا ومن لم يُجدَّد.'] + $snapshot,
 
             ['key' => 'classes', 'category' => 'classes', 'title' => 'الحصص والحضور', 'icon' => 'calendar-days', 'class' => Reports\ClassesReport::class,
                 'desc' => 'الحصص والحجوزات ونسبتا الحضور والإشغال، والبرامج الأكثر طلبًا، مقارنة بفترة سابقة.'] + $period,
@@ -149,7 +149,7 @@ final class ReportCatalog
                 'desc' => 'كل تجديد في الفترة: من نفّذه ومتى، والانتهاء والرقم المرجعي قبله وبعده، حسب نوع المستند.'] + $period,
 
             ['key' => 'branches', 'category' => 'branches', 'title' => 'مقارنة الفروع', 'icon' => 'building-2', 'class' => Reports\BranchesReport::class,
-                'desc' => 'المشتركين الجدد والعضويات النشطة ومرات الدخول والحصص والتحصيل لكل فرع، مقارنة بفترة سابقة.'] + ['branch' => false] + $period,
+                'desc' => 'المشتركين الجدد والاشتراكات النشطة ومرات الدخول والحصص والتحصيل لكل فرع، مقارنة بفترة سابقة.'] + ['branch' => false] + $period,
         ];
     }
 

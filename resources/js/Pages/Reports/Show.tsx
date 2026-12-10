@@ -184,7 +184,7 @@ function ReportFilters({ kind, data, option, go, branch, compareRow }: { kind: s
         own = (
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                 {member && <span className="text-[13px]">المشترك: <strong>{member.name}</strong> <span className="text-muted num">{member.member_no}</span></span>}
-                <div className="w-full sm:w-80"><MemberPicker placeholder={member ? 'مشترك آخر…' : 'ابحث عن المشترك بالاسم أو الهاتف أو رقم العضوية…'} onSelect={(m) => go({ member_id: String(m.id) })} /></div>
+                <div className="w-full sm:w-80"><MemberPicker placeholder={member ? 'مشترك آخر…' : 'ابحث عن المشترك بالاسم أو الهاتف أو رقم المشترك…'} onSelect={(m) => go({ member_id: String(m.id) })} /></div>
             </div>
         );
     } else if (kind === 'dues') {

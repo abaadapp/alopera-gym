@@ -52,6 +52,25 @@ final class FinanceReports
         return $this->balance($this->chart->account($systemKey), $to);
     }
 
+    /**
+     * One system account's balance (by its normal side), for one branch when given as totals() reads it — summed from
+     * that account's lines only, and without creating the account: 0 while the club has none (a screen, not a posting).
+     */
+    public function balanceIn(string $systemKey, ?int $branch = null): string
+    {
+        $account = Account::firstWhere('system_key', $systemKey);
+        if (! $account) {
+            return Money::normalize(0);
+        }
+        $row = app(BranchContext::class)->narrow(JournalLine::query(), $branch, 'e.branch_id')
+            ->join('gym_journal_entries as e', 'e.id', '=', 'gym_journal_lines.journal_entry_id')
+            ->where('gym_journal_lines.account_id', $account->id)
+            ->selectRaw('coalesce(sum(gym_journal_lines.debit), 0) as debit, coalesce(sum(gym_journal_lines.credit), 0) as credit')
+            ->first();
+
+        return $this->signed($account, [$account->id => ['debit' => Money::normalize($row->debit ?? 0), 'credit' => Money::normalize($row->credit ?? 0)]]);
+    }
+
     /** The cash box, banks and clearing accounts with their balances. */
     public function moneyAccounts(bool $withInactive = false): Collection
     {

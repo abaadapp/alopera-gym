@@ -17,7 +17,7 @@ use Inertia\Response;
 class NotificationController extends Controller
 {
     public const KIND_LABELS = [
-        'document' => 'المستندات', 'order' => 'طلبات الموقع', 'payment' => 'المدفوعات', 'membership' => 'العضويات',
+        'document' => 'المستندات', 'order' => 'طلبات الموقع', 'payment' => 'المدفوعات', 'membership' => 'الاشتراكات',
         'integration' => 'التطبيقات التكاملية', 'contact' => 'رسائل التواصل', 'inbox' => 'واتساب', 'ledger' => 'الدفاتر', 'backup' => 'النسخ الاحتياطي', 'class' => 'الحصص',
         'shift' => 'الدوام',
     ];

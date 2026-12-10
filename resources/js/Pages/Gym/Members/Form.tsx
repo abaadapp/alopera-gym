@@ -99,7 +99,7 @@ export default function MemberForm({ member, branches }: { member: MemberData | 
             <PageHeader
                 back={<BackLink href={editing ? route('club.members.show', member.id) : route('club.members.index')}>{editing ? 'ملف المشترك' : 'المشتركين'}</BackLink>}
                 title={editing ? `تعديل: ${member.full_name}` : 'تسجيل مشترك جديد'}
-                subtitle={editing ? 'تحديث البيانات الأساسية والتواصل والموافقات' : 'يُنشأ رقم العضوية تلقائيًا، ثم تُباع العضوية من ملفه أو من نقطة البيع'}
+                subtitle={editing ? 'تحديث البيانات الأساسية والتواصل والموافقات' : 'يُنشأ رقم المشترك تلقائيًا، ثم يُباع الاشتراك من ملفه أو من نقطة البيع'}
             />
 
             <form onSubmit={submit} className="mx-auto min-w-0 max-w-3xl space-y-5">
@@ -193,7 +193,7 @@ export default function MemberForm({ member, branches }: { member: MemberData | 
                             </Field>
                         )}
                         {editing && (
-                            <Field label="حالة الحساب" error={err.status} hint="«موقوف» يمنع الدخول والحجز وبيع العضويات">
+                            <Field label="حالة الحساب" error={err.status} hint="«موقوف» يمنع الدخول والحجز وبيع الاشتراكات">
                                 <Select value={form.data.status} onChange={(e) => form.setData('status', e.target.value)}>
                                     <option value="active">نشط</option>
                                     <option value="inactive">غير نشط</option>

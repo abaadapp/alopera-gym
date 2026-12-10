@@ -157,7 +157,7 @@ export default function WhatsAppIntegration({ integration, status, number: num, 
 
                         <div className="mt-4 border-t border-line pt-3">
                             <h4 className="mb-1 text-[13px] font-semibold">الاستيراد من الهاتف</h4>
-                            <p className="mb-2 text-xs leading-6 text-muted">بعد الربط مباشرة تتيح Meta مرة واحدة (خلال 24 ساعة) جلب جهات الاتصال وسجل المحادثات حتى 6 أشهر، بموافقة صاحب الرقم من التطبيق. لا يُستورد شيء إلا إذا فعّلته هنا، ولا تُنشأ عضويات من جهات الاتصال.</p>
+                            <p className="mb-2 text-xs leading-6 text-muted">بعد الربط مباشرة تتيح Meta مرة واحدة (خلال 24 ساعة) جلب جهات الاتصال وسجل المحادثات حتى 6 أشهر، بموافقة صاحب الرقم من التطبيق. لا يُستورد شيء إلا إذا فعّلته هنا، ولا تُنشأ اشتراكات من جهات الاتصال.</p>
                             <form onSubmit={(e) => { e.preventDefault(); importForm.put(route('club.whatsapp.settings.imports'), { preserveScroll: true }); }}>
                                 <Toggle checked={importForm.data.import_history} onChange={(v) => importForm.setData('import_history', v)} label="استيراد سجل المحادثات" hint={imports.history_state ? `${HISTORY_STATE[imports.history_state] ?? imports.history_state}${imports.history_progress !== null && imports.history_state === 'importing' ? ` (${imports.history_progress}%)` : ''}` : undefined} />
                                 <Toggle checked={importForm.data.import_contacts} onChange={(v) => importForm.setData('import_contacts', v)} label="استيراد أسماء جهات الاتصال" hint={imports.contacts_count ? `${number(imports.contacts_count)} جهة محفوظة` : undefined} />

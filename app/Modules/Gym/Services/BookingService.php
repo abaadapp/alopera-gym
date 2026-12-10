@@ -122,10 +122,10 @@ final class BookingService
         }
 
         if ($held->isNotEmpty() || $candidates->contains(fn ($m) => $m->status === Membership::FROZEN)) {
-            $this->fail('membership.frozen', 'العضوية مجمّدة حاليًا.');
+            $this->fail('membership.frozen', 'الاشتراك مجمّد حاليًا.');
         }
         if ($candidates->contains(fn ($m) => $m->status === Membership::PENDING)) {
-            $this->fail('membership.unpaid', 'العضوية بانتظار الدفع. تُفعّل بعد تأكيد الدفع.');
+            $this->fail('membership.unpaid', 'الاشتراك بانتظار الدفع. يُفعَّل بعد تأكيد الدفع.');
         }
         $paid = $candidates->filter(fn ($m) => in_array($m->status, [Membership::ACTIVE, Membership::SCHEDULED], true));
         // A «gym» plan sold from #70 on opens the door, not the classes.
@@ -140,7 +140,7 @@ final class BookingService
             $this->fail('membership.no_sessions', 'تم استهلاك جميع حصص الباقة.');
         }
 
-        $this->fail('membership.none', 'لا توجد عضوية سارية بتاريخ هذه الحصة.');
+        $this->fail('membership.none', 'لا يوجد اشتراك ساري بتاريخ هذه الحصة.');
     }
 
     private function programAllowed(Membership $membership, ClassSession $session): bool
@@ -232,17 +232,17 @@ final class BookingService
     private function notCovering(?Membership $membership, ClassSession $session): ?string
     {
         if (! $membership) {
-            return 'العضوية المرتبطة بالحجز غير موجودة.';
+            return 'الاشتراك المرتبط بالحجز غير موجود.';
         }
         $date = $session->starts_at->startOfDay();
 
         return match (true) {
-            $membership->status === Membership::PENDING => 'العضوية غير مدفوعة.',
-            $membership->status === Membership::CANCELLED && ! $membership->cancelled_at?->gte($session->starts_at) => 'العضوية أُلغيت قبل موعد الحصة.',
-            $membership->status === Membership::FROZEN && ! $membership->openFreeze?->created_at?->gte($session->starts_at) => 'العضوية مجمّدة منذ ما قبل موعد الحصة.',
-            $membership->status === Membership::SCHEDULED && $membership->heldByFreeze() => 'هذه الفترة تنتظر انتهاء تجميد العضوية السابقة.',
-            $membership->ends_on->lt($date) => 'الحصة بعد نهاية العضوية.',
-            $membership->starts_on->gt($date) => 'الحصة قبل بداية العضوية.',
+            $membership->status === Membership::PENDING => 'الاشتراك غير مدفوع.',
+            $membership->status === Membership::CANCELLED && ! $membership->cancelled_at?->gte($session->starts_at) => 'الاشتراك أُلغي قبل موعد الحصة.',
+            $membership->status === Membership::FROZEN && ! $membership->openFreeze?->created_at?->gte($session->starts_at) => 'الاشتراك مجمّد منذ ما قبل موعد الحصة.',
+            $membership->status === Membership::SCHEDULED && $membership->heldByFreeze() => 'هذه الفترة تنتظر انتهاء تجميد الاشتراك السابق.',
+            $membership->ends_on->lt($date) => 'الحصة بعد نهاية الاشتراك.',
+            $membership->starts_on->gt($date) => 'الحصة قبل بداية الاشتراك.',
             default => null,
         };
     }
@@ -335,7 +335,7 @@ final class BookingService
             return $upgrade ? $this->carryFuture($membership, $upgrade, 'الترقية', $since) : $this->cancelFutureForMembership($membership, 'الترقية', $since);
         }
 
-        return $this->cancelFutureForMembership($membership, 'إلغاء العضوية', $since);
+        return $this->cancelFutureForMembership($membership, 'إلغاء الاشتراك', $since);
     }
 
     /**
@@ -369,7 +369,7 @@ final class BookingService
         $since = $membership->openFreeze?->created_at ?? now();
 
         return $this->heldByTheFreeze($membership)
-            ->sum(fn (Membership $m) => $this->cancelFutureForMembership($m, 'تجميد العضوية', $since));
+            ->sum(fn (Membership $m) => $this->cancelFutureForMembership($m, 'تجميد الاشتراك', $since));
     }
 
     /** An expired membership's bookings after the last day of its period (none, unless a crash left them): released. */
@@ -380,7 +380,7 @@ final class BookingService
             return 0;
         }
 
-        return $this->cancelFutureForMembership($membership, 'انتهاء العضوية', $membership->ends_on->endOfDay());
+        return $this->cancelFutureForMembership($membership, 'انتهاء الاشتراك', $membership->ends_on->endOfDay());
     }
 
     /** How many bookings settle() would still carry or release (nothing is changed). */

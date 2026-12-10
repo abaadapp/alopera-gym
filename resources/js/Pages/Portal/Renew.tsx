@@ -66,7 +66,7 @@ export default function Renew({ site, seo, plans, current, hasPending, onlinePay
                     <p className="mb-4 flex items-start gap-2 rounded-2xl bg-brand-50/70 p-4 text-sm text-brand-900">
                         <Info className="mt-0.5 size-4 shrink-0" />
                         {running && current
-                            ? t('يبدأ التجديد مباشرة بعد انتهاء عضويتكِ الحالية في :date — لن تفقدي أي يوم.', { date: date(current.ends_on) })
+                            ? t('يبدأ التجديد مباشرة بعد انتهاء اشتراككِ الحالي في :date — لن تفقدي أي يوم.', { date: date(current.ends_on) })
                             : t('يبدأ اشتراكك الجديد من تاريخ تأكيد الدفع.')}
                     </p>
                     {form.errors.membership_plan_id && <p className="mb-3 text-sm text-red-600">{form.errors.membership_plan_id}</p>}

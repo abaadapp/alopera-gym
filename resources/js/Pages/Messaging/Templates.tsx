@@ -26,7 +26,7 @@ interface Props {
 const VARIABLE_LABELS: Record<string, string> = {
     member_name: 'اسم المشترك',
     club_name: 'اسم النادي',
-    member_no: 'رقم العضوية',
+    member_no: 'رقم المشترك',
     invoice_number: 'رقم الفاتورة',
     amount: 'المبلغ',
     payment_link: 'رابط الدفع',

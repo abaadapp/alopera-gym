@@ -197,7 +197,7 @@ export default function GeneralSettings({ club, rules, governorates, currencies 
                         <div className="mt-4 overflow-hidden rounded-2xl border border-line">
                             <div className="px-4 py-3 text-sm font-medium text-white" style={{ background: form.data.primary_color }}>{form.data.name || 'اسم النادي'}</div>
                             <div className="flex items-center gap-2 p-4" style={{ background: `color-mix(in oklab, ${form.data.secondary_color} 25%, white)` }}>
-                                <span className="rounded-full px-3 py-1 text-xs text-white" style={{ background: form.data.primary_color }}>اشترك الآن</span>
+                                <span className="rounded-full px-3 py-1 text-xs text-white" style={{ background: form.data.primary_color }}>اشتركي الآن</span>
                                 <span className="rounded-full border px-3 py-1 text-xs" style={{ borderColor: form.data.primary_color, color: form.data.primary_color }}>الباقات</span>
                             </div>
                         </div>
@@ -213,7 +213,7 @@ export default function GeneralSettings({ club, rules, governorates, currencies 
                         </div>
                         <div className="mt-4 divide-y divide-line">
                             <Toggle checked={form.data.rules.auto_mark_no_show} onChange={(v) => setRule('auto_mark_no_show', v)} label="تسجيل الغياب تلقائيًا" hint="بعد انتهاء الحصة لمن لم يُسجَّل حضوره" />
-                            <Toggle checked={form.data.rules.block_access_with_dues} onChange={(v) => setRule('block_access_with_dues', v)} label="منع الدخول عند وجود مستحقات متأخرة" hint="حتى لو كانت العضوية سارية" />
+                            <Toggle checked={form.data.rules.block_access_with_dues} onChange={(v) => setRule('block_access_with_dues', v)} label="منع الدخول عند وجود مستحقات متأخرة" hint="حتى لو كان الاشتراك ساريًا" />
                         </div>
                     </SettingsSection>
 
@@ -257,7 +257,7 @@ export default function GeneralSettings({ club, rules, governorates, currencies 
                             <NumberField label="مهلة السداد (أيام)" value={form.data.rules.invoice_due_days} onChange={(v) => setRule('invoice_due_days', v)} error={errors['rules.invoice_due_days']} min={0} max={90} hint="تحدد تاريخ استحقاق الفاتورة" />
                             <NumberField label="مهلة استرداد الهدايا (أيام)" value={form.data.rules.gift_redeem_days} onChange={(v) => setRule('gift_redeem_days', v)} error={errors['rules.gift_redeem_days']} min={1} max={365} hint="من يوم اكتمال دفع الهدية. الافتراضي 90 يومًا." />
                             <Field label="تذييل الفاتورة" hint="يُطبع أسفل فاتورة العميل ما لم يُكتب تذييل آخر في «قوالب الأوراق»" error={errors['rules.invoice_footer']} className="sm:col-span-2">
-                                <Textarea rows={2} value={form.data.rules.invoice_footer ?? ''} onChange={(e) => setRule('invoice_footer', e.target.value)} maxLength={500} placeholder="شكرًا لاختيارك ناديّنا. المبالغ المدفوعة غير مستردة بعد تفعيل العضوية." />
+                                <Textarea rows={2} value={form.data.rules.invoice_footer ?? ''} onChange={(e) => setRule('invoice_footer', e.target.value)} maxLength={500} placeholder="شكرًا لاختيارك ناديّنا. المبالغ المدفوعة غير مستردة بعد تفعيل الاشتراك." />
                             </Field>
                         </div>
                         <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-[13px] font-medium text-[#111]">
@@ -269,7 +269,7 @@ export default function GeneralSettings({ club, rules, governorates, currencies 
                     <SettingsSection icon={Globe} title="الاشتراك أونلاين" description="ما يستطيع المشترك فعله من الموقع">
                         <div className="divide-y divide-line">
                             <Toggle checked={form.data.rules.member_signup_enabled} onChange={(v) => setRule('member_signup_enabled', v)} label="السماح بالتسجيل من الموقع" hint="اختيار الباقة وإنشاء حساب المشترك" />
-                            <Toggle checked={form.data.rules.allow_pay_at_reception} onChange={(v) => setRule('allow_pay_at_reception', v)} label="السماح بالدفع في الاستقبال" hint="تُفعّل العضوية بعد تسجيل الدفع من الاستقبال" />
+                            <Toggle checked={form.data.rules.allow_pay_at_reception} onChange={(v) => setRule('allow_pay_at_reception', v)} label="السماح بالدفع في الاستقبال" hint="يُفعَّل الاشتراك بعد تسجيل الدفع من الاستقبال" />
                         </div>
                     </SettingsSection>
 

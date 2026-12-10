@@ -93,7 +93,7 @@ class MembershipController extends Controller
         $audit->log('memberships.exported', null, ['format' => $format, 'rows' => $count, 'filter' => $filter,
             'plan_id' => $request->integer('plan_id') ?: null, 'kind' => $request->string('kind')->toString() ?: null, 'searched' => $request->filled('q')]);
 
-        $head = ['رقم العضوية', 'الاسم', 'الهاتف', 'الباقة', 'النوع', 'الحالة', 'من', 'إلى'];
+        $head = ['رقم المشترك', 'الاسم', 'الهاتف', 'الباقة', 'النوع', 'الحالة', 'من', 'إلى'];
 
         return $money
             ? TableExporter::download('memberships-'.$filter, [...$head, 'الإجمالي', 'الحصص', 'المستخدم'], $rows(), $format,
@@ -236,15 +236,15 @@ class MembershipController extends Controller
                 $options['coupon_code'] ?? null, Arr::except($options, ['coupon_code']));
 
             return redirect()->route('club.members.show', $member)->with('success', $checkout->status === MembershipCheckout::COMPLETED
-                ? 'تم تفعيل العضوية (لا مبلغ عليها).'
-                : 'تم إنشاء رابط الدفع. أرسليه للمشتركة: تُصدر الفاتورة وتُفعّل العضوية تلقائيًا عند الدفع.');
+                ? 'تم تفعيل الاشتراك (لا مبلغ عليه).'
+                : 'تم إنشاء رابط الدفع. أرسليه للمشتركة: تُصدر الفاتورة ويُفعَّل الاشتراك تلقائيًا عند الدفع.');
         }
 
         // One form, one sale: paid on the spot, a double click must not sell (and charge) twice.
         $invoiceId = SubmittedOnce::run($data['client_key'] ?? null, 'membership-sale:'.$member->id, fn () => app(PaidSales::class)
             ->membership($member, $plan, $data['mode'], $options, ['method' => $data['payment_method'], 'reference' => $data['payment_reference'] ?? null])->invoice_id);
 
-        return redirect()->route('club.invoices.show', $invoiceId)->with('success', 'تم البيع والدفع وتفعيل العضوية.');
+        return redirect()->route('club.invoices.show', $invoiceId)->with('success', 'تم البيع والدفع وتفعيل الاشتراك.');
     }
 
     public function freeze(Request $request, Membership $membership): RedirectResponse
@@ -268,8 +268,8 @@ class MembershipController extends Controller
         $back = $back ? CarbonImmutable::parse($back)->toDateString() : null;
 
         return back()->with('success', $m->status === Membership::FROZEN
-            ? 'تم تجميد العضوية'.($back ? ' لمدة '.(int) $start->diffInDays(CarbonImmutable::parse($back)).' يومًا؛ تُستأنف تلقائيًا في '.$back.' ويُمدَّد انتهاؤها بعدد أيام التجميد.' : '؛ تُستأنف يدويًا ويُمدَّد انتهاؤها بعدد الأيام.')
-            : 'جُدول التجميد من '.$start->toDateString().($back ? ' حتى '.$back : '').'؛ تبقى العضوية نشطة حتى ذلك اليوم.');
+            ? 'تم تجميد الاشتراك'.($back ? ' لمدة '.(int) $start->diffInDays(CarbonImmutable::parse($back)).' يومًا؛ يُستأنف تلقائيًا في '.$back.' ويُمدَّد انتهاؤه بعدد أيام التجميد.' : '؛ يُستأنف يدويًا ويُمدَّد انتهاؤه بعدد الأيام.')
+            : 'جُدول التجميد من '.$start->toDateString().($back ? ' حتى '.$back : '').'؛ يبقى الاشتراك نشطًا حتى ذلك اليوم.');
     }
 
     public function cancelFreeze(Membership $membership): RedirectResponse
@@ -283,7 +283,7 @@ class MembershipController extends Controller
     {
         $m = $this->service->resume($membership);
 
-        return back()->with('success', 'تم استئناف العضوية. تاريخ الانتهاء الجديد: '.$m->ends_on->toDateString());
+        return back()->with('success', 'تم استئناف الاشتراك. تاريخ الانتهاء الجديد: '.$m->ends_on->toDateString());
     }
 
     public function cancel(Request $request, Membership $membership): RedirectResponse
@@ -294,7 +294,7 @@ class MembershipController extends Controller
         abort_if($invoice && ! app(BranchContext::class)->allows($request->user(), $invoice->owningBranchId()), 404);
         $this->service->cancel($membership, $data['reason']);
 
-        return back()->with('success', 'تم إلغاء العضوية.');
+        return back()->with('success', 'تم إلغاء الاشتراك.');
     }
 
     public function upgrade(Request $request, Membership $membership): RedirectResponse
@@ -327,14 +327,14 @@ class MembershipController extends Controller
         $this->noOpenRequest($membership);
         $this->service->changeStart($membership, CarbonImmutable::parse($data['starts_on']), $data['reason']);
 
-        return back()->with('success', 'عُدّل تاريخ بداية العضوية.');
+        return back()->with('success', 'عُدّل تاريخ بداية الاشتراك.');
     }
 
     /** A request still open on it is decided first (2026-12-10): a change made beside it would leave it stranded. */
     private function noOpenRequest(Membership $membership): void
     {
         if (MembershipRequest::where('membership_id', $membership->id)->whereIn('status', [MembershipRequest::PENDING, MembershipRequest::APPROVED])->exists()) {
-            throw ValidationException::withMessages(['request' => 'على هذه العضوية طلب موافقة مفتوح؛ اعتمديه أو ارفضيه من «طلبات الموافقة» أولًا.']);
+            throw ValidationException::withMessages(['request' => 'على هذا الاشتراك طلب موافقة مفتوح؛ اعتمديه أو ارفضيه من «طلبات الموافقة» أولًا.']);
         }
     }
 

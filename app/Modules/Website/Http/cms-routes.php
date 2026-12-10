@@ -7,6 +7,13 @@ use App\Modules\Website\Http\Controllers\SiteBuilderController;
 use App\Modules\Website\Http\Controllers\SiteDesignController;
 use Illuminate\Support\Facades\Route;
 
+// The website's contact messages: the desk (website.messages: reception and the manager, owner's decision 2026-12-09)
+// or whoever manages the website.
+Route::middleware('can:website.inbox')->prefix('website')->name('website.')->group(function () {
+    Route::get('/messages', [CmsController::class, 'messages'])->name('messages');
+    Route::post('/messages/{message}/read', [CmsController::class, 'markRead'])->name('messages.read');
+});
+
 // «إدارة الموقع»: the owner, or staff granted website.manage by name. Everything below is scoped to the signed-in club.
 Route::middleware('can:website.manage')->prefix('website')->name('website.')->group(function () {
     Route::get('/', [SiteBuilderController::class, 'show'])->name('edit');
@@ -29,8 +36,6 @@ Route::middleware('can:website.manage')->prefix('website')->name('website.')->gr
     Route::get('/sections', fn () => redirect()->route('club.website.edit'))->name('sections');
     Route::get('/branding', [SiteDesignController::class, 'branding'])->name('branding');
     Route::post('/branding', [SiteDesignController::class, 'updateBranding'])->name('branding.update');
-    Route::get('/messages', [CmsController::class, 'messages'])->name('messages');
-    Route::post('/messages/{message}/read', [CmsController::class, 'markRead'])->name('messages.read');
     Route::get('/posts', [PostController::class, 'index'])->name('posts.index');
     Route::post('/posts', [PostController::class, 'store'])->name('posts.store');
     Route::post('/posts/{post}', [PostController::class, 'update'])->name('posts.update');

@@ -190,8 +190,13 @@ class MemberController extends Controller
         $branches = app(BranchContext::class);
         $invoices = $user->can('invoices.view')
             ? Invoice::where('billable_type', 'member')->where('billable_id', $member->id)->latest('id')->limit(50)->get()
-                ->map(fn (Invoice $i) => $i->only('id', 'number', 'type', 'status', 'total', 'paid_total', 'issue_date') + ['balance' => $i->balance(), 'issue_date' => $i->issue_date->toDateString(), 'reachable' => $branches->allows($user, $i->owningBranchId())])
-            : [];
+            : collect();
+        // A bank transfer still waiting for approval, by invoice: the payment dialog warns before cash or a card is taken.
+        $waiting = Payment::pendingTransfers($invoices->pluck('id'));
+        $invoices = $invoices->map(fn (Invoice $i) => $i->only('id', 'number', 'type', 'status', 'total', 'paid_total', 'issue_date') + [
+            'balance' => $i->balance(), 'issue_date' => $i->issue_date->toDateString(), 'reachable' => $branches->allows($user, $i->owningBranchId()),
+            'pending_transfer' => $waiting[$i->id] ?? null,
+        ])->all();
         $payments = $user->can('invoices.view')
             ? Payment::where('payer_type', 'member')->where('payer_id', $member->id)->latest('id')->limit(50)->get()
                 ->map(fn (Payment $p) => $p->only('id', 'receipt_number', 'kind', 'method', 'status', 'amount', 'reference') + ['paid_at' => $p->paid_at?->format('Y-m-d H:i'), 'invoice_id' => $p->invoice_id, 'reachable' => $branches->allows($user, $p->owningBranchId())])
@@ -336,7 +341,7 @@ class MemberController extends Controller
     public function destroy(Member $member): RedirectResponse
     {
         if ($member->memberships()->whereIn('status', [Membership::ACTIVE, Membership::FROZEN, Membership::SCHEDULED])->exists()) {
-            return back()->with('error', 'لا يمكن حذف مشترك لديه عضوية سارية. ألغِ العضوية أولًا.');
+            return back()->with('error', 'لا يمكن حذف مشترك لديه اشتراك ساري. ألغِ الاشتراك أولًا.');
         }
         // A sale waiting for payment (its invoice and payment link stay live) or training still ahead would outlive
         // the file: they are settled first.
@@ -392,7 +397,7 @@ class MemberController extends Controller
             }
         };
 
-        return TableExporter::download('members', ['رقم العضوية', 'الاسم', 'الهاتف', 'البريد', 'الحالة', 'تاريخ الانضمام', 'الباقة الحالية', 'حالة العضوية', 'تنتهي في', 'موافقة تسويق', 'آخر دخول'], $rows(), $format);
+        return TableExporter::download('members', ['رقم المشترك', 'الاسم', 'الهاتف', 'البريد', 'الحالة', 'تاريخ الانضمام', 'الباقة الحالية', 'حالة الاشتراك', 'تنتهي في', 'موافقة تسويق', 'آخر دخول'], $rows(), $format);
     }
 
     /** @return array<string, mixed> */

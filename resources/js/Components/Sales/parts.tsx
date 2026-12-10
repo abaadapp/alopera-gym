@@ -23,7 +23,10 @@ export interface SaleRow {
     member_id: number | null;
     cashier: string | null;
     branch: string | null;
+    /** The date the sale is filed under: when it was completed (a website order: handed over), voided or cancelled (#200). */
     at: string;
+    /** The day it was placed or rung up, when that is not `at`. */
+    ordered_at: string | null;
     paid: boolean;
     items_count: number | null;
     items_preview: string | null;

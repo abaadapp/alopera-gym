@@ -6,6 +6,7 @@ use App\Core\Tenancy\TenantContext;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Modules\Finance\Models\Invoice;
+use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Program;
 use App\Modules\Gym\Models\PtPackage;
 use App\Modules\Gym\Models\PtSubscription;
@@ -236,12 +237,43 @@ class DemoStaffTest extends TestCase
             $this->assertSame(0, Invoice::whereIn('status', [...Invoice::OPEN_STATUSES, Invoice::DRAFT])->count());
         });
 
-        $this->actingAs($account)->get(route('club.nutrition.index'))->assertOk()->assertInertia(fn ($page) => $page->where('linked', true)->etc());
+        // She sees her three clients on her page, as she opens it (active, the default tab).
+        $this->actingAs($account)->get(route('club.nutrition.index'))->assertOk()
+            ->assertInertia(fn ($page) => $page->where('linked', true)->where('subscriptions.total', 3)->etc());
 
         // Run again: still one record, no more clients made up.
         $count = $this->asTenant($demo, fn () => PtSubscription::count());
         Artisan::call('gym:demo-staff');
         $this->asTenant($demo, fn () => $this->assertSame([1, $count], [Trainer::where('user_id', $account->id)->count(), PtSubscription::count()]));
+    }
+
+    /** The owner's choice (2026-12-10): the demo's own owner signs in as demo@gmail.com with 12345678, without a rebuild. */
+    public function test_the_demo_owners_sign_in_changes_without_a_rebuild(): void
+    {
+        [$gym] = $this->gymWithStaff();
+        $demo = $this->buildDemo();
+        $members = $this->asTenant($demo, fn () => Member::count());
+
+        $code = Artisan::call('gym:demo-owner', ['--email' => 'Demo@Gmail.com', '--password' => '12345678']);
+        $this->assertSame(0, $code, Artisan::output());
+
+        $owner = User::where('email', 'demo@gmail.com')->sole();
+        $this->assertSame($demo->id, $owner->tenant_id);
+        $this->assertSame('owner', $owner->role->key);
+        $this->assertTrue(Hash::check('12345678', $owner->password));
+        $this->assertSame(0, User::where('email', 'demo@demo-owner.om')->count());
+        $this->assertSame($members, $this->asTenant($demo, fn () => Member::count()));
+
+        $this->post(route('login'), ['email' => 'demo@gmail.com', 'password' => '12345678'])->assertRedirect();
+        $this->assertAuthenticatedAs($owner);
+        $this->post(route('logout'));
+
+        // Never an email another account signs in with (the gym's included), never a short password, nothing changed.
+        $gymOwner = $this->owner($gym)->email;
+        $this->assertSame(1, Artisan::call('gym:demo-owner', ['--email' => $gymOwner, '--password' => '12345678']));
+        $this->assertSame(1, Artisan::call('gym:demo-owner', ['--email' => 'demo@gmail.com', '--password' => '1234']));
+        $this->assertSame($gym->id, User::where('email', $gymOwner)->sole()->tenant_id);
+        $this->assertTrue(Hash::check('12345678', $owner->fresh()->password));
     }
 
     public function test_it_refuses_without_a_demo_club(): void

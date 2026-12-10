@@ -55,7 +55,7 @@ final class MembershipRequestService
             return DB::transaction(function () use ($membership, $type, $data, $reason, $by) {
                 $membership = Membership::whereKey($membership->id)->lockForUpdate()->firstOrFail();
                 if (MembershipRequest::where('membership_id', $membership->id)->whereIn('status', [MembershipRequest::PENDING, MembershipRequest::APPROVED])->exists()) {
-                    throw $this->refused('على هذه العضوية طلب مفتوح؛ انتظري قراره أو اسحبيه.');
+                    throw $this->refused('على هذا الاشتراك طلب مفتوح؛ انتظري قراره أو اسحبيه.');
                 }
                 [$payload, $difference] = $this->dryRun($membership, $type, $data);
 

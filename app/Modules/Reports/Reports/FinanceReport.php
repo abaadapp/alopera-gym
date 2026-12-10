@@ -16,7 +16,7 @@ use App\Modules\Reports\Support\ReportSheet as S;
  */
 final class FinanceReport extends Report
 {
-    public const INVOICE_TYPES = ['membership' => 'عضوية', 'pt' => 'تدريب شخصي', 'pos' => 'مبيعات المنتجات', 'other' => 'أخرى'];
+    public const INVOICE_TYPES = ['membership' => 'اشتراك', 'pt' => 'تدريب شخصي', 'pos' => 'مبيعات المنتجات', 'other' => 'أخرى'];
 
     private const FIGURES = [
         'revenue' => ['صافي التحصيل', S::MONEY], 'earned' => ['الإيراد المستحق (من الدفتر)', S::MONEY], 'expenses' => ['المصروفات (من الدفتر)', S::MONEY], 'net' => ['صافي الربح (من الدفتر)', S::MONEY],

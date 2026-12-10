@@ -2,14 +2,14 @@ import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import QRCode from 'react-qr-code';
 import {
-    CalendarPlus, CreditCard, Download, FileText, HeartPulse, KeyRound, MessageCircle, MoreVertical, Pencil, Phone, Plus, QrCode, RefreshCw,
+    AlertTriangle, CalendarPlus, CreditCard, Download, FileText, HeartPulse, KeyRound, MessageCircle, MoreVertical, Pencil, Phone, Plus, QrCode, RefreshCw,
     Send, ShieldCheck, Snowflake, Trash2, UserRound, Wallet, Repeat, Play, Ban, Fingerprint, Copy, Link2,
 } from 'lucide-react';
 import PaymentPicker, { paymentNote, type SaleMethod } from '@/Components/Gym/PaymentPicker';
 import { QuoteBox, useQuote } from '@/Components/Gym/Quote';
 import ClubLayout from '@/Layouts/ClubLayout';
 import { clientKey } from '@/Components/Inventory/parts';
-import { BackLink, Badge, Button, Card, CardHeader, ChoiceCard, ConfirmAction, EmptyState, Field, FlatCards, Input, Modal, PageHeader, Select, StatCard, StatGrid, Tabs, Textarea, FileInput } from '@/Components/ui';
+import { BackLink, Badge, Button, Card, CardHeader, ChoiceCard, ConfirmAction, EmptyState, Field, FlatCards, Input, Modal, Notice, PageHeader, Select, StatCard, StatGrid, Tabs, Textarea, FileInput } from '@/Components/ui';
 import SendInvoiceWhatsApp from '@/Components/Messaging/SendInvoiceWhatsApp';
 import { Dropdown, DropdownItem, DropdownSeparator } from '@/Components/ui/Dropdown';
 import { useCan, useCurrency } from '@/hooks/useShared';
@@ -25,6 +25,7 @@ import DeviceReset, { type DeviceResetStep } from '@/Components/Devices/DeviceRe
 import DeviceRemove, { removalRunning } from '@/Components/Devices/DeviceRemove';
 import DeviceAccessStatus, { accessSending } from '@/Components/Devices/DeviceAccessStatus';
 import { requestSummary, type MembershipRequestRow } from '@/Pages/Gym/MembershipRequests/Index';
+import { pendingTransferWarning, type PendingTransfer } from '@/lib/invoice-words';
 
 /* ───────────────────────── types ───────────────────────── */
 
@@ -140,7 +141,7 @@ interface Props {
     membershipRequests: MembershipRequestRow[];
     events: { type: string; data: Record<string, unknown> | null; user: string | null; at: string; membership_id: number }[];
     /** `reachable` is false for another branch's invoice or payment, seen by a user tied to a branch: shown, not opened. */
-    invoices: { id: number; number: string; type: string; status: string; total: string; paid_total: string; issue_date: string; balance: string; reachable: boolean }[];
+    invoices: { id: number; number: string; type: string; status: string; total: string; paid_total: string; issue_date: string; balance: string; reachable: boolean; pending_transfer: PendingTransfer | null }[];
     loyalty: LoyaltyData;
     payments: { id: number; receipt_number: string | null; kind: string; method: string; status: string; amount: string; reference: string | null; paid_at: string | null; invoice_id: number | null; reachable: boolean }[];
     bookings: { id: number; status: string; source: string; program: string | null; starts_at: string | null; session_id: number }[];
@@ -209,13 +210,13 @@ export default function MemberShow(props: Props) {
     // The controller may not eager-load currentMembership; derive it from the list as a fallback.
     // A membership waiting for her first day (2026-12-10) is what she holds until she comes.
     const current = member.membership ?? memberships.find((m) => m.status === 'active' || m.status === 'frozen') ?? memberships.find((m) => m.waiting) ?? null;
-    const [statusLabel, statusTone] = current ? (memberships.find((m) => m.id === current.id)?.waiting ? ['تنتظر أول حضور', 'violet' as const] : label(membershipStatus, current.status)) : ['بدون عضوية سارية', 'gray' as const];
+    const [statusLabel, statusTone] = current ? (memberships.find((m) => m.id === current.id)?.waiting ? ['تنتظر أول حضور', 'violet' as const] : label(membershipStatus, current.status)) : ['بدون اشتراك ساري', 'gray' as const];
     const [personLabel, personTone] = label(memberStatus, member.status);
     const hasPending = memberships.some((m) => m.status === 'pending');
 
     const tabs = useMemo(() => {
         const list: { key: TabKey; label: string; count?: number | null }[] = [
-            { key: 'memberships', label: 'العضويات', count: memberships.length },
+            { key: 'memberships', label: 'الاشتراكات', count: memberships.length },
         ];
         if (can('invoices.view')) list.push({ key: 'finance', label: 'الفواتير والدفعات', count: props.invoices.length });
         list.push({ key: 'attendance', label: 'الحضور والحجوزات', count: props.bookings.length });
@@ -253,7 +254,7 @@ export default function MemberShow(props: Props) {
                         <Button variant="outline" href={whatsappUrl(member.phone)} external icon={<MessageCircle />}>واتساب</Button>
                         {can('invoices.view') && <Button variant="outline" href={route('club.reports.show', { report: 'member-statement', member_id: member.id, range: 'year' })} icon={<FileText />}>كشف الحساب</Button>}
                         {can('memberships.sell') && member.status !== 'blocked' && (
-                            <Button icon={<CalendarPlus />} onClick={() => setSellOpen(true)}>{memberships.length > 0 ? 'تجديد / بيع عضوية' : 'بيع عضوية'}</Button>
+                            <Button icon={<CalendarPlus />} onClick={() => setSellOpen(true)}>{memberships.length > 0 ? 'تجديد / بيع اشتراك' : 'بيع اشتراك'}</Button>
                         )}
                         {(member.qr_token || can('members.manage') || can('members.delete')) && (
                             <Dropdown label="المزيد" panelClassName="w-52" trigger={() => <span className="grid size-10 touch:size-11 place-items-center rounded-[10px] border border-[#dcdcdc] bg-white text-[#111] hover:bg-[#fafafa]"><MoreVertical className="size-[18px]" /></span>}>
@@ -283,7 +284,7 @@ export default function MemberShow(props: Props) {
             {props.paymentLink && <PaymentLinkCard link={props.paymentLink} member={member} />}
 
             <StatGrid className="mb-6">
-                <StatCard label="العضوية الحالية" value={current ? dayCount(current.days_left) : '—'} hint={current ? `${current.plan} · حتى ${date(current.ends_on)}` : hasPending ? 'طلب بانتظار الدفع' : 'لا عضوية سارية'} icon={<CalendarPlus />} tone={current ? 'green' : 'gray'} />
+                <StatCard label="الاشتراك الحالي" value={current ? dayCount(current.days_left) : '—'} hint={current ? `${current.plan} · حتى ${date(current.ends_on)}` : hasPending ? 'طلب بانتظار الدفع' : 'لا اشتراك ساري'} icon={<CalendarPlus />} tone={current ? 'green' : 'gray'} />
                 {member.balance !== undefined ? (
                     <StatCard label="الرصيد المستحق" value={money(member.balance, currency)} icon={<Wallet />} tone={Number(member.balance) > 0 ? 'red' : 'green'} />
                 ) : (
@@ -374,7 +375,7 @@ export default function MemberShow(props: Props) {
             </Modal>
 
             <Modal open={deleting} onClose={() => setDeleting(false)} size="confirm" title="حذف المشترك" footer={<><Button variant="outline" onClick={() => setDeleting(false)} disabled={removal.busy}>إلغاء</Button><Button variant="danger" loading={removal.busy} onClick={deleteMember}>حذف</Button></>}>
-                <p className="text-sm text-[#4b4b4b]">سيُحذف ملف {member.full_name}. لا يمكن حذف مشترك لديه عضوية سارية.</p>
+                <p className="text-sm text-[#4b4b4b]">سيُحذف ملف {member.full_name}. لا يمكن حذف مشترك لديه اشتراك ساري.</p>
                 {removal.error && <p className="mt-2 text-sm text-red-600" role="alert">{removal.error}</p>}
             </Modal>
 
@@ -428,7 +429,7 @@ function MembershipsTab({ memberships, events, plans, member, onSell, membership
     if (memberships.length === 0) {
         return (
             <Card>
-                <EmptyState icon={<CalendarPlus className="size-6" />} title="لا توجد عضويات بعد" description="بيع أول عضوية للمشترك؛ تُفعّل بعد تأكيد الدفع." action={can('memberships.sell') ? <Button onClick={onSell}>بيع عضوية</Button> : undefined} />
+                <EmptyState icon={<CalendarPlus className="size-6" />} title="لا توجد اشتراكات بعد" description="بيع أول اشتراك للمشترك؛ يُفعَّل بعد تأكيد الدفع." action={can('memberships.sell') ? <Button onClick={onSell}>بيع اشتراك</Button> : undefined} />
             </Card>
         );
     }
@@ -519,7 +520,7 @@ function MembershipsTab({ memberships, events, plans, member, onSell, membership
                                     )
                                 )}
                                 {m.status === 'frozen' && can('memberships.freeze') && (
-                                    <ConfirmAction url={route('club.memberships.resume', m.id)} title="استئناف العضوية" message="سيُمدَّد تاريخ الانتهاء بعدد أيام التجميد." confirmLabel="استئناف" tone="primary" icon={<Play className="size-4" />}>
+                                    <ConfirmAction url={route('club.memberships.resume', m.id)} title="استئناف الاشتراك" message="سيُمدَّد تاريخ الانتهاء بعدد أيام التجميد." confirmLabel="استئناف" tone="primary" icon={<Play className="size-4" />}>
                                         استئناف
                                     </ConfirmAction>
                                 )}
@@ -532,10 +533,10 @@ function MembershipsTab({ memberships, events, plans, member, onSell, membership
                                 {['pending', 'scheduled', 'active', 'frozen'].includes(m.status) && can('memberships.cancel') && (
                                     <ConfirmAction
                                         url={route('club.memberships.cancel', m.id)}
-                                        title="إلغاء العضوية"
-                                        message={m.status === 'pending' ? 'سيتم سحب الطلب وإلغاء فاتورته غير المدفوعة.' : 'تُلغى العضوية وحجوزاتها القادمة. رد المبلغ (إن وجد) يتم من المالية.'}
+                                        title="إلغاء الاشتراك"
+                                        message={m.status === 'pending' ? 'سيتم سحب الطلب وإلغاء فاتورته غير المدفوعة.' : 'يُلغى الاشتراك وحجوزاته القادمة. رد المبلغ (إن وجد) يتم من المالية.'}
                                         reason="سبب الإلغاء"
-                                        confirmLabel="إلغاء العضوية"
+                                        confirmLabel="إلغاء الاشتراك"
                                         icon={<Ban className="size-4" />}
                                     >
                                         إلغاء
@@ -548,7 +549,7 @@ function MembershipsTab({ memberships, events, plans, member, onSell, membership
             </div>
 
             <Card>
-                <CardHeader title="سجل العضويات" subtitle="كل تغيير في الحالة" />
+                <CardHeader title="سجل الاشتراكات" subtitle="كل تغيير في الحالة" />
                 {events.length === 0 ? (
                     <p className="text-sm text-muted">لا أحداث بعد.</p>
                 ) : (
@@ -589,7 +590,7 @@ function FreezeHistory({ membership }: { membership: MembershipItem }) {
                             <div className="min-w-0">
                                 <p className="font-medium">
                                     من <span className="num">{date(f.starts_on)}</span>{end ? <> إلى <span className="num">{date(end)}</span></> : ' حتى الاستئناف'}
-                                    {f.days !== null && f.state === 'ended' && <span className="text-muted"> · <span className="num">{dayCount(f.days)}</span> أُضيفت للعضوية</span>}
+                                    {f.days !== null && f.state === 'ended' && <span className="text-muted"> · <span className="num">{dayCount(f.days)}</span> أُضيفت للاشتراك</span>}
                                 </p>
                                 <p className="text-[12px] text-muted">{[f.reason, f.by && `بواسطة ${f.by}`].filter(Boolean).join(' · ') || '—'}</p>
                             </div>
@@ -625,7 +626,7 @@ function FreezeModal({ membership, onClose }: { membership: MembershipItem | nul
         <Modal
             open={membership !== null}
             onClose={onClose}
-            title="تجميد العضوية" size="compact"
+            title="تجميد الاشتراك" size="compact"
             footer={<><Button variant="outline" onClick={onClose}>إلغاء</Button><Button onClick={submit} loading={form.processing}>{form.data.starts_on > today ? 'جدولة التجميد' : 'تجميد'}</Button></>}
         >
             <form onSubmit={submit} className="space-y-4">
@@ -664,7 +665,7 @@ function PaymentLinkCard({ link, member }: { link: NonNullable<Props['paymentLin
                 <div className="min-w-0">
                     <p className="flex items-center gap-2 text-[15px] font-bold text-ink"><Link2 className="size-4" />{({ link: 'رابط دفع أُرسل للمشتركة', whatsapp: 'اشتراك من واتساب لم يُدفع بعد' } as Record<string, string>)[link.channel] ?? 'اشتراك من الموقع لم يُدفع بعد'}</p>
                     <p className="mt-1 text-[13px] text-[#374151]">
-                        {link.plan} · <span className="num">{money(link.amount, currency)}</span> · {date(link.created_at)}. لم يُبَع شيء بعد: تُصدر الفاتورة وتُفعَّل العضوية تلقائيًا عند الدفع.
+                        {link.plan} · <span className="num">{money(link.amount, currency)}</span> · {date(link.created_at)}. لم يُبَع شيء بعد: تُصدر الفاتورة ويُفعَّل الاشتراك تلقائيًا عند الدفع.
                     </p>
                     {link.url && <p dir="ltr" className="mt-2 truncate rounded-lg bg-white px-3 py-1.5 text-[12px] text-[#1d4ed8]">{link.url}</p>}
                 </div>
@@ -711,7 +712,7 @@ function SellModal({ open, onClose, member, current, plans, hasMemberships, onli
         <Modal
             open={open}
             onClose={onClose}
-            title="بيع / تجديد عضوية" size="large"
+            title="بيع / تجديد اشتراك" size="large"
             footer={
                 <>
                     <Button variant="outline" onClick={onClose}>إلغاء</Button>
@@ -725,7 +726,7 @@ function SellModal({ open, onClose, member, current, plans, hasMemberships, onli
                         <div className="grid grid-cols-2 gap-2">
                             {(['renewal', 'new'] as const).map((m) => (
                                 <ChoiceCard key={m} selected={form.data.mode === m} onClick={() => form.setData('mode', m)} className="py-2.5 text-center text-sm">
-                                    {m === 'renewal' ? 'تجديد (يبدأ بعد الحالية)' : 'عضوية بتاريخ محدد'}
+                                    {m === 'renewal' ? 'تجديد (يبدأ بعد الحالي)' : 'اشتراك بتاريخ محدد'}
                                 </ChoiceCard>
                             ))}
                         </div>
@@ -849,7 +850,7 @@ function StartDateModal({ membership, onClose }: { membership: MembershipItem | 
 
     return (
         <Modal open={membership !== null} onClose={onClose} size="compact" title={direct ? 'تعديل تاريخ البداية' : 'طلب تعديل تاريخ البداية'}
-            description="لعضوية لم تدخل بها المشتركة بعد. تبقى المدة كما هي."
+            description="لاشتراك لم تدخل به المشتركة بعد. تبقى المدة كما هي."
             footer={<><Button variant="outline" onClick={onClose}>إلغاء</Button><Button onClick={submit} loading={form.processing} disabled={!form.data.reason.trim()}>{direct ? 'حفظ' : 'إرسال الطلب للإدارة'}</Button></>}>
             <form onSubmit={submit} className="space-y-4">
                 <Field label="تاريخ البداية الجديد" required error={errors.starts_on}><Input type="date" dir="ltr" min={isoDate()} value={form.data.starts_on} onChange={(e) => form.setData('starts_on', e.target.value)} /></Field>
@@ -986,9 +987,10 @@ function FinanceTab({ invoices, payments }: Props) {
     );
 }
 
-function RecordPaymentModal({ invoice, onClose }: { invoice: { id: number; number: string; balance: string | null } | null; onClose: () => void }) {
+function RecordPaymentModal({ invoice, onClose }: { invoice: { id: number; number: string; balance: string | null; pending_transfer?: PendingTransfer | null } | null; onClose: () => void }) {
     const currency = useCurrency();
     const form = useForm({ amount: '', method: 'cash', reference: '', notes: '', proof: null as File | null, client_key: '' });
+    const warning = pendingTransferWarning(invoice?.pending_transfer, form.data.method, currency);
 
     // A new key each time it opens: the same form sent twice records one payment (SubmittedOnce).
     useEffect(() => {
@@ -1022,6 +1024,7 @@ function RecordPaymentModal({ invoice, onClose }: { invoice: { id: number; numbe
                         <option value="other">أخرى</option>
                     </Select>
                 </Field>
+                {warning && <Notice tone="amber" icon={<AlertTriangle />}>{warning}</Notice>}
                 {form.data.method !== 'cash' && (
                     <Field label={form.data.method === 'card' ? 'رقم العملية من جهاز الشبكة' : 'المرجع'} error={form.errors.reference} required={form.data.method === 'card'}>
                         <Input dir="ltr" value={form.data.reference} onChange={(e) => form.setData('reference', e.target.value)} />
@@ -1029,7 +1032,7 @@ function RecordPaymentModal({ invoice, onClose }: { invoice: { id: number; numbe
                 )}
                 {form.data.method === 'bank_transfer' && (
                     <>
-                        <Field label="إثبات التحويل" error={form.errors.proof} hint="يُسجَّل التحويل «بانتظار التأكيد» ولا تُفعّل العضوية حتى تؤكده المالية.">
+                        <Field label="إثبات التحويل" error={form.errors.proof} hint="يُسجَّل التحويل «بانتظار التأكيد» ولا يُفعَّل الاشتراك حتى تؤكده المالية.">
                             <FileInput accept="image/*,application/pdf" file={form.data.proof} onChange={(f) => form.setData('proof', f)} />
                         </Field>
                     </>
@@ -1517,7 +1520,7 @@ function AccessTab({ credentials, member }: Props) {
                     </Field>
                     <Button type="submit" className="w-full" loading={form.processing} disabled={!form.data.identifier}>ربط</Button>
                 </form>
-                <p className="mt-4 text-xs text-muted">الدخول يُسمح تلقائيًا ما دامت العضوية سارية ومدفوعة، ويُمنع عند انتهائها أو تجميدها — دون الحاجة لتعديل الجهاز.</p>
+                <p className="mt-4 text-xs text-muted">الدخول يُسمح تلقائيًا ما دام الاشتراك ساريًا ومدفوعًا، ويُمنع عند انتهائه أو تجميده — دون الحاجة لتعديل الجهاز.</p>
             </Card>
         </div>
     );

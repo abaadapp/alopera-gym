@@ -37,7 +37,7 @@ const MEMBERSHIP_TABS = [
     { value: 'active', label: 'نشطة', dot: '#059669' },
     { value: 'expiring', label: 'قريبة من الانتهاء', dot: '#d97706' },
     { value: 'frozen', label: 'مجمّدة', dot: '#7c3aed' },
-    { value: 'expired', label: 'منتهية / بدون عضوية', dot: '#9ca3af' },
+    { value: 'expired', label: 'منتهية / بدون اشتراك', dot: '#9ca3af' },
 ];
 
 /*
@@ -59,7 +59,7 @@ export default function MembersIndex({ members, filters }: { members: Paginated<
         </div>
     );
     const Membership = ({ m }: { m: MemberRow }) => {
-        const [text, tone] = m.membership ? label(membershipStatus, m.membership.status) : ['بدون عضوية', 'gray' as const];
+        const [text, tone] = m.membership ? label(membershipStatus, m.membership.status) : ['بدون اشتراك', 'gray' as const];
         return (
             <div className="flex flex-wrap items-center gap-2">
                 <Badge tone={tone}>{text}</Badge>
@@ -74,7 +74,7 @@ export default function MembersIndex({ members, filters }: { members: Paginated<
     const columns: Column<MemberRow>[] = [
         { key: 'name', header: 'المشترك', cell: (m) => <Who m={m} /> },
         { key: 'phone', header: 'الهاتف', cell: (m) => <span className="num" dir="ltr">{m.phone_display}</span> },
-        { key: 'membership', header: 'العضوية الحالية', cell: (m) => <Membership m={m} /> },
+        { key: 'membership', header: 'الاشتراك الحالي', cell: (m) => <Membership m={m} /> },
         { key: 'ends_on', header: 'تنتهي', cell: (m) => (m.membership ? date(m.membership.ends_on) : '—') },
         { key: 'joined', header: 'الانضمام', cell: (m) => (m.joined_on ? date(m.joined_on) : '—') },
         { key: 'last_check_in', header: 'آخر دخول', cell: (m) => <span className="text-xs text-muted num">{m.last_check_in_at ?? '—'}</span> },
@@ -84,7 +84,7 @@ export default function MembersIndex({ members, filters }: { members: Paginated<
     ];
 
     const tableFilters: TableFilter[] = [
-        { param: 'membership', label: 'العضوية', tabs: true, options: MEMBERSHIP_TABS },
+        { param: 'membership', label: 'الاشتراك', tabs: true, options: MEMBERSHIP_TABS },
         { param: 'status', label: 'حالة المشترك', options: Object.entries(memberStatus).map(([value, [text]]) => ({ value, label: text })) },
         { param: 'per_page', label: 'عدد الصفوف', options: ['25', '50', '100'].map((n) => ({ value: n, label: n })) },
     ];
@@ -110,9 +110,9 @@ export default function MembersIndex({ members, filters }: { members: Paginated<
                 rowKey={(m) => m.id}
                 params={filters}
                 pagination={members as unknown as PageMeta}
-                search={{ placeholder: 'الاسم أو الهاتف أو رقم العضوية' }}
+                search={{ placeholder: 'الاسم أو الهاتف أو رقم المشترك' }}
                 filters={tableFilters}
-                sorts={[{ key: 'name', label: 'الاسم' }, { key: 'joined', label: 'تاريخ الانضمام' }, { key: 'ends_on', label: 'تاريخ انتهاء العضوية' }]}
+                sorts={[{ key: 'name', label: 'الاسم' }, { key: 'joined', label: 'تاريخ الانضمام' }, { key: 'ends_on', label: 'تاريخ انتهاء الاشتراك' }]}
                 empty={showNew ? 'لا مشتركين جدد بانتظار البصمة' : 'لا مشتركين بعد'}
                 card={(m) => (
                     <button type="button" onClick={() => router.visit(route('club.members.show', m.id))} className="block w-full space-y-2 px-4 py-3 text-start">

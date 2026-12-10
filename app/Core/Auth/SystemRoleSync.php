@@ -20,6 +20,8 @@ use Illuminate\Support\Facades\DB;
  *   nutritionist   created with its definition when the club has none.
  *   manager        only the permissions new in this change (NEW) that its definition holds, so it keeps seeing the
  *                  plans, personal training and nutrition pages; nothing taken off.
+ *   cashier        the same as the manager: only NEW ones its definition holds (her own cash shift, 2026-12-09), so
+ *                  what the owner took off the till's role stays off.
  *
  * Only system roles (is_system) are touched: custom roles and each person's own permission list are left as they are.
  * Every change is written to the audit trail (the role's own role.updated / role.created with before and after, and a
@@ -27,8 +29,11 @@ use Illuminate\Support\Facades\DB;
  */
 final class SystemRoleSync
 {
-    /** The permissions introduced since the system roles were last defined (the staff shifts: 2026-12-09). */
-    public const NEW = ['plans.view', 'pt.view', 'pt.sessions', 'nutrition.view', 'nutrition.view_all', 'staff_shifts.view', 'staff_shifts.manage', 'memberships.start_date'];
+    /** The permissions introduced since the system roles were last defined (the desk's own cash shift the website's contact messages: 2026-12-09; the start date of a membership: 2026-12-10). */
+    public const NEW = ['plans.view', 'pt.view', 'pt.sessions', 'nutrition.view', 'nutrition.view_all', 'staff_shifts.view', 'staff_shifts.manage', 'cash_shifts.own', 'website.messages', 'memberships.start_date'];
+
+    /** The roles that only take the NEW permissions of their definition, never the whole of it again. */
+    private const NEW_ONLY = [SystemRoles::MANAGER, SystemRoles::CASHIER];
 
     /** What reception and the trainer never hold (the club's rule, 2026-12): kept off the stored roles by every sync. */
     private const NEVER_STAFF = [
@@ -71,7 +76,7 @@ final class SystemRoleSync
     public static function plan(string $key, array $stored, ?string $description): array
     {
         $definition = SystemRoles::definitions()[$key];
-        $wanted = $key === SystemRoles::MANAGER
+        $wanted = in_array($key, self::NEW_ONLY, true)
             ? array_values(array_intersect(self::NEW, $definition['permissions']))
             : $definition['permissions'];
         $next = array_values(array_diff(array_values(array_unique([...$stored, ...$wanted])), self::NEVER[$key] ?? []));
@@ -91,7 +96,7 @@ final class SystemRoleSync
             $result = [];
             $definitions = SystemRoles::definitions();
 
-            foreach ([SystemRoles::RECEPTION, SystemRoles::TRAINER, SystemRoles::NUTRITIONIST, SystemRoles::MANAGER] as $key) {
+            foreach ([SystemRoles::RECEPTION, SystemRoles::TRAINER, SystemRoles::NUTRITIONIST, SystemRoles::MANAGER, SystemRoles::CASHIER] as $key) {
                 $definition = $definitions[$key];
                 $role = Role::where('key', $key)->lockForUpdate()->first();
 

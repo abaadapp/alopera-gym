@@ -32,7 +32,7 @@ export const invoiceStatus: Record<string, [string, Tone]> = {
     credited: ['ملغاة بإشعار دائن', 'gray'],
 };
 
-export const invoiceType: Record<string, string> = { membership: 'عضوية', pt: 'تدريب شخصي', pos: 'مبيعات المنتجات', gift: 'هدية اشتراك', other: 'أخرى' };
+export const invoiceType: Record<string, string> = { membership: 'اشتراك', pt: 'تدريب شخصي', pos: 'مبيعات المنتجات', gift: 'هدية اشتراك', other: 'أخرى' };
 
 /** What a sale sold, by its invoice's lines (InvoiceController::CATEGORY_LABELS). */
 export const SALE_KIND_LABELS: Record<string, string> = { membership: 'اشتراكات', pt: 'تدريب شخصي', program: 'برامج', products: 'منتجات', gift: 'هدايا', other: 'أخرى' };
@@ -109,9 +109,9 @@ export const checkinReason: Record<string, string> = {
     unknown_credential: 'غير معروفة',
     member_blocked: 'الحساب موقوف',
     member_inactive: 'الحساب غير نشط',
-    no_membership: 'لا توجد عضوية',
-    membership_expired: 'العضوية منتهية',
-    membership_frozen: 'العضوية مجمّدة',
+    no_membership: 'لا يوجد اشتراك',
+    membership_expired: 'انتهى الاشتراك',
+    membership_frozen: 'الاشتراك مجمّد',
     membership_not_started: 'لم تبدأ بعد',
     classes_without_booking: 'باقة حصص بلا حجز اليوم',
     hour_pass_over: 'انتهت ساعات الباقة',

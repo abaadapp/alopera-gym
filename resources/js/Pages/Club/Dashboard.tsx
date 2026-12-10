@@ -37,7 +37,7 @@ export default function Dashboard({ kpis, expiring, today_sessions, revenue_tren
             <DashboardTiles
                 preferences={tiles}
                 tiles={{
-                    active_members: { label: 'عضويات نشطة', node: <StatCard label="عضويات نشطة" value={number(kpis.active_members)} icon={<Users className="size-5" />} href={link('memberships.view', () => route('club.memberships.index', { filter: 'active' }))} /> },
+                    active_members: { label: 'اشتراكات نشطة', node: <StatCard label="اشتراكات نشطة" value={number(kpis.active_members)} icon={<Users className="size-5" />} href={link('memberships.view', () => route('club.memberships.index', { filter: 'active' }))} /> },
                     expiring_7_days: { label: 'تنتهي خلال 7 أيام', node: <StatCard label="تنتهي خلال 7 أيام" value={number(kpis.expiring_7_days)} tone="amber" icon={<CalendarClock className="size-5" />} href={link('memberships.view', () => route('club.memberships.index', { filter: 'expiring' }))} /> },
                     expired_members: { label: 'منتهية', node: <StatCard label="منتهية" value={number(kpis.expired_members)} tone="gray" icon={<CalendarX className="size-5" />} href={link('members.view', () => route('club.members.index', { membership: 'expired' }))} /> },
                     frozen_members: { label: 'مجمّدة', node: <StatCard label="مجمّدة" value={number(kpis.frozen_members)} tone="violet" icon={<Snowflake className="size-5" />} /> },
@@ -88,7 +88,7 @@ export default function Dashboard({ kpis, expiring, today_sessions, revenue_tren
                 {expiring !== null && (
                 <Card className="lg:col-span-2" padded={false}>
                     <div className="p-5 pb-0">
-                        <CardHeader title="عضويات قريبة من الانتهاء" subtitle="تواصل معهم للتجديد" actions={can('memberships.view') ? <AllLink href={route('club.memberships.index', { filter: 'expiring' })} /> : undefined} />
+                        <CardHeader title="اشتراكات قريبة من الانتهاء" subtitle="تواصل معهم للتجديد" actions={can('memberships.view') ? <AllLink href={route('club.memberships.index', { filter: 'expiring' })} /> : undefined} />
                     </div>
                     <div className="overflow-x-auto">
                         <table className="table-base">
@@ -97,7 +97,7 @@ export default function Dashboard({ kpis, expiring, today_sessions, revenue_tren
                             </thead>
                             <tbody>
                                 {expiring.length === 0 ? (
-                                    <tr><td colSpan={4} className="px-4 py-14 text-center text-sm whitespace-normal text-[#9ca3af]">لا توجد عضويات تنتهي خلال أسبوع</td></tr>
+                                    <tr><td colSpan={4} className="px-4 py-14 text-center text-sm whitespace-normal text-[#9ca3af]">لا توجد اشتراكات تنتهي خلال أسبوع</td></tr>
                                 ) : expiring.map((m) => (
                                     <tr key={m.id}>
                                         <td><Link href={route('club.members.show', m.member_id)} className="font-medium text-[#111] hover:underline">{m.member}</Link></td>

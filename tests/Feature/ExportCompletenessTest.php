@@ -64,7 +64,7 @@ class ExportCompletenessTest extends TestCase
     /** @return list<string> member numbers in the exported file, in its order */
     private function exported(User $user, array $filters): array
     {
-        return array_column($this->csv($this->actingAs($user)->get(route('club.members.export', $filters + ['format' => 'csv'])), 'رقم العضوية'), 0);
+        return array_column($this->csv($this->actingAs($user)->get(route('club.members.export', $filters + ['format' => 'csv'])), 'رقم المشترك'), 0);
     }
 
     public function test_the_member_file_holds_exactly_the_filtered_list_across_all_its_pages(): void
@@ -93,7 +93,7 @@ class ExportCompletenessTest extends TestCase
         $this->assertSame($this->listed($owner, ['membership' => 'active', 'sort' => 'name', 'dir' => 'asc']), array_slice($this->exported($owner, ['membership' => 'active', 'sort' => 'name', 'dir' => 'asc']), 0, 25));
 
         // A search with one answer gives a file of one row: this club's member, never the other club's namesake.
-        $one = $this->csv($this->actingAs($owner)->get(route('club.members.export', ['q' => 'سلمى', 'format' => 'csv'])), 'رقم العضوية');
+        $one = $this->csv($this->actingAs($owner)->get(route('club.members.export', ['q' => 'سلمى', 'format' => 'csv'])), 'رقم المشترك');
         $this->assertCount(1, $one);
         $this->assertSame('سلمى الفريدة', $one[0][1]);
 
@@ -132,7 +132,7 @@ class ExportCompletenessTest extends TestCase
         $sheet = IOFactory::load($path)->getActiveSheet()->toArray();
         unlink($path);
 
-        $this->assertSame('رقم العضوية', $sheet[0][0]);
+        $this->assertSame('رقم المشترك', $sheet[0][0]);
         $this->assertCount(2, $sheet, 'headings and the one member the search finds');
         $this->assertSame('سلمى الفريدة', $sheet[1][1]);
     }
@@ -303,8 +303,8 @@ class ExportCompletenessTest extends TestCase
         $run = $this->payrollRun($club, 4);
 
         $cases = [
-            'الأعضاء' => [route('club.members.export'), 'رقم العضوية'],
-            'العضويات' => [route('club.memberships.export'), 'رقم العضوية'],
+            'الأعضاء' => [route('club.members.export'), 'رقم المشترك'],
+            'الاشتراكات' => [route('club.memberships.export'), 'رقم المشترك'],
             'المصروفات' => [route('club.expenses.export'), 'الرقم'],
             'الرواتب' => [route('club.payroll.export', $run), 'الموظف'],
         ];
@@ -324,7 +324,7 @@ class ExportCompletenessTest extends TestCase
 
         // Within the limit Excel is given as before.
         config(['gym.exports.xlsx_max_rows' => 5000]);
-        $this->assertSame('رقم العضوية', $this->xlsx($this->actingAs($owner)->get(route('club.memberships.export', ['format' => 'xlsx'])))->getCell('A1')->getValue());
+        $this->assertSame('رقم المشترك', $this->xlsx($this->actingAs($owner)->get(route('club.memberships.export', ['format' => 'xlsx'])))->getCell('A1')->getValue());
     }
 
     public function test_excel_cells_follow_their_columns_kind_and_a_formula_stays_text_with_no_mark_to_see(): void
@@ -410,7 +410,7 @@ class ExportCompletenessTest extends TestCase
         // An older link with ?format= on the list: to the export, its filters kept.
         $this->actingAs($owner)->get(route('club.memberships.index', ['filter' => 'active', 'format' => 'csv']))
             ->assertRedirect(route('club.memberships.export', ['filter' => 'active', 'format' => 'csv']));
-        $this->assertCount(1, $this->csv($this->actingAs($owner)->get(route('club.memberships.export', ['filter' => 'active', 'format' => 'csv'])), 'رقم العضوية'));
+        $this->assertCount(1, $this->csv($this->actingAs($owner)->get(route('club.memberships.export', ['filter' => 'active', 'format' => 'csv'])), 'رقم المشترك'));
     }
 
     public function test_receipts_and_payroll_papers_are_printed_only_with_the_print_permission(): void

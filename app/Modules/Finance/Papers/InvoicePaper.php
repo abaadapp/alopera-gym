@@ -30,7 +30,7 @@ use Illuminate\Database\Eloquent\Model;
  */
 final class InvoicePaper extends PaperBuilder
 {
-    public const TYPES = ['membership' => 'عضوية', 'pt' => 'تدريب شخصي', 'pos' => 'مبيعات المنتجات', 'gift' => 'هدية اشتراك', 'other' => 'خدمات أخرى'];
+    public const TYPES = ['membership' => 'اشتراك', 'pt' => 'تدريب شخصي', 'pos' => 'مبيعات المنتجات', 'gift' => 'هدية اشتراك', 'other' => 'خدمات أخرى'];
 
     public static function find(int $id): ?Model
     {
@@ -154,7 +154,7 @@ final class InvoicePaper extends PaperBuilder
                 match ((string) $invoice->customer_name) {
                     '' => '—', 'عميل نقدي' => $w('عميل نقدي'), default => $invoice->customer_name
                 },
-                $member?->member_no ? $w('رقم العضوية').': '.$member->member_no : null,
+                $member?->member_no ? $w('رقم المشترك').': '.$member->member_no : null,
                 ($tpl['show_phone'] ?? false) ? $invoice->customer_phone : null,
             ]]],
             'meta' => self::fields([
@@ -216,13 +216,13 @@ final class InvoicePaper extends PaperBuilder
             'issuer_caption' => 'البائع',
             'number' => $number,
             'status' => $w('مدفوعة جزئيًا'),
-            'parties' => [['caption' => 'المشترك', 'lines' => ['مشترك تجريبي', $w('رقم العضوية').': M-00042', ($tpl['show_phone'] ?? false) ? '91234567' : null]]],
+            'parties' => [['caption' => 'المشترك', 'lines' => ['مشترك تجريبي', $w('رقم المشترك').': M-00042', ($tpl['show_phone'] ?? false) ? '91234567' : null]]],
             'meta' => self::fields([
                 ['label' => 'رقم الفاتورة', 'value' => $number, 'ltr' => true],
                 ['label' => 'تاريخ الإصدار', 'value' => $start->format('Y-m-d'), 'ltr' => true],
                 ['label' => 'تاريخ الاستحقاق', 'value' => $start->copy()->addDays(7)->format('Y-m-d'), 'ltr' => true],
                 ['label' => 'شروط الدفع', 'value' => F::terms(7, $lang)],
-                ['label' => 'نوع الفاتورة', 'value' => $w('عضوية')],
+                ['label' => 'نوع الفاتورة', 'value' => $w('اشتراك')],
                 ($tpl['show_branch'] ?? false) ? ['label' => 'الفرع', 'value' => 'الفرع الرئيسي'] : null,
                 ($tpl['show_employee'] ?? false) ? ['label' => 'أصدرها', 'value' => 'موظف الاستقبال'] : null,
             ]),

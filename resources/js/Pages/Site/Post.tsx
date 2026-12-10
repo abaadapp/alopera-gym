@@ -32,7 +32,7 @@ export default function Post({ site, seo, post }: { site: SiteInfo; seo: { title
                 {offer && site.signup_enabled && (
                     <div className="mt-10 rounded-3xl bg-brand-50 p-6 text-center">
                         <p className="font-display text-xl font-semibold">{t('استفد من العرض الآن')}</p>
-                        <Link href={route('site.join')} className="mt-4 inline-block rounded-full bg-brand px-7 py-3 text-sm font-medium text-white hover:bg-brand-600">{t('اشترك الآن')}</Link>
+                        <Link href={route('site.join')} className="mt-4 inline-block rounded-full bg-brand px-7 py-3 text-sm font-medium text-white hover:bg-brand-600">{t('اشتركي الآن')}</Link>
                     </div>
                 )}
             </article>

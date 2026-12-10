@@ -59,16 +59,16 @@ const FOR_NUMBER = 'تُستلم هذه الهدية بحساب رقم جوال 
 
 describe('«إهداء هذه الباقة» on a plan card', () => {
     it('shows the gift link under the button only when it is given', () => {
-        const { rerender } = render(<PlanCard plan={plan} currency="OMR" cta={{ label: 'اشترك في هذه الباقة', href: '/join?plan=1' }} gift={{ label: 'إهداء هذه الباقة', href: '/gift/plan/1' }} />);
+        const { rerender } = render(<PlanCard plan={plan} currency="OMR" cta={{ label: 'اشتركي في هذه الباقة', href: '/join?plan=1' }} gift={{ label: 'إهداء هذه الباقة', href: '/gift/plan/1' }} />);
         const link = screen.getByText('إهداء هذه الباقة').closest('a');
         expect(link?.getAttribute('href')).toBe('/gift/plan/1');
-        expect(screen.getByText('اشترك في هذه الباقة').closest('a')?.getAttribute('href')).toBe('/join?plan=1');
+        expect(screen.getByText('اشتركي في هذه الباقة').closest('a')?.getAttribute('href')).toBe('/join?plan=1');
 
-        rerender(<PlanCard plan={plan} currency="OMR" cta={{ label: 'اشترك في هذه الباقة', href: '/join?plan=1' }} />);
+        rerender(<PlanCard plan={plan} currency="OMR" cta={{ label: 'اشتركي في هذه الباقة', href: '/join?plan=1' }} />);
         expect(screen.queryByText('إهداء هذه الباقة')).toBeNull();
 
         // null: the same empty row as its neighbours, and no link.
-        rerender(<PlanCard plan={plan} currency="OMR" cta={{ label: 'اشترك في هذه الباقة', href: '/join?plan=1' }} gift={null} />);
+        rerender(<PlanCard plan={plan} currency="OMR" cta={{ label: 'اشتركي في هذه الباقة', href: '/join?plan=1' }} gift={null} />);
         expect(screen.queryByText('إهداء هذه الباقة')).toBeNull();
     });
 });
