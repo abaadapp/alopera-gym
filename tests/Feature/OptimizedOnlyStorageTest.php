@@ -276,7 +276,7 @@ class OptimizedOnlyStorageTest extends TestCase
     {
         $owner = $this->owner($this->club);
         $first = $this->encoded($this->gd(600, 800), 'webp');
-        $this->actingAs($owner)->post(route('club.members.store'), ['full_name' => 'Huda', 'phone' => '96891112233', 'photo' => $this->upload('huda.webp', $first)])
+        $this->actingAs($owner)->post(route('club.members.store'), $this->healthForm() + ['full_name' => 'Huda', 'phone' => '96891112233', 'photo' => $this->upload('huda.webp', $first)])
             ->assertSessionHasNoErrors();
         $member = $this->asTenant($this->club, fn () => Member::query()->latest('id')->firstOrFail());
         $old = $member->photo_path;

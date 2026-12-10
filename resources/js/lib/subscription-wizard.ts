@@ -3,6 +3,8 @@
  * user back to the first step holding one — and the phone check that finds a subscriber already registered with the
  * number typed. The server checks everything again; this only guides.
  */
+import { isHealthError } from '@/lib/health';
+
 export const WIZARD_STEPS = ['المشترك', 'الباقة', 'الملخص', 'الدفع'] as const;
 
 const FIELD_STEP: Record<string, number> = {
@@ -12,16 +14,34 @@ const FIELD_STEP: Record<string, number> = {
     payment_method: 3, payment_reference: 3, method: 3, reference: 3,
 };
 
+/** The step showing this field: the health questions (health.<key>.answer…) are on the subscriber's. */
+function fieldStep(key: string): number | undefined {
+    return isHealthError(key) ? 0 : FIELD_STEP[key];
+}
+
 /** The first step holding one of these errors; an error of no field (the payment's, a closed drawer) stays on payment. */
 export function stepForErrors(errors: Record<string, unknown>): number | null {
     const keys = Object.keys(errors).filter((k) => errors[k]);
     if (keys.length === 0) return null;
-    return Math.min(...keys.map((k) => FIELD_STEP[k] ?? WIZARD_STEPS.length - 1));
+    return Math.min(...keys.map((k) => fieldStep(k) ?? WIZARD_STEPS.length - 1));
 }
 
 /** Errors no field of the page shows (a business rule's `error`, the drawer…): said at the top of the step. */
 export function looseErrors(errors: Record<string, string | undefined>): string[] {
-    return Object.entries(errors).filter(([k, v]) => v && !(k in FIELD_STEP)).map(([, v]) => v as string);
+    return Object.entries(errors).filter(([k, v]) => v && fieldStep(k) === undefined).map(([, v]) => v as string);
+}
+
+/** How this screen is paid (no cash here, 2026-12-10). */
+export type WizardMethod = 'link' | 'card' | 'bank_transfer';
+
+/** The method chosen to start with: the WhatsApp payment link while online payment works, else none yet. */
+export function defaultMethod(onlinePayments: boolean): WizardMethod | '' {
+    return onlinePayments ? 'link' : '';
+}
+
+/** The last step's button, by how it is paid: a link sends; anything else records the money now. */
+export function submitLabel(method: WizardMethod | ''): string {
+    return method === 'link' ? 'إرسال رابط الدفع' : 'تأكيد الدفع والاشتراك';
 }
 
 const OMAN = '968';

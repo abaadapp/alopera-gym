@@ -201,7 +201,7 @@ class StaffRolesTest extends TestCase
         $this->actingAs($user)->post(route('club.memberships.store', $member), ['membership_plan_id' => $plan->id])->assertForbidden();
         $this->actingAs($user)->post(route('club.pt.store', $member), ['pt_package_id' => $package->id, 'payment_method' => 'cash'])->assertForbidden();
         $this->actingAs($user)->put(route('club.members.update', $member), ['full_name' => 'X'])->assertForbidden();
-        $this->actingAs($user)->post(route('club.members.store'), ['full_name' => 'X'])->assertForbidden();
+        $this->actingAs($user)->post(route('club.members.store'), $this->healthForm() + ['full_name' => 'X'])->assertForbidden();
         $this->actingAs($user)->post(route('club.plans.store'), ['name' => 'X'])->assertForbidden();
         $this->actingAs($user)->put(route('club.pt-packages.update', $package), ['name' => 'X'])->assertForbidden();
         $this->actingAs($user)->post(route('club.checkins.store'), ['member_id' => $member->id])->assertForbidden();

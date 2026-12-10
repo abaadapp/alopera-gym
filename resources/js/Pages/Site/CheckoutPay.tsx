@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { router, useForm } from '@inertiajs/react';
-import { CheckCircle2, CreditCard, Lock, XCircle } from 'lucide-react';
+import { CheckCircle2, CreditCard, HeartPulse, Lock, XCircle } from 'lucide-react';
 import SiteLayout, { type SiteInfo } from '@/Layouts/SiteLayout';
+import HealthQuestionnaire from '@/Components/HealthQuestionnaire';
 import { Button } from '@/Components/ui';
 import { money } from '@/lib/format';
+import { healthAnswers, healthErrors, healthPayload, type HealthQuestion } from '@/lib/health';
 import { useT } from '@/lib/i18n';
 
 interface Props {
@@ -19,6 +21,55 @@ interface Props {
     start_url: string;
     /** The WhatsApp assistant's page only: where a discount code goes, and the one already applied. */
     coupon: { url: string; applied: string | null } | null;
+    /** Her health answers before paying (when her file has none, or the link was sent for a new member). */
+    health: { needed: boolean; questions: HealthQuestion[]; url: string };
+}
+
+/**
+ * Her health questions, then on to Paymob in one press: the server keeps her answers (as hers) and opens the payment.
+ * Nothing she or the club answered before is shown here: the page is opened by its address alone.
+ */
+function HealthStep({ health, busy }: { health: Props['health']; busy: boolean }) {
+    const t = useT();
+    const [answers, setAnswers] = useState(() => healthAnswers(health.questions));
+    const [local, setLocal] = useState<Record<string, string>>({});
+    const form = useForm({ health_notes: '', health_ack: false });
+    const errors = { ...local, ...(form.errors as Record<string, string>) };
+
+    const submit = (e: FormEvent) => {
+        e.preventDefault();
+        const missing = healthErrors(health.questions, answers, t);
+        if (!form.data.health_ack) missing.health_ack = t('أكّدي صحة المعلومات الصحية.');
+        setLocal(missing);
+        if (Object.keys(missing).length > 0) {
+            requestAnimationFrame(() => document.getElementById('health-step')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+            return;
+        }
+        form.transform((d) => ({ ...d, health: healthPayload(answers) }));
+        form.post(health.url, { preserveScroll: true });
+    };
+
+    return (
+        <form id="health-step" onSubmit={submit} noValidate className="scroll-mt-20 space-y-4">
+            <div>
+                <h2 className="m-0 flex items-center gap-2 text-lg font-bold"><HeartPulse className="size-5 text-[var(--site-accent)]" />{t('قبل الدفع: صحتكِ')}</h2>
+                <p className="m-0 mt-1 text-sm text-muted">{t('أسئلة قصيرة لسلامتكِ أثناء التمرين، تُحفظ بسرّية لدى النادي.')}</p>
+            </div>
+            <HealthQuestionnaire
+                tone="site"
+                t={t}
+                questions={health.questions}
+                answers={answers}
+                onChange={(a) => { setAnswers(a); setLocal((l) => Object.fromEntries(Object.entries(l).filter(([k]) => !k.startsWith('health.')))); }}
+                errors={errors}
+                notes={form.data.health_notes}
+                onNotes={(v) => form.setData('health_notes', v)}
+                ack={form.data.health_ack}
+                onAck={(v) => { form.setData('health_ack', v); setLocal(({ health_ack: _gone, ...rest }) => rest); }}
+            />
+            <Button type="submit" className="w-full rounded-full" size="lg" icon={<CreditCard />} loading={busy || form.processing}>{t('متابعة إلى الدفع')}</Button>
+        </form>
+    );
 }
 
 /** A discount code: the server opens the same plan again with it and moves the page to the new amount. */
@@ -49,7 +100,7 @@ function CouponForm({ url, applied }: { url: string; applied: string | null }) {
  * A payment link reception sent for a membership: what it pays for and how much, and one button to Paymob's secure
  * page. Nothing is sold until the money is confirmed; then the paid invoice and the activation reach her on WhatsApp.
  */
-export default function CheckoutPay({ site, seo, state, name, plan, lines, total, currency, invoice_url, start_url, coupon }: Props) {
+export default function CheckoutPay({ site, seo, state, name, plan, lines, total, currency, invoice_url, start_url, coupon, health }: Props) {
     const t = useT();
     const [busy, setBusy] = useState(false);
     const cur = currency ?? 'OMR';
@@ -61,7 +112,7 @@ export default function CheckoutPay({ site, seo, state, name, plan, lines, total
 
     return (
         <SiteLayout site={site} seoTitle={seo.title}>
-            <section className="mx-auto max-w-xl px-4 py-12">
+            <section className="mx-auto max-w-xl px-4 py-8 sm:py-12">
                 <div className="overflow-hidden rounded-[2rem] border border-line bg-white shadow-xl shadow-brand/5">
                     <div className="bg-[var(--site-ink)] px-6 py-8 text-white">
                         <p className="text-sm text-white/75">{name ? t('مرحبًا :name', { name }) : t('مرحبًا')}</p>
@@ -78,7 +129,9 @@ export default function CheckoutPay({ site, seo, state, name, plan, lines, total
                                     ))}
                                 </ul>
                                 {coupon && <CouponForm key={coupon.applied ?? ''} url={coupon.url} applied={coupon.applied} />}
-                                <Button className="w-full rounded-full" size="lg" icon={<CreditCard />} loading={busy} onClick={pay}>{t('ادفعي الآن')}</Button>
+                                {health.needed
+                                    ? <HealthStep health={health} busy={busy} />
+                                    : <Button className="w-full rounded-full" size="lg" icon={<CreditCard />} loading={busy} onClick={pay}>{t('ادفعي الآن')}</Button>}
                                 <p className="flex items-center justify-center gap-1.5 text-center text-xs text-muted"><Lock className="size-3.5" />{t('يتفعّل اشتراكك فور تأكيد الدفع، وتصلك الفاتورة على واتساب.')}</p>
                             </>
                         )}

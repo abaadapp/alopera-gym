@@ -156,7 +156,7 @@ class SiteDomainSplitTest extends TestCase
         $this->post(self::SITE.'/join', [
             'membership_plan_id' => $plan->id, 'full_name' => 'نورة الكندية', 'phone' => '9123 4567',
             'password' => 'secret-pass', 'password_confirmation' => 'secret-pass', 'accept_terms' => true, 'pay_now' => false,
-        ])->assertRedirect(self::SITE.'/portal');
+        ] + $this->healthForm('no', true))->assertRedirect(self::SITE.'/portal');
         $this->assertAuthenticated('member');
 
         $this->get(self::SITE.'/portal')->assertOk()->assertInertia(fn ($p) => $p->component('Portal/Dashboard'));

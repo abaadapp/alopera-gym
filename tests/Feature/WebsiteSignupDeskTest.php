@@ -36,7 +36,7 @@ class WebsiteSignupDeskTest extends TestCase
         return $this->post(route('site.join.store', ['club' => $club->slug]), $overrides + [
             'membership_plan_id' => $planId, 'full_name' => 'نورة الكندية', 'phone' => '9123 4567',
             'password' => 'secret-pass', 'password_confirmation' => 'secret-pass', 'accept_terms' => true, 'pay_now' => false,
-        ]);
+        ] + $this->healthForm('no', true));
     }
 
     public function test_a_signup_paying_at_the_desk_alerts_who_sells_and_waits_on_the_reception_screen_until_sold(): void

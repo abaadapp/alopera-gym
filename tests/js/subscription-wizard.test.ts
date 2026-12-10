@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultMode, looseErrors, normalizePhone, phoneReady, samePhone, stepForErrors } from '@/lib/subscription-wizard';
+import { defaultMethod, defaultMode, looseErrors, normalizePhone, phoneReady, samePhone, stepForErrors, submitLabel } from '@/lib/subscription-wizard';
 
 describe('«اشتراك جديد»: which step a refused field sends back to', () => {
     it('opens the first step holding an error', () => {
@@ -47,5 +47,24 @@ describe('new or renewal, as the member page decides it', () => {
         expect(defaultMode({ membership: null, has_memberships: false })).toBe('new');
         expect(defaultMode({ membership: null, has_memberships: true })).toBe('renewal');
         expect(defaultMode({ membership: { status: 'active' } })).toBe('renewal');
+    });
+});
+
+describe('«اشتراك جديد»: no cash, the WhatsApp link first, health on the first step', () => {
+    it('starts on the payment link while online payment works, else on nothing', () => {
+        expect(defaultMethod(true)).toBe('link');
+        expect(defaultMethod(false)).toBe('');
+    });
+
+    it('says what the last button does for each method', () => {
+        expect(submitLabel('link')).toBe('إرسال رابط الدفع');
+        expect(submitLabel('card')).toBe('تأكيد الدفع والاشتراك');
+        expect(submitLabel('')).toBe('تأكيد الدفع والاشتراك');
+    });
+
+    it('sends a refused health answer back to the subscriber step, under its question', () => {
+        expect(stepForErrors({ 'health.chronic.answer': 'أجيبي بنعم أو لا.', coupon_code: 'x' })).toBe(0);
+        expect(stepForErrors({ health: 'أجيبي عن الأسئلة الصحية.' })).toBe(0);
+        expect(looseErrors({ 'health.doctor.detail': 'x', health_notes: 'y' })).toEqual([]);
     });
 });

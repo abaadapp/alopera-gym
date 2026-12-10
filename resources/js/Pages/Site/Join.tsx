@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { Link, useForm, usePage } from '@inertiajs/react';
 import { ArrowLeft, ArrowRight, Check, CreditCard, Lock, Store } from 'lucide-react';
 import SiteLayout, { type SiteInfo } from '@/Layouts/SiteLayout';
+import HealthQuestionnaire from '@/Components/HealthQuestionnaire';
 import { Diamond, phrase, priceText } from '@/Components/Site/ui';
 import { useCurrency } from '@/hooks/useShared';
 import { cn } from '@/lib/cn';
@@ -9,6 +10,7 @@ import { currencyLabel, money } from '@/lib/format';
 import { useCarryOver } from '@/lib/carry-over';
 import { useLocale, useT } from '@/lib/i18n';
 import { planAccess, say } from '@/lib/plan-access';
+import { healthAnswers, healthErrors, healthPayload, isHealthError, type HealthQuestion } from '@/lib/health';
 import type { PlanData } from './Plans';
 import type { SiteChrome } from '@/types/site';
 
@@ -22,6 +24,8 @@ interface Props {
     /** From the WhatsApp assistant's link: the chat's number, shown and locked; `wa` is posted back with the form. */
     whatsappPhone: string | null;
     wa: string | null;
+    /** The health questionnaire (HealthQuestions): every question, and her acknowledgment. */
+    healthQuestions: HealthQuestion[];
 }
 
 /** The four steps, and which fields each one holds (a server error sends the visitor back to its step). */
@@ -64,7 +68,7 @@ function FieldRow({ label, error, hint, required, children, className }: { label
  * A bar of steps stays under the header; on phones the total and the next button stay at the bottom of the
  * screen. Nothing is sent before the last step, and the server's checks stay the only ones that count.
  */
-export default function Join({ site, seo, plans, selected, onlinePayments, payAtReception, whatsappPhone, wa }: Props) {
+export default function Join({ site, seo, plans, selected, onlinePayments, payAtReception, whatsappPhone, wa, healthQuestions }: Props) {
     const featuredTag = usePage<{ chrome?: SiteChrome }>().props.chrome?.featured_label;
     const currency = useCurrency();
     const t = useT();
@@ -85,6 +89,11 @@ export default function Join({ site, seo, plans, selected, onlinePayments, payAt
         wa: wa ?? '',
         website: '',
     });
+
+    // Her health answers stay out of the form's data, so they are never kept for the language switch.
+    const [health, setHealth] = useState(() => healthAnswers(healthQuestions));
+    const [healthNotes, setHealthNotes] = useState('');
+    const [healthAck, setHealthAck] = useState(false);
 
     // What was typed survives the language switch (never the password); a plan no longer offered is not restored.
     // The WhatsApp link's number and token come from the server, never from what was saved.
@@ -108,7 +117,7 @@ export default function Join({ site, seo, plans, selected, onlinePayments, payAt
     // The server refused something: back to the first step that holds it.
     useEffect(() => {
         const keys = Object.keys(form.errors);
-        if (keys.length) go(Math.min(...keys.map((k) => FIELD_STEP[k] ?? 0)));
+        if (keys.length) go(Math.min(...keys.map((k) => (isHealthError(k) ? 1 : FIELD_STEP[k] ?? 0))));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [form.errors]);
 
@@ -122,6 +131,8 @@ export default function Join({ site, seo, plans, selected, onlinePayments, payAt
             if (form.data.email && !/^\S+@\S+\.\S+$/.test(form.data.email)) e.email = t('البريد الإلكتروني غير صحيح.');
             if (form.data.password.length < 8) e.password = t('كلمة المرور 8 أحرف على الأقل.');
             else if (form.data.password !== form.data.password_confirmation) e.password_confirmation = t('كلمتا المرور غير متطابقتين.');
+            Object.assign(e, healthErrors(healthQuestions, health, t));
+            if (!healthAck) e.health_ack = t('أكّدي صحة المعلومات الصحية.');
         }
         if (n === 2 && !form.data.accept_terms) e.accept_terms = t('يجب الموافقة على الشروط والأحكام.');
         setLocal(e);
@@ -142,6 +153,7 @@ export default function Join({ site, seo, plans, selected, onlinePayments, payAt
         e.preventDefault();
         if (step < STEPS.length - 1) return next();
         if (![0, 1, 2].every((n) => check(n))) return;
+        form.transform((d) => ({ ...d, health: healthPayload(health), health_notes: healthNotes, health_ack: healthAck }));
         form.post(route('site.join.store'), { preserveScroll: true });
     };
 
@@ -273,6 +285,24 @@ export default function Join({ site, seo, plans, selected, onlinePayments, payAt
                                 <FieldRow label={t('تأكيد كلمة المرور')} error={errors.password_confirmation} required>
                                     <input className={cn(input, 'text-start')} type="password" dir="ltr" value={form.data.password_confirmation} onChange={(e) => set('password_confirmation', e.target.value)} autoComplete="new-password" aria-invalid={!!errors.password_confirmation} enterKeyHint="done" />
                                 </FieldRow>
+                            </div>
+                            <div className="flex flex-col gap-4 rounded-[24px] bg-white p-5 ring-1 ring-[rgba(26,22,18,0.08)] sm:p-7">
+                                <header>
+                                    <h2 className="m-0 text-xl font-bold">{t('صحتكِ')}</h2>
+                                    <p className="m-0 mt-1 text-[14px] text-[#5E5648]">{t('أسئلة قصيرة لسلامتكِ أثناء التمرين، تُحفظ بسرّية لدى النادي.')}</p>
+                                </header>
+                                <HealthQuestionnaire
+                                    tone="site"
+                                    t={t}
+                                    questions={healthQuestions}
+                                    answers={health}
+                                    onChange={(a) => { setHealth(a); setLocal((l) => Object.fromEntries(Object.entries(l).filter(([k]) => !k.startsWith('health.')))); }}
+                                    errors={errors}
+                                    notes={healthNotes}
+                                    onNotes={setHealthNotes}
+                                    ack={healthAck}
+                                    onAck={(v) => { setHealthAck(v); setLocal(({ health_ack: _gone, ...rest }) => rest); }}
+                                />
                             </div>
                             <p className="m-0 text-center text-sm text-[#5E5648]">
                                 {t('لديك حساب؟')} <Link href={route('portal.login')} className="font-semibold text-[var(--site-accent)] underline underline-offset-4">{t('سجّلي الدخول')}</Link>

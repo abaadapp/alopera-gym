@@ -24,13 +24,13 @@ class SubscriptionWizardTest extends TestCase
 {
     use BuildsClubs, RefreshDatabase;
 
-    /** @return array<string, mixed> a new subscriber paying cash for this plan */
+    /** @return array<string, mixed> a new subscriber paying by card for this plan (no cash on this screen, 2026-12-10), her health answered */
     private function newSubscriber(MembershipPlan $plan, array $overrides = []): array
     {
         return $overrides + [
             'full_name' => 'سارة الهنائية', 'phone' => '9123 4567', 'email' => 'Sara@Example.com', 'gender' => 'female',
-            'membership_plan_id' => $plan->id, 'mode' => 'new', 'payment_method' => 'cash',
-        ];
+            'membership_plan_id' => $plan->id, 'mode' => 'new', 'payment_method' => 'card', 'payment_reference' => 'POS-1',
+        ] + $this->healthForm();
     }
 
     /** @return array{0: int, 1: int, 2: int, 3: int} members, memberships, invoices, payments */
@@ -39,7 +39,7 @@ class SubscriptionWizardTest extends TestCase
         return $this->asTenant($club, fn () => [Member::count(), Membership::count(), Invoice::count(), Payment::count()]);
     }
 
-    public function test_a_new_subscriber_paying_cash_is_registered_sold_paid_and_active(): void
+    public function test_a_new_subscriber_paying_by_card_is_registered_sold_paid_and_active(): void
     {
         $club = $this->club();
         $this->fundAccounts($club);
@@ -61,7 +61,7 @@ class SubscriptionWizardTest extends TestCase
             // A first membership carries its signup fee.
             $this->assertSame('30.000', $membership->total);
             $this->assertSame(Invoice::PAID, Invoice::sole()->status);
-            $this->assertSame(['30.000', 'cash', Payment::COMPLETED], [Payment::sole()->amount, Payment::sole()->method, Payment::sole()->status]);
+            $this->assertSame(['30.000', 'card', Payment::COMPLETED], [Payment::sole()->amount, Payment::sole()->method, Payment::sole()->status]);
         });
 
         // The last step shows the sale made: the membership, her, the invoice and the receipt.
@@ -106,7 +106,7 @@ class SubscriptionWizardTest extends TestCase
         $this->fundAccounts($club);
         $plan = $this->plan($club);
 
-        $this->actingAs($this->owner($club))->post(route('club.subscriptions.store'), $this->newSubscriber($plan, ['payment_method' => 'card']))
+        $this->actingAs($this->owner($club))->post(route('club.subscriptions.store'), $this->newSubscriber($plan, ['payment_method' => 'card', 'payment_reference' => '']))
             ->assertSessionHasErrors('payment_reference');
         $this->assertSame([0, 0, 0, 0], $this->counts($club));
     }
@@ -152,7 +152,7 @@ class SubscriptionWizardTest extends TestCase
 
         $this->actingAs($trainer)->get(route('club.subscriptions.create'))->assertForbidden();
         $this->actingAs($trainer)->post(route('club.subscriptions.store'), $this->newSubscriber($plan))->assertForbidden();
-        $this->actingAs($trainer)->post(route('club.subscriptions.store'), ['member_id' => $member->id, 'membership_plan_id' => $plan->id, 'mode' => 'new', 'payment_method' => 'cash'])
+        $this->actingAs($trainer)->post(route('club.subscriptions.store'), ['member_id' => $member->id, 'membership_plan_id' => $plan->id, 'mode' => 'new', 'payment_method' => 'card', 'payment_reference' => 'POS-2'])
             ->assertForbidden();
         $this->assertSame([1, 0, 0, 0], $this->counts($club));
     }
@@ -170,7 +170,7 @@ class SubscriptionWizardTest extends TestCase
         $this->actingAs($cashier)->post(route('club.subscriptions.store'), $this->newSubscriber($plan))->assertForbidden();
         $this->assertSame([1, 0, 0, 0], $this->counts($club));
 
-        $this->actingAs($cashier)->post(route('club.subscriptions.store'), ['member_id' => $member->id, 'membership_plan_id' => $plan->id, 'mode' => 'new', 'payment_method' => 'cash'])
+        $this->actingAs($cashier)->post(route('club.subscriptions.store'), ['member_id' => $member->id, 'membership_plan_id' => $plan->id, 'mode' => 'new', 'payment_method' => 'card', 'payment_reference' => 'POS-2'])
             ->assertSessionHasNoErrors();
         $this->asTenant($club, fn () => $this->assertSame(Membership::ACTIVE, Membership::sole()->status));
     }
@@ -224,7 +224,7 @@ class SubscriptionWizardTest extends TestCase
         $owner = $this->owner($club);
         $member = $this->asTenant($club, fn () => Member::sole());
         $this->actingAs($owner)->post(route('club.branch.switch'), ['branch_id' => $salalah->id]);
-        $this->actingAs($owner)->post(route('club.subscriptions.store'), ['member_id' => $member->id, 'membership_plan_id' => $plan->id, 'mode' => 'renewal', 'payment_method' => 'cash'])
+        $this->actingAs($owner)->post(route('club.subscriptions.store'), ['member_id' => $member->id, 'membership_plan_id' => $plan->id, 'mode' => 'renewal', 'payment_method' => 'card', 'payment_reference' => 'POS-2'])
             ->assertSessionHasNoErrors();
         $this->asTenant($club, function () use ($khoud, $salalah, $member) {
             $renewal = Membership::latest('id')->first();

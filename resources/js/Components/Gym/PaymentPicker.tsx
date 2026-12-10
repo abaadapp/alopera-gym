@@ -9,7 +9,7 @@ export type SaleMethod = 'cash' | 'card' | 'bank_transfer' | 'link';
  * invoice before the money, no «بانتظار الدفع»): in cash, by card with its reference, by a transfer already seen in the
  * account (who may confirm transfers), or — paying from afar — a payment link that sells it once paid.
  */
-export default function PaymentPicker({ method, reference, onMethod, onReference, errors, allowLink = false }: {
+export default function PaymentPicker({ method, reference, onMethod, onReference, errors, allowLink = false, allowCash = true, link }: {
     method: SaleMethod | '';
     reference: string;
     onMethod: (m: SaleMethod) => void;
@@ -17,13 +17,19 @@ export default function PaymentPicker({ method, reference, onMethod, onReference
     errors: Partial<Record<'payment_method' | 'payment_reference', string>>;
     /** A payment link (memberships only, with online payment on). */
     allowLink?: boolean;
+    /** Cash (not on «اشتراك جديد», owner's decision 2026-12-10: cash stays at the till and the member's file). */
+    allowCash?: boolean;
+    /** The link's own words, and first in the list («اشتراك جديد»: «إرسال رابط الدفع بالواتساب»). */
+    link?: { label: string; hint: string; first?: boolean };
 }) {
     const can = useCan();
+    const linkOption = { key: 'link' as const, label: link?.label ?? 'رابط دفع للمشتركة', hint: link?.hint ?? 'تدفع من هاتفها، ويُفعَّل بعد الدفع.', icon: Link2 };
     const options: { key: SaleMethod; label: string; hint: string; icon: typeof Banknote }[] = [
-        { key: 'cash', label: 'نقدًا', hint: 'يُسجَّل في درج الصندوق.', icon: Banknote },
+        ...(allowLink && link?.first ? [linkOption] : []),
+        ...(allowCash ? [{ key: 'cash' as const, label: 'نقدًا', hint: 'يُسجَّل في درج الصندوق.', icon: Banknote }] : []),
         { key: 'card', label: 'بطاقة (الشبكة)', hint: 'مع رقم العملية من الجهاز.', icon: CreditCard },
         ...(can('payments.confirm') ? [{ key: 'bank_transfer' as const, label: 'تحويل بنكي', hint: 'بعد رؤية المبلغ في الحساب.', icon: Landmark }] : []),
-        ...(allowLink ? [{ key: 'link' as const, label: 'رابط دفع للمشتركة', hint: 'تدفع من هاتفها، ويُفعَّل بعد الدفع.', icon: Link2 }] : []),
+        ...(allowLink && !link?.first ? [linkOption] : []),
     ];
 
     return (
