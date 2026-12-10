@@ -105,7 +105,8 @@ final class SystemRoles
             self::TRAINER => [
                 'name' => 'المدرب',
                 'description' => 'عرض فقط: المشتركين والاشتراكات والباقات والحصص وجداولها، وجلساته واشتراكاته في التدريب الشخصي، وتسجيل حضور مشتركيه.',
-                'permissions' => ['members.view', 'memberships.view', 'plans.view', 'classes.view', 'pt.view', 'attendance.mark'],
+                // Her trainees' training files (2026-12-10): their questionnaire, measurements, program and session log.
+                'permissions' => ['members.view', 'memberships.view', 'plans.view', 'classes.view', 'pt.view', 'attendance.mark', 'training.files'],
                 'home' => 'club.trainer',
             ],
             self::NUTRITIONIST => [

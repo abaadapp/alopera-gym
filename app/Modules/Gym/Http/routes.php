@@ -32,6 +32,8 @@ use App\Modules\Gym\Http\Controllers\StaffAttendanceController;
 use App\Modules\Gym\Http\Controllers\SubscriptionWizardController;
 use App\Modules\Gym\Http\Controllers\TrainerController;
 use App\Modules\Gym\Http\Controllers\TrainerPanelController;
+use App\Modules\Gym\Http\Controllers\TrainingController;
+use App\Modules\Gym\Http\Controllers\TrainingFileController;
 use Illuminate\Support\Facades\Route;
 
 // ─── Role home screens ─────────────────────────────────────────────────
@@ -167,6 +169,17 @@ Route::get('/nutrition/plans/{plan}/print', [NutritionFileController::class, 'pr
 Route::get('/nutrition/sessions/{ptSession}', [NutritionVisitController::class, 'create'])->middleware('can:nutrition.access')->name('nutrition.visit.create');
 Route::post('/nutrition/sessions/{ptSession}', [NutritionVisitController::class, 'store'])->middleware('can:nutrition.access')->name('nutrition.visit.store');
 Route::post('/nutrition/{subscription}/sessions', [NutritionVisitController::class, 'book'])->whereNumber('subscription')->middleware('can:nutrition.access')->name('nutrition.book');
+
+// ─── Training files ────────────────────────────────────────────────────
+// The trainer's trainees (training.files: the members of her own training packages) or every member (view_all),
+// scoped by TrainingAccess; a member outside it is 404. Every write and the print check it again.
+Route::get('/training', [TrainingController::class, 'index'])->middleware('can:training.access')->name('training.index');
+Route::get('/training/members/{member}', [TrainingController::class, 'show'])->whereNumber('member')->middleware('can:training.access')->name('training.show');
+Route::put('/training/members/{member}/profile', [TrainingFileController::class, 'saveProfile'])->whereNumber('member')->middleware('can:training.access')->name('training.profile');
+Route::post('/training/members/{member}/measurements', [TrainingFileController::class, 'storeMeasurement'])->whereNumber('member')->middleware('can:training.access')->name('training.measurements.store');
+Route::post('/training/members/{member}/programs', [TrainingFileController::class, 'storeProgram'])->whereNumber('member')->middleware('can:training.access')->name('training.programs.store');
+Route::post('/training/members/{member}/logs', [TrainingFileController::class, 'storeLog'])->whereNumber('member')->middleware('can:training.access')->name('training.logs.store');
+Route::get('/training/programs/{program}/print', [TrainingFileController::class, 'printProgram'])->whereNumber('program')->middleware('can:training.access')->name('training.programs.print');
 
 // ─── Access ────────────────────────────────────────────────────────────
 Route::get('/checkins', [CheckInController::class, 'index'])->middleware('can:checkin.view')->name('checkins.index');

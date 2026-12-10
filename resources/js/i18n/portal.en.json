@@ -159,5 +159,17 @@
     "العضل (كجم)": "Muscle (kg)",
     "الخصر (سم)": "Waist (cm)",
     "الورك (سم)": "Hips (cm)",
-    "مؤشر كتلة الجسم": "BMI"
+    "مؤشر كتلة الجسم": "BMI",
+    "برنامجي التدريبي": "My training program",
+    "جلسة التدريب القادمة": "Next training session",
+    "يبدأ من": "Starts on",
+    "يكتب مدربك برنامجك بعد أول جلسة، ويظهر هنا.": "Your trainer writes your program after your first session, and it shows here.",
+    "الصدر (سم)": "Chest (cm)",
+    "الذراع (سم)": "Arm (cm)",
+    "الفخذ (سم)": "Thigh (cm)",
+    "نبض الراحة": "Resting heart rate",
+    "الضغط": "Push-ups",
+    "البلانك (ث)": "Plank (s)",
+    "السكوات": "Squats",
+    "الكارديو (د)": "Cardio (min)"
 }

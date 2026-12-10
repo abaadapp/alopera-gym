@@ -62,4 +62,10 @@ class PtSession extends Model implements BranchOwned
     {
         return $this->hasOne(NutritionVisit::class, 'pt_session_id');
     }
+
+    /** The training log recorded on this private session (ملف التدريب), when one was. */
+    public function trainingLog(): HasOne
+    {
+        return $this->hasOne(TrainingLog::class, 'pt_session_id');
+    }
 }

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNo
 import QRCode from 'react-qr-code';
 import {
     AlertTriangle, CalendarPlus, CreditCard, Download, FileText, HeartPulse, KeyRound, MessageCircle, MoreVertical, Pencil, Phone, Plus, QrCode, RefreshCw,
-    Send, ShieldCheck, Snowflake, Trash2, UserRound, Wallet, Repeat, Play, Ban, Fingerprint, Copy, Link2,
+    Send, ShieldCheck, Snowflake, Trash2, UserRound, Wallet, Repeat, Play, Ban, Fingerprint, Copy, Link2, Dumbbell,
 } from 'lucide-react';
 import PaymentPicker, { paymentNote, type SaleMethod } from '@/Components/Gym/PaymentPicker';
 import { QuoteBox, useQuote } from '@/Components/Gym/Quote';
@@ -156,6 +156,8 @@ interface Props {
     trainers: TeamOption[];
     templates: { key: string; name: string; body: string }[];
     onlinePayments: boolean;
+    /** «ملف التدريب»: her trainer (a trainee of hers) or whoever sees every training file opens it. */
+    trainingFile: boolean;
     /** A membership sent to pay from afar and not paid yet: nothing is sold or owed until she pays. */
     paymentLink: { id: number; channel: string; plan: string | null; amount: string; url: string | null; created_at: string } | null;
 }
@@ -252,6 +254,7 @@ export default function MemberShow(props: Props) {
                 actions={
                     <>
                         <Button variant="outline" href={whatsappUrl(member.phone)} external icon={<MessageCircle />}>واتساب</Button>
+                        {props.trainingFile && <Button variant="outline" href={route('club.training.show', member.id)} icon={<Dumbbell />}>ملف التدريب</Button>}
                         {can('invoices.view') && <Button variant="outline" href={route('club.reports.show', { report: 'member-statement', member_id: member.id, range: 'year' })} icon={<FileText />}>كشف الحساب</Button>}
                         {can('memberships.sell') && member.status !== 'blocked' && (
                             <Button icon={<CalendarPlus />} onClick={() => setSellOpen(true)}>{memberships.length > 0 ? 'تجديد / بيع اشتراك' : 'بيع اشتراك'}</Button>
