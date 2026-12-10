@@ -132,9 +132,9 @@ class BranchIsolationTest extends TestCase
         $reception = $this->staff($club, 'reception', ['branch_id' => $khoud->id]);
 
         // A member form cannot name another branch; left empty, the member joins the user's branch.
-        $this->actingAs($reception)->post(route('club.members.store'), ['full_name' => 'عضو جديد', 'phone' => '96891112233', 'branch_id' => $salalah->id])
+        $this->actingAs($reception)->post(route('club.members.store'), $this->healthForm() + ['full_name' => 'عضو جديد', 'phone' => '96891112233', 'branch_id' => $salalah->id])
             ->assertSessionHasErrors('branch_id');
-        $this->actingAs($reception)->post(route('club.members.store'), ['full_name' => 'عضو جديد', 'phone' => '96891112233'])->assertSessionHasNoErrors();
+        $this->actingAs($reception)->post(route('club.members.store'), $this->healthForm() + ['full_name' => 'عضو جديد', 'phone' => '96891112233'])->assertSessionHasNoErrors();
         $this->assertSame($khoud->id, (int) $this->asTenant($club, fn () => Member::where('full_name', 'عضو جديد')->value('branch_id')));
 
         // The member record is one per club: Al Khoud's reception serves a Salalah member, and the visit is Al Khoud's.

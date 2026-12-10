@@ -29,7 +29,21 @@ class MembershipCheckout extends Model
 
     protected function casts(): array
     {
-        return ['completed_at' => 'datetime', 'options' => 'array'];
+        return ['completed_at' => 'datetime', 'options' => 'array', 'health_required' => 'boolean', 'health_confirmed_at' => 'datetime'];
+    }
+
+    /**
+     * Does her page ask her health answers before paying? While it may still be paid: when she has none on her file, or
+     * when the link was sent for a new member from «اشتراك جديد» (reception answered for her; she confirms them
+     * herself) — until she has answered on it.
+     */
+    public function needsHealth(?Member $member): bool
+    {
+        if ($this->status !== self::OPEN || $this->health_confirmed_at !== null) {
+            return false;
+        }
+
+        return $this->health_required || ! is_array($member?->health_answers) || $member->health_answers === [];
     }
 
     public function member(): BelongsTo

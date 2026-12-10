@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { router, useForm } from '@inertiajs/react';
-import { ArrowLeft, ArrowRight, Check, CircleCheckBig, FileText, Fingerprint, Lock, Plus, Search, UserPlus, UserRound, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, CircleCheckBig, Copy, FileText, Fingerprint, HeartPulse, Link2, Lock, MessageCircle, Plus, Search, Send, UserPlus, UserRound, X } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
+import HealthQuestionnaire from '@/Components/HealthQuestionnaire';
 import PaymentPicker, { paymentNote, type SaleMethod } from '@/Components/Gym/PaymentPicker';
 import PrintButton from '@/Components/Printing/PrintButton';
 import { clientKey } from '@/Components/Inventory/parts';
 import { BackLink, Badge, Button, Card, ChoiceCard, Field, Input, MemberPicker, Notice, PageHeader, Select, SummaryRow, type MemberHit } from '@/Components/ui';
 import { useCan, useCurrency } from '@/hooks/useShared';
 import { cn } from '@/lib/cn';
-import { date, money } from '@/lib/format';
+import { date, money, whatsappUrl } from '@/lib/format';
+import { anyAnswered, anyYes, healthAnswers, healthErrors, healthPayload, type HealthAnswers, type HealthQuestion } from '@/lib/health';
 import { label, membershipStatus } from '@/lib/labels';
 import { planAccess } from '@/lib/plan-access';
-import { defaultMode, looseErrors, normalizePhone, phoneReady, samePhone, stepForErrors, WIZARD_STEPS } from '@/lib/subscription-wizard';
+import { defaultMethod, defaultMode, looseErrors, normalizePhone, phoneReady, samePhone, stepForErrors, submitLabel, WIZARD_STEPS } from '@/lib/subscription-wizard';
 
 interface Plan {
     id: number;
@@ -51,26 +53,53 @@ interface Quote {
     ends_on: string;
 }
 
+/** A payment link just sent (SubscriptionWizardController::linkSent). */
+interface LinkSent {
+    id: number;
+    status: 'open' | 'completed' | 'abandoned';
+    member: { id: number; full_name: string; member_no: string; phone: string };
+    plan: string | null;
+    amount: string | null;
+    url: string | null;
+    membership_id: number | null;
+    whatsapp: { sent: boolean; why: string | null };
+}
+
 interface Props {
     plans: Plan[];
     earliestStart: string;
     today: string;
     done: Done | null;
+    /** Online payment works: the WhatsApp payment link is offered (first). */
+    onlinePayments: boolean;
+    healthQuestions: HealthQuestion[];
+    linkSent: LinkSent | null;
+}
+
+/** A registered subscriber's saved health answers (club.members.health). */
+interface SavedHealth {
+    answers: Record<string, { answer: string; detail: string | null }> | null;
+    notes: string | null;
+    answered_at: string | null;
+    source_label: string | null;
 }
 
 /**
- * «اشتراك جديد»: a subscriber (found, or typed in), a plan, the summary and the payment, in four steps — as the
- * website's sign-up (Pages/Site/Join.tsx), in the panel's look. Nothing is sent before the last step; then the server
- * registers the subscriber, sells the plan and records the whole payment in one go, or does none of it (a refused
- * field sends the user back to the step holding it). The fifth screen is the sale made.
+ * «اشتراك جديد»: a subscriber (found, or typed in) with her health answers, a plan, the summary and the payment, in
+ * four steps — as the website's sign-up (Pages/Site/Join.tsx), in the panel's look. Nothing is sent before the last
+ * step; then the server registers the subscriber and either sells the plan and records the whole payment (card or
+ * transfer) in one go, or sends her the payment link on WhatsApp and sells nothing until she pays; or does none of it
+ * (a refused field sends the user back to the step holding it). No cash here (owner's decision, 2026-12-10). The fifth
+ * screen is the sale made, or the link sent.
  */
-export default function Create({ plans, earliestStart, today, done }: Props) {
+export default function Create({ plans, earliestStart, today, done, onlinePayments, healthQuestions, linkSent }: Props) {
     if (done) return <DoneView done={done} />;
+    if (linkSent) return <LinkSentView link={linkSent} />;
 
-    return <Wizard plans={plans} earliestStart={earliestStart} today={today} />;
+    return <Wizard plans={plans} earliestStart={earliestStart} today={today} onlinePayments={onlinePayments} healthQuestions={healthQuestions} />;
 }
 
-function Wizard({ plans, earliestStart, today }: Omit<Props, 'done'>) {
+function Wizard({ plans, earliestStart, today, onlinePayments, healthQuestions }: Omit<Props, 'done' | 'linkSent'>) {
     const can = useCan();
     const currency = useCurrency();
     const canPick = can('members.view');
@@ -94,10 +123,26 @@ function Wizard({ plans, earliestStart, today }: Omit<Props, 'done'>) {
         coupon_code: '',
         discount: '',
         notes: '',
-        payment_method: '' as SaleMethod | '',
+        // The WhatsApp payment link first while online payment works; never cash on this screen.
+        payment_method: defaultMethod(onlinePayments) as SaleMethod | '',
         payment_reference: '',
         client_key: clientKey(),
     });
+    // Her health answers: typed for a new subscriber (required), loaded for a registered one (changed only by who may
+    // edit members, and sent only if changed). Kept apart, so switching between the two loses neither.
+    const [typed, setTyped] = useState<{ answers: HealthAnswers; notes: string }>(() => ({ answers: healthAnswers(healthQuestions), notes: '' }));
+    const [hers, setHers] = useState<{ answers: HealthAnswers; notes: string; changed: boolean }>(() => ({ answers: healthAnswers(healthQuestions), notes: '', changed: false }));
+    const saved = useSavedHealth(who === 'existing' ? picked?.id ?? null : null);
+    useEffect(() => {
+        setHers({ answers: healthAnswers(healthQuestions, saved.data?.answers), notes: saved.data?.notes ?? '', changed: false });
+    }, [saved.data, healthQuestions]);
+    const health = who === 'new' ? typed : hers;
+    const editHealth = (patch: { answers?: HealthAnswers; notes?: string }) => {
+        if (who === 'new') setTyped((h) => ({ ...h, ...patch }));
+        else setHers((h) => ({ ...h, ...patch, changed: true }));
+        setLocal((l) => Object.fromEntries(Object.entries(l).filter(([k]) => !k.startsWith('health'))));
+    };
+    const sendsHealth = who === 'new' || (hers.changed && canCreate && anyAnswered(hers.answers));
     const errors = { ...(form.errors as Record<string, string | undefined>), ...local };
     const plan = useMemo(() => plans.find((p) => String(p.id) === form.data.membership_plan_id) ?? null, [plans, form.data.membership_plan_id]);
     const existing = who === 'existing' ? picked : null;
@@ -148,6 +193,8 @@ function Wizard({ plans, earliestStart, today }: Omit<Props, 'done'>) {
                 else if (duplicate) e.phone = 'هذا الرقم مسجّل لمشترك آخر: اختره بدل تسجيل مشترك جديد.';
                 if (form.data.email && !/^\S+@\S+\.\S+$/.test(form.data.email)) e.email = 'البريد الإلكتروني غير صحيح.';
             }
+            // Every health question for a new subscriber; for a registered one, all of them once any was changed.
+            if (sendsHealth) Object.assign(e, healthErrors(healthQuestions, health.answers));
         }
         if (n === 1) {
             if (!plan) e.membership_plan_id = 'اختر الباقة.';
@@ -158,7 +205,8 @@ function Wizard({ plans, earliestStart, today }: Omit<Props, 'done'>) {
             if (quote?.discount_error) e.discount = quote.discount_error;
         }
         if (n === 3) {
-            if (!form.data.payment_method) e.payment_method = 'اختر طريقة الدفع.';
+            if (!form.data.payment_method) e.payment_method = 'اختاري طريقة الدفع.';
+            if (form.data.payment_method === 'link' && !onlinePayments) e.payment_method = 'الدفع الإلكتروني غير مفعّل، فلا يُرسل رابط دفع.';
             if (form.data.payment_method === 'card' && !form.data.payment_reference.trim()) e.payment_reference = 'أدخل رقم العملية من جهاز الشبكة.';
         }
         setLocal(e);
@@ -174,9 +222,10 @@ function Wizard({ plans, earliestStart, today }: Omit<Props, 'done'>) {
         if (![0, 1, 2, 3].every((n) => check(n))) return;
         form.transform((d) => {
             const { full_name, phone, email, gender, date_of_birth, national_id, ...sale } = d;
-            const payload = existing ? { ...sale, member_id: existing.id } : { ...sale, mode: 'new', full_name, phone, email, gender, date_of_birth, national_id };
+            const base = existing ? { ...sale, member_id: existing.id } : { ...sale, mode: 'new', full_name, phone, email, gender, date_of_birth, national_id };
+            const payload: Record<string, unknown> = sendsHealth ? { ...base, health: healthPayload(health.answers), health_notes: health.notes } : base;
             if (!can('plans.manage')) payload.discount = '';
-            return payload;
+            return payload as typeof d;
         });
         // A refused sale keeps its key: nothing was recorded, so the corrected form may be sent with it again.
         form.post(route('club.subscriptions.store'), { preserveScroll: true, preserveState: 'errors' });
@@ -194,7 +243,7 @@ function Wizard({ plans, earliestStart, today }: Omit<Props, 'done'>) {
                 <PageHeader
                     back={canPick ? <BackLink href={route('club.members.index')}>المشتركين</BackLink> : undefined}
                     title="اشتراك جديد"
-                    subtitle="المشترك، ثم الباقة، ثم الملخص والدفع. لا يُسجَّل شيء قبل تأكيد الدفع، ويُفعَّل الاشتراك فورًا."
+                    subtitle="المشتركة وأسئلتها الصحية، ثم الباقة، ثم الملخص والدفع: رابط دفع بالواتساب، أو بطاقة أو تحويل. لا يُفعَّل الاشتراك قبل الدفع."
                 />
 
                 <StepBar step={step} onGo={go} />
@@ -259,6 +308,35 @@ function Wizard({ plans, earliestStart, today }: Omit<Props, 'done'>) {
                                         <Input dir="ltr" value={form.data.national_id} onChange={(e) => set('national_id', e.target.value)} autoComplete="off" />
                                     </Field>
                                 </div>
+                            )}
+                        </Card>
+                    )}
+
+                    {step === 0 && (who === 'new' || picked) && (
+                        <Card className="space-y-3">
+                            <div>
+                                <p className="flex items-center gap-2 text-[15px] font-bold text-ink"><HeartPulse className="size-4 text-[#6d28d9]" />الأسئلة الصحية</p>
+                                <p className="mt-0.5 text-[12px] leading-5 text-[#6b7280]">
+                                    {who === 'new'
+                                        ? 'اسألي المشتركة وأجيبي عنها: كل سؤال مطلوب. تُحفظ مشفّرة في ملفها.'
+                                        : saved.loading ? 'جارٍ تحميل إجاباتها…'
+                                        : saved.data?.answered_at ? <>إجاباتها المحفوظة ({saved.data.source_label ?? '—'} · <span className="num">{saved.data.answered_at}</span>).{canCreate ? ' عدّليها إن تغيّر شيء.' : ''}</>
+                                        : canCreate ? 'لم تُجب بعد. أجيبي عنها الآن إن أمكن، وإلا سألها رابط الدفع قبل أن تدفع.' : 'لم تُجب بعد.'}
+                                </p>
+                            </div>
+                            {who === 'existing' && !canCreate && saved.data?.answers && anyYes(saved.data.answers) && (
+                                <Notice tone="amber" icon={<HeartPulse />}>في إجاباتها «نعم»: راجعي ملفها قبل التمرين.</Notice>
+                            )}
+                            {(who === 'new' || canCreate || saved.data?.answers) && !saved.loading && (
+                                <HealthQuestionnaire
+                                    questions={healthQuestions}
+                                    answers={health.answers}
+                                    onChange={(answers) => editHealth({ answers })}
+                                    errors={errors}
+                                    notes={health.notes}
+                                    onNotes={(notes) => editHealth({ notes })}
+                                    readOnly={who === 'existing' && !canCreate}
+                                />
                             )}
                         </Card>
                     )}
@@ -337,7 +415,7 @@ function Wizard({ plans, earliestStart, today }: Omit<Props, 'done'>) {
                                 </Field>
                             </Card>
                             <div className="md:col-span-2">
-                                <Totals quote={quote} loading={loading} />
+                                <Totals quote={quote} loading={loading} link={form.data.payment_method === 'link'} />
                             </div>
                         </div>
                     )}
@@ -351,11 +429,19 @@ function Wizard({ plans, earliestStart, today }: Omit<Props, 'done'>) {
                                     onMethod={(m) => set('payment_method', m)}
                                     onReference={(v) => set('payment_reference', v)}
                                     errors={{ payment_method: errors.payment_method ?? errors.method, payment_reference: errors.payment_reference ?? errors.reference }}
+                                    allowCash={false}
+                                    allowLink={onlinePayments}
+                                    link={{ label: 'إرسال رابط الدفع بالواتساب', hint: 'تصلها رسالة من رقم النادي فيها رابط الدفع، ويُفعَّل الاشتراك بعد دفعها.', first: true }}
                                 />
-                                <p className="mt-3 text-[12px] leading-6 text-[#6b7280]">{paymentNote(form.data.payment_method || 'cash')}</p>
+                                {!onlinePayments && (
+                                    <p className="mt-3 text-[12px] leading-6 text-[#92400e]">رابط الدفع بالواتساب غير متاح الآن: الدفع الإلكتروني (Paymob) غير مفعّل. النقد من نقطة البيع أو ملف المشتركة.</p>
+                                )}
+                                <p className="mt-3 text-[12px] leading-6 text-[#6b7280]">{form.data.payment_method === 'link'
+                                    ? 'لا يُسجَّل اشتراك ولا فاتورة الآن: يُرسل الرابط إلى واتساب المشتركة، وعند دفعها تُصدر الفاتورة مدفوعة ويُفعَّل الاشتراك تلقائيًا.'
+                                    : paymentNote(form.data.payment_method)}</p>
                             </Card>
                             <div className="md:col-span-2">
-                                <Totals quote={quote} loading={loading} />
+                                <Totals quote={quote} loading={loading} link={form.data.payment_method === 'link'} />
                             </div>
                         </div>
                     )}
@@ -373,7 +459,9 @@ function Wizard({ plans, earliestStart, today }: Omit<Props, 'done'>) {
                                 </span>
                             )}
                             <Button type="submit" size="lg" loading={form.processing} disabled={step === 1 && plans.length === 0} className="ms-auto min-w-0 flex-1 sm:max-w-xs">
-                                {last ? <>تأكيد الدفع والاشتراك <Lock className="size-4 max-sm:hidden" /></> : <>التالي <ArrowLeft className="size-4" /></>}
+                                {last
+                                    ? <>{submitLabel(form.data.payment_method as 'link' | 'card' | 'bank_transfer' | '')} {form.data.payment_method === 'link' ? <Send className="size-4 max-sm:hidden" /> : <Lock className="size-4 max-sm:hidden" />}</>
+                                    : <>التالي <ArrowLeft className="size-4" /></>}
                             </Button>
                         </div>
                     </div>
@@ -475,7 +563,7 @@ function SummaryBlock({ title, onEdit, children }: { title: string; onEdit: () =
 }
 
 /** The price as the sale will make it (MembershipController::quote): the plan, a first one's signup fee, the discounts, VAT. */
-function Totals({ quote, loading }: { quote: Quote | null; loading: boolean }) {
+function Totals({ quote, loading, link = false }: { quote: Quote | null; loading: boolean; link?: boolean }) {
     const currency = useCurrency();
     return (
         <Card className="space-y-1">
@@ -493,7 +581,8 @@ function Totals({ quote, loading }: { quote: Quote | null; loading: boolean }) {
                             <SummaryRow label={<>ضريبة القيمة المضافة (<span className="num">{quote.vat_rate}%</span>)</>} value={money(quote.tax ?? 0, currency)} />
                         </>
                     )}
-                    <SummaryRow label="المطلوب دفعه" value={money(quote.due ?? quote.total, currency)} strong />
+                    <SummaryRow label={link ? 'مبلغ رابط الدفع' : 'المطلوب دفعه'} value={money(quote.due ?? quote.total, currency)} strong />
+                    {link && <p className="pt-1 text-[12px] leading-5 text-[#6b7280]">تدفعه المشتركة من الرابط؛ لا يُسجَّل شيء قبل دفعها.</p>}
                 </>
             )}
         </Card>
@@ -612,4 +701,78 @@ function useQuote(params: { member_id: number | null; membership_plan_id: string
     }, [member_id, membership_plan_id, coupon_code, discount, starts_on]);
 
     return { quote, loading };
+}
+
+/** A registered subscriber's saved health answers, once she is picked (club.members.health). */
+function useSavedHealth(memberId: number | null): { data: SavedHealth | null; loading: boolean } {
+    const [state, setState] = useState<{ data: SavedHealth | null; loading: boolean }>({ data: null, loading: false });
+    useEffect(() => {
+        if (!memberId) {
+            setState({ data: null, loading: false });
+            return;
+        }
+        const controller = new AbortController();
+        setState({ data: null, loading: true });
+        fetch(route('club.members.health', memberId), { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal: controller.signal })
+            .then(async (res) => setState({ data: res.ok ? ((await res.json()) as SavedHealth) : null, loading: false }))
+            .catch(() => { /* aborted */ });
+        return () => controller.abort();
+    }, [memberId]);
+    return state;
+}
+
+/**
+ * The payment link sent: to whom, for what and how much; whether WhatsApp took it (and why not, with her number's
+ * own WhatsApp to send it from this phone); the link to copy. Nothing is sold until she pays.
+ */
+function LinkSentView({ link }: { link: LinkSent }) {
+    const can = useCan();
+    const currency = useCurrency();
+    const [copied, setCopied] = useState(false);
+    const first = link.member.full_name.trim().split(' ')[0];
+    const text = link.url ? `مرحبًا ${first}، رابط دفع اشتراكك${link.plan ? ` في باقة ${link.plan}` : ''}${link.amount ? ` بمبلغ ${money(link.amount, currency)}` : ''}: ${link.url} — يتفعّل اشتراكك فور الدفع.` : '';
+    const paid = link.status === 'completed';
+    return (
+        <ClubLayout title="رابط الدفع">
+            <div className="mx-auto max-w-2xl py-4">
+                <Card className="text-center">
+                    <span className={cn('mx-auto grid size-14 place-items-center rounded-full', paid ? 'bg-emerald-50 text-emerald-600' : 'bg-blue-50 text-blue-600')}>
+                        {paid ? <CircleCheckBig className="size-8" /> : <Link2 className="size-7" />}
+                    </span>
+                    <h1 className="mt-3 text-xl font-bold text-ink">
+                        {paid ? 'دفعت المشتركة وفُعّل الاشتراك' : link.status === 'abandoned' ? 'أُلغي رابط الدفع' : link.whatsapp.sent ? 'أُرسل رابط الدفع بالواتساب' : 'أُنشئ رابط الدفع'}
+                    </h1>
+                    <p className="mt-1 text-[13px] text-[#6b7280]">
+                        <b className="text-ink">{link.member.full_name}</b> · <span className="num">{link.member.member_no}</span>
+                    </p>
+                    <div className="mx-auto mt-5 max-w-sm space-y-0 text-start">
+                        {link.plan && <SummaryRow label="الباقة" value={link.plan} />}
+                        {link.amount && <SummaryRow label="المبلغ" value={money(link.amount, currency)} strong />}
+                    </div>
+                    {link.status === 'open' && (
+                        <div className="mx-auto mt-5 max-w-md space-y-3 text-start">
+                            {link.whatsapp.sent ? (
+                                <Notice tone="green" icon={<MessageCircle />}>أُرسل الرابط إلى واتسابها من رقم النادي. لا يُباع شيء قبل الدفع: تُصدر الفاتورة ويُفعَّل الاشتراك تلقائيًا عند دفعها، وتجيب عن أسئلتها الصحية قبل الدفع إن لزم.</Notice>
+                            ) : (
+                                <Notice tone="amber" icon={<MessageCircle />}>{link.whatsapp.why} أرسليه لها من جوالك بالزر أدناه.</Notice>
+                            )}
+                            {link.url && <p dir="ltr" className="truncate rounded-lg bg-[#f5f5f5] px-3 py-2 text-[12px] text-[#1d4ed8]">{link.url}</p>}
+                        </div>
+                    )}
+                    <div className="mt-6 flex flex-wrap justify-center gap-2">
+                        {link.url && (
+                            <>
+                                <Button variant="outline" icon={<Copy className="size-4" />} onClick={() => { void navigator.clipboard?.writeText(link.url!); setCopied(true); }}>{copied ? 'تم النسخ' : 'نسخ الرابط'}</Button>
+                                <Button variant="outline" href={whatsappUrl(link.member.phone, text)} external icon={<MessageCircle className="size-4" />}>{link.whatsapp.sent ? 'إرسال من جوالي' : 'إرسال عبر واتساب'}</Button>
+                            </>
+                        )}
+                        {can('members.view') && (
+                            <Button variant="outline" href={route('club.members.show', link.member.id)} icon={<UserRound className="size-4" />}>ملف المشترك</Button>
+                        )}
+                        <Button onClick={() => router.visit(route('club.subscriptions.create'))} icon={<Plus className="size-4" />}>اشتراك جديد</Button>
+                    </div>
+                </Card>
+            </div>
+        </ClubLayout>
+    );
 }

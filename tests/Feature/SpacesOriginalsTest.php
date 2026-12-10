@@ -181,7 +181,7 @@ class SpacesOriginalsTest extends TestCase
 
         $this->assertFalse(SpacesOriginals::enabled());
         $this->actingAs($this->owner($club))->postJson(route('club.members.uploads'), $this->describe('x'))->assertNotFound();
-        $this->post(route('club.members.store'), ['full_name' => 'Noor', 'phone' => '96891112233', 'photo' => UploadedFile::fake()->image('p.jpg', 300, 200)])->assertSessionHasNoErrors();
+        $this->post(route('club.members.store'), $this->healthForm() + ['full_name' => 'Noor', 'phone' => '96891112233', 'photo' => UploadedFile::fake()->image('p.jpg', 300, 200)])->assertSessionHasNoErrors();
 
         Http::assertNothingSent();
         $path = $this->asTenant($club, fn () => Member::firstOrFail()->photo_path);
@@ -236,7 +236,7 @@ class SpacesOriginalsTest extends TestCase
         // The ticket names one file, other bytes are put: the bucket's own MD5 of what it stored gives them away.
         $ticket = $this->postJson(route('club.members.uploads'), $this->describe($claimed))->assertOk()->json();
         Http::withHeaders($ticket['headers'])->withBody($sent, 'image/jpeg')->put($ticket['url'])->throw();
-        $this->post(route('club.members.store'), $form($ticket['ticket']))->assertSessionHasErrors('photo');
+        $this->post(route('club.members.store'), $this->healthForm() + $form($ticket['ticket']))->assertSessionHasErrors('photo');
         $this->assertSame(0, $this->asTenant($club, fn () => Member::count()));
         $this->assertSame([], array_values(array_filter(array_keys($this->bucket), fn ($k) => str_starts_with($k, 'tenants/'))), 'nothing kept');
 
@@ -247,7 +247,7 @@ class SpacesOriginalsTest extends TestCase
         $this->assertFalse(Http::withHeaders($ticket['headers'])->withBody($claimed, 'image/jpeg')->put($ticket['url'])->successful(), 'the bucket refuses it');
 
         // And the true file goes through, its checksum reported and matched.
-        $this->post(route('club.members.store'), $form($this->browserPuts('club.members.uploads', $claimed, 'a.jpg', 'image/jpeg')))->assertSessionHasNoErrors();
+        $this->post(route('club.members.store'), $this->healthForm() + $form($this->browserPuts('club.members.uploads', $claimed, 'a.jpg', 'image/jpeg')))->assertSessionHasNoErrors();
         $original = ImageStore::parse($this->asTenant($club, fn () => Member::firstOrFail()->photo_path))['original'];
         $this->assertSame(hash('sha256', $claimed), $this->bucket[$original]['checksum']);
     }
@@ -260,7 +260,7 @@ class SpacesOriginalsTest extends TestCase
         $club = $this->club();
         $this->actingAs($this->owner($club));
         $form = fn (string $t) => ['full_name' => 'Noor', 'phone' => '96891112233', 'photo_direct' => $t, 'photo_preview' => UploadedFile::fake()->image('v.jpg', 400, 300)];
-        $this->post(route('club.members.store'), $form($this->browserPuts('club.members.uploads', $this->jpeg(400, 300), 'a.jpg', 'image/jpeg')))->assertSessionHasNoErrors();
+        $this->post(route('club.members.store'), $this->healthForm() + $form($this->browserPuts('club.members.uploads', $this->jpeg(400, 300), 'a.jpg', 'image/jpeg')))->assertSessionHasNoErrors();
         $member = $this->asTenant($club, fn () => Member::firstOrFail());
         $old = $member->photo_path;
 
@@ -298,7 +298,7 @@ class SpacesOriginalsTest extends TestCase
         $this->actingAs($owner);
         $ticket = $this->browserPuts('club.members.uploads', $bytes, 'IMG_0001.JPG', 'image/jpeg');
 
-        $this->post(route('club.members.store'), [
+        $this->post(route('club.members.store'), $this->healthForm() + [
             'full_name' => 'Noor', 'phone' => '96891112233',
             'photo_direct' => $ticket, 'photo_preview' => UploadedFile::fake()->image('view.jpg', 2400, 1800),
         ])->assertSessionHasNoErrors();
@@ -322,7 +322,7 @@ class SpacesOriginalsTest extends TestCase
         $club = $this->club();
         $this->actingAs($this->owner($club));
         $ticket = $this->browserPuts('club.members.uploads', $this->jpeg(300, 200), 'face.jpg', 'image/jpeg');
-        $this->post(route('club.members.store'), ['full_name' => 'Noor', 'phone' => '96891112233', 'photo_direct' => $ticket, 'photo_preview' => UploadedFile::fake()->image('v.jpg', 300, 200)])->assertSessionHasNoErrors();
+        $this->post(route('club.members.store'), $this->healthForm() + ['full_name' => 'Noor', 'phone' => '96891112233', 'photo_direct' => $ticket, 'photo_preview' => UploadedFile::fake()->image('v.jpg', 300, 200)])->assertSessionHasNoErrors();
         $member = $this->asTenant($club, fn () => Member::firstOrFail());
 
         $location = $this->get(route('club.members.photo', $member))->assertRedirect()->headers->get('Location');
@@ -346,10 +346,10 @@ class SpacesOriginalsTest extends TestCase
 
         $this->post(route('club.products.store'), ['name' => 'Bar', 'price' => 1, 'photos_direct' => [$ticket], 'photos_preview' => [UploadedFile::fake()->image('v.jpg', 300, 200)]])
             ->assertSessionHasErrors('photos.0');
-        $this->actingAs($this->staff($club, 'manager'))->post(route('club.members.store'), $form(['photo_direct' => $ticket]))->assertSessionHasErrors('photo');
+        $this->actingAs($this->staff($club, 'manager'))->post(route('club.members.store'), $this->healthForm() + $form(['photo_direct' => $ticket]))->assertSessionHasErrors('photo');
         $other = $this->club('Other');
-        $this->actingAs($this->owner($other))->post(route('club.members.store'), $form(['photo_direct' => $ticket]))->assertSessionHasErrors('photo');
-        $this->actingAs($owner)->post(route('club.members.store'), $form(['photo_direct' => 'forged']))->assertSessionHasErrors('photo');
+        $this->actingAs($this->owner($other))->post(route('club.members.store'), $this->healthForm() + $form(['photo_direct' => $ticket]))->assertSessionHasErrors('photo');
+        $this->actingAs($owner)->post(route('club.members.store'), $this->healthForm() + $form(['photo_direct' => 'forged']))->assertSessionHasErrors('photo');
 
         $this->assertSame($before, count($this->requests), 'no request to the bucket');
         $this->assertSame(0, $this->asTenant($club, fn () => Member::count()) + $this->asTenant($other, fn () => Member::count()));
@@ -363,7 +363,7 @@ class SpacesOriginalsTest extends TestCase
         $bytes = $this->jpeg(300, 200);
         $ticket = $this->postJson(route('club.members.uploads'), $this->describe($bytes))->json('ticket');
 
-        $this->post(route('club.members.store'), ['full_name' => 'Noor', 'phone' => '96891112233', 'photo_direct' => $ticket, 'photo_preview' => UploadedFile::fake()->image('v.jpg', 300, 200)])
+        $this->post(route('club.members.store'), $this->healthForm() + ['full_name' => 'Noor', 'phone' => '96891112233', 'photo_direct' => $ticket, 'photo_preview' => UploadedFile::fake()->image('v.jpg', 300, 200)])
             ->assertSessionHasErrors('photo');
 
         $this->assertSame(0, $this->asTenant($club, fn () => Member::count()));
@@ -378,7 +378,7 @@ class SpacesOriginalsTest extends TestCase
         $owner = $this->owner($club);
         $this->actingAs($owner);
         $first = $this->browserPuts('club.members.uploads', $this->jpeg(300, 200), 'a.jpg', 'image/jpeg');
-        $this->post(route('club.members.store'), ['full_name' => 'Noor', 'phone' => '96891112233', 'photo_direct' => $first, 'photo_preview' => UploadedFile::fake()->image('v.jpg', 300, 200)])->assertSessionHasNoErrors();
+        $this->post(route('club.members.store'), $this->healthForm() + ['full_name' => 'Noor', 'phone' => '96891112233', 'photo_direct' => $first, 'photo_preview' => UploadedFile::fake()->image('v.jpg', 300, 200)])->assertSessionHasNoErrors();
         $member = $this->asTenant($club, fn () => Member::firstOrFail());
         $old = $member->photo_path;
         $oldOriginal = ImageStore::parse($old)['original'];
@@ -404,7 +404,7 @@ class SpacesOriginalsTest extends TestCase
         $club = $this->club();
         $this->actingAs($this->owner($club));
         $form = fn (string $t, int $s) => ['full_name' => 'Noor', 'phone' => '96891112233', 'photo_direct' => $t, 'photo_preview' => UploadedFile::fake()->image('v.jpg', $s, $s)];
-        $this->post(route('club.members.store'), $form($this->browserPuts('club.members.uploads', $this->jpeg(300, 300), 'a.jpg', 'image/jpeg'), 300))->assertSessionHasNoErrors();
+        $this->post(route('club.members.store'), $this->healthForm() + $form($this->browserPuts('club.members.uploads', $this->jpeg(300, 300), 'a.jpg', 'image/jpeg'), 300))->assertSessionHasNoErrors();
         $member = $this->asTenant($club, fn () => Member::firstOrFail());
         $oldOriginal = ImageStore::parse($member->photo_path)['original'];
 
@@ -425,7 +425,7 @@ class SpacesOriginalsTest extends TestCase
         $photo = UploadedFile::fake()->image('p.jpg', 800, 600);
         $bytes = (string) file_get_contents($photo->getRealPath());
 
-        $this->actingAs($this->owner($club))->post(route('club.members.store'), ['full_name' => 'Noor', 'phone' => '96891112233', 'photo' => $photo])->assertSessionHasNoErrors();
+        $this->actingAs($this->owner($club))->post(route('club.members.store'), $this->healthForm() + ['full_name' => 'Noor', 'phone' => '96891112233', 'photo' => $photo])->assertSessionHasNoErrors();
 
         $original = ImageStore::parse($this->asTenant($club, fn () => Member::firstOrFail()->photo_path))['original'];
         $this->assertSame($bytes, $this->bucket[$original]['body']);

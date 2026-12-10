@@ -194,7 +194,7 @@ class ImageServerSafetyTest extends TestCase
         $whole = $this->jpeg(1200, 900);
         $cut = UploadedFile::fake()->createWithContent('photo.jpg', substr($whole, 0, intdiv(strlen($whole), 2)));
 
-        $this->actingAs($this->owner($club))->post(route('club.members.store'), ['full_name' => 'Noor', 'phone' => '96891112233', 'photo' => $cut])
+        $this->actingAs($this->owner($club))->post(route('club.members.store'), $this->healthForm() + ['full_name' => 'Noor', 'phone' => '96891112233', 'photo' => $cut])
             ->assertSessionHasErrors('photo');
         $this->assertStringContainsString(self::DAMAGED, (string) session('errors')->first('photo'));
 

@@ -34,7 +34,7 @@ class PhoneValidationTest extends TestCase
 
     private function newMember(Tenant $club, string $phone): TestResponse
     {
-        return $this->actingAs($this->owner($club))->post(route('club.members.store'), ['full_name' => 'Noor', 'phone' => $phone]);
+        return $this->actingAs($this->owner($club))->post(route('club.members.store'), $this->healthForm() + ['full_name' => 'Noor', 'phone' => $phone]);
     }
 
     private function memberPhone(Tenant $club): ?string
@@ -78,7 +78,7 @@ class PhoneValidationTest extends TestCase
         $club = $this->club();
         $owner = $this->owner($club);
         foreach (['phone_alt', 'emergency_contact_phone'] as $field) {
-            $this->assertPhoneRefused($this->actingAs($owner)->post(route('club.members.store'), ['full_name' => 'Noor', 'phone' => '91234567', $field => '--------']), $field);
+            $this->assertPhoneRefused($this->actingAs($owner)->post(route('club.members.store'), $this->healthForm() + ['full_name' => 'Noor', 'phone' => '91234567', $field => '--------']), $field);
         }
 
         $member = $this->member($club);

@@ -86,7 +86,7 @@ class GiftPanelTest extends TestCase
             ->assertInertia(fn ($page) => $page->component('Gym/Gifts/Show')
                 ->where('gift.status', 'paid')->where('gift.status_label_en', 'Paid — not used')
                 ->where('link', fn ($link) => str_contains($link, '/gift/') && str_contains($link, $this->asTenant($club, fn () => $gift->fresh()->linkToken())))
-                ->where('whatsapp', fn ($url) => str_starts_with($url, 'https://wa.me/?text=')));
+                ->where('whatsapp', fn ($url) => str_starts_with($url, 'https://api.whatsapp.com/send?text=')));
 
         // The list never carries the link's token.
         $index = $this->actingAs($owner)->get(route('club.gifts.index'))->assertOk()->getContent();

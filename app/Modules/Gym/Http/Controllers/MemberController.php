@@ -36,6 +36,7 @@ use App\Modules\Gym\Services\LoyaltyService;
 use App\Modules\Gym\Services\MemberService;
 use App\Modules\Gym\Services\MembershipService;
 use App\Modules\Gym\Services\TrainingAccess;
+use App\Modules\Gym\Support\HealthQuestions;
 use App\Modules\Messaging\Models\Message;
 use App\Modules\Messaging\Models\MessageTemplate;
 use App\Modules\Messaging\Services\InvoiceMessage;
@@ -150,7 +151,7 @@ class MemberController extends Controller
 
     public function create(): Response
     {
-        return Inertia::render('Gym/Members/Form', ['member' => null, 'branches' => app(BranchContext::class)->choices()]);
+        return Inertia::render('Gym/Members/Form', ['member' => null, 'branches' => app(BranchContext::class)->choices(), 'healthQuestions' => HealthQuestions::forFrontend()]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -158,16 +159,19 @@ class MemberController extends Controller
         $data = $this->validated($request);
         $data['branch_id'] = app(BranchContext::class)->assign($data['branch_id'] ?? null);
         $photo = ImageUpload::from($request, 'photo');
-        unset($data['photo'], $data['photo_preview'], $data['photo_direct']);
+        // Answered by the staff on her behalf (owner's decision, 2026-12-10): required for a new member.
+        $health = $data['health'];
+        unset($data['photo'], $data['photo_preview'], $data['photo_direct'], $data['health']);
 
         // The photo is stored first: a refused photo registers nothing, and a failed registration leaves no file.
         $path = $photo ? ImageStore::store($photo, 'members') : null;
         try {
-            $member = DB::transaction(function () use ($data, $path) {
+            $member = DB::transaction(function () use ($data, $path, $health) {
                 $member = $this->members->create($data);
                 if ($path) {
                     $member->forceFill(['photo_path' => $path])->save();
                 }
+                HealthQuestions::record($member, $health, 'reception');
 
                 return $member;
             });
@@ -237,6 +241,8 @@ class MemberController extends Controller
             ) + [
                 'date_of_birth' => $member->date_of_birth?->toDateString(),
                 'health_notes' => $member->health_notes,
+                // Her health answers, to whom her health notes are shown (this page: members.view).
+                'health' => HealthQuestions::present($member),
                 'photo_download_url' => $member->photo_path ? route('club.members.photo', $member) : null,
                 'photo_has_original' => ImageStore::hasOriginal($member->photo_path),
                 'branch' => $member->branch?->name,
@@ -302,11 +308,27 @@ class MemberController extends Controller
                 'emergency_contact_name', 'emergency_contact_phone', 'goals', 'source', 'status', 'notes', 'whatsapp_opt_in', 'marketing_opt_in', 'message_language', 'branch_id') + [
                     'date_of_birth' => $member->date_of_birth?->toDateString(),
                     'health_notes' => $member->health_notes,
+                    'health' => $member->health_answers,
                     'photo_url' => $member->photoThumbUrl(), // a 96px box: the thumbnail is plenty
                     'photo_download_url' => $member->photo_path ? route('club.members.photo', $member) : null,
                     'photo_has_original' => ImageStore::hasOriginal($member->photo_path),
                 ],
             'branches' => app(BranchContext::class)->choices(),
+            'healthQuestions' => HealthQuestions::forFrontend(),
+        ]);
+    }
+
+    /**
+     * Her health answers and notes, for «اشتراك جديد» once she is picked: to whom her file shows them (members.view).
+     */
+    public function health(Member $member): JsonResponse
+    {
+        return response()->json([
+            'answers' => $member->health_answers,
+            'notes' => $member->health_notes,
+            'answered_at' => $member->health_answered_at?->format('Y-m-d H:i'),
+            'source' => $member->health_source,
+            'source_label' => HealthQuestions::SOURCES[$member->health_source] ?? null,
         ]);
     }
 
@@ -319,6 +341,8 @@ class MemberController extends Controller
     public function update(Request $request, Member $member): RedirectResponse
     {
         $data = $this->validated($request, $member);
+        $health = $data['health'] ?? null;
+        unset($data['health']);
         // The old photo goes only once the edit is saved: a refused edit (a phone already taken) keeps it.
         $old = $member->photo_path;
         if ($photo = ImageUpload::from($request, 'photo')) {
@@ -327,6 +351,9 @@ class MemberController extends Controller
         unset($data['photo'], $data['photo_preview'], $data['photo_direct']);
         try {
             $this->members->update($member, $data);
+            if (is_array($health) && $health !== []) {
+                HealthQuestions::record($member, $health, 'reception');
+            }
         } catch (Throwable $e) {
             if ($member->photo_path !== $old) {
                 ImageStore::delete($member->photo_path);
@@ -425,7 +452,6 @@ class MemberController extends Controller
             'address' => ['nullable', 'string', 'max:255'],
             'emergency_contact_name' => ['nullable', 'string', 'max:120'],
             'emergency_contact_phone' => ['nullable', 'string', 'max:32', Phone::rule()],
-            'health_notes' => ['nullable', 'string', 'max:2000'],
             'goals' => ['nullable', 'string', 'max:1000'],
             'source' => ['nullable', 'string', 'max:30'],
             'status' => ['nullable', 'in:active,inactive,blocked'],
@@ -438,7 +464,9 @@ class MemberController extends Controller
             'photo' => ImageRule::rules(),
             'photo_preview' => ImageRule::previewRules(),
             'photo_direct' => ImageRule::ticketRules(),
-        ]);
+            // The health questionnaire: every answer for a new member; for one registered, all or none (none: kept).
+            ...HealthQuestions::rules(required: $member === null),
+        ], HealthQuestions::messages());
     }
 
     /** Her loyalty points, their movements and her codes from points, while the club has them on. */

@@ -43,6 +43,8 @@ Route::get('/pay/link/{token}', [PayController::class, 'link'])->where('token', 
 Route::post('/pay/link/{token}', [PayController::class, 'startLink'])->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:public-forms')->name('site.pay.link.start');
 // A payment link reception sent for a membership (MembershipCheckouts): nothing is sold until it is paid.
 Route::get('/pay/checkout/{token}', [PayController::class, 'checkout'])->where('token', '[A-Za-z0-9]{48}')->name('site.checkout.show');
+// Her health answers on that page, before paying (owner's decision, 2026-12-10); then on to Paymob.
+Route::post('/pay/checkout/{token}/health', [PayController::class, 'saveHealth'])->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:public-forms')->name('site.checkout.health');
 Route::post('/pay/checkout/{token}', [PayController::class, 'startCheckout'])->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:public-forms')->name('site.checkout.start');
 // A discount code on the WhatsApp assistant's payment page (owner's decision, 2026-12-05).
 Route::post('/pay/checkout/{token}/coupon', [PayController::class, 'applyCoupon'])->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:public-forms')->name('site.checkout.coupon');

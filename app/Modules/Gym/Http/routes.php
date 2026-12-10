@@ -50,6 +50,8 @@ Route::get('/members', [MemberController::class, 'index'])->middleware('can:memb
 Route::get('/members/create', [MemberController::class, 'create'])->middleware('can:members.manage')->name('members.create');
 Route::post('/members', [MemberController::class, 'store'])->middleware('can:members.manage')->name('members.store');
 Route::get('/members/{member}', [MemberController::class, 'show'])->middleware('can:members.view')->name('members.show');
+// Her health answers, for «اشتراك جديد» once she is picked (to whom her file shows them).
+Route::get('/members/{member}/health', [MemberController::class, 'health'])->middleware('can:members.view')->name('members.health');
 // With originals in Spaces: a signed address for the browser to put one original (404 while they are kept locally).
 Route::post('/members/uploads', ImageTicketController::class)->defaults('folder', 'members')->middleware('can:members.manage')->name('members.uploads');
 Route::post('/trainers/uploads', ImageTicketController::class)->defaults('folder', 'trainers')->middleware('can:trainers.manage')->name('trainers.uploads');

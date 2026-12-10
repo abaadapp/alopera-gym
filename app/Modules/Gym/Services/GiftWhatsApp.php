@@ -6,6 +6,7 @@ use App\Core\Audit\AuditLogger;
 use App\Core\Notifications\StaffAlerts;
 use App\Core\Support\BusinessRuleException;
 use App\Core\Support\Phone;
+use App\Core\Support\WhatsAppLink;
 use App\Core\Tenancy\TenantContext;
 use App\Models\TenantIntegration;
 use App\Modules\Gym\Models\GiftMembership;
@@ -138,7 +139,7 @@ final class GiftWhatsApp
     }
 
     /**
-     * What a confirmation screen shows: the state, and while waiting, the code, the message to send and the wa.me link
+     * What a confirmation screen shows: the state, and while waiting, the code, the message to send and the WhatsApp link
      * that opens it to the club's number. Only for whoever may have it (the buyer's own page, staff who issue gifts).
      *
      * @return array<string, mixed>
@@ -163,7 +164,7 @@ final class GiftWhatsApp
             'expires_at' => $state === 'waiting' ? $gift->phone_verify_expires_at?->toIso8601String() : null,
             'code' => $code !== null ? substr($code, 0, 4).'-'.substr($code, 4) : null,
             'text' => $text,
-            'link' => $text !== null ? 'https://wa.me/'.$this->clubNumber().'?text='.rawurlencode($text) : null,
+            'link' => $text !== null ? WhatsAppLink::to($this->clubNumber(), $text) : null,
             'club_number' => $this->clubNumber(),
             'refusal' => $refusal,
             'refusal_text' => $refusal !== null ? self::REASONS[$refusal] : null,

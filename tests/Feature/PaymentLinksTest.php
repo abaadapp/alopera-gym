@@ -117,7 +117,7 @@ class PaymentLinksTest extends TestCase
                 ->where('paymentLinks.rows.0.status', 'pending')
                 ->where('paymentLinks.rows.0.amount', '12.340')
                 ->where('paymentLinks.rows.0.url', $url)
-                ->where('paymentLinks.rows.0.whatsapp', fn ($wa) => str_starts_with($wa, 'https://wa.me/96891234567?text=') && str_contains(rawurldecode($wa), $url)));
+                ->where('paymentLinks.rows.0.whatsapp', fn ($wa) => str_starts_with($wa, 'https://api.whatsapp.com/send?phone=96891234567&text=') && str_contains(rawurldecode($wa), $url)));
 
         // The keys never reach the page.
         $this->assertStringNotContainsString('sk_test_secret', $page->getContent());

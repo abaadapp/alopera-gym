@@ -19,6 +19,7 @@ use App\Modules\Gym\Models\MembershipPlan;
 use App\Modules\Gym\Services\MemberService;
 use App\Modules\Gym\Services\MembershipCheckouts;
 use App\Modules\Gym\Services\MembershipService;
+use App\Modules\Gym\Support\HealthQuestions;
 use App\Modules\Messaging\Services\WhatsAppAssistant;
 use App\Modules\Payments\Services\OnlinePaymentService;
 use App\Modules\Website\Http\RendersSite;
@@ -54,6 +55,8 @@ class PortalAuthController extends Controller
             'payAtReception' => (bool) $tenants->require()->setting('allow_pay_at_reception', true),
             'whatsappPhone' => $chat?->phone,
             'wa' => $chat ? $request->query('wa') : null,
+            // Every question answered, with her acknowledgment (owner's decision, 2026-12-10).
+            'healthQuestions' => HealthQuestions::forFrontend(),
         ]);
     }
 
@@ -80,7 +83,9 @@ class PortalAuthController extends Controller
             'pay_now' => ['boolean'],
             'wa' => ['nullable', 'string', 'max:40'],
             'website' => ['prohibited'], // honeypot
-        ], ['accept_terms.accepted' => __('يجب الموافقة على الشروط والأحكام.')]);
+            // Her health answers and her acknowledgment that they are true (owner's decision, 2026-12-10).
+            ...HealthQuestions::rules(required: true, acknowledged: true),
+        ], ['accept_terms.accepted' => __('يجب الموافقة على الشروط والأحكام.')] + HealthQuestions::messages());
 
         if (Member::withTrashed()->where('phone', Phone::normalize($data['phone']))->exists()) {
             throw ValidationException::withMessages(['phone' => __('رقم الهاتف مسجّل مسبقًا. سجّل الدخول إلى بوابة الأعضاء أو تواصل مع الاستقبال.')]);
@@ -108,6 +113,7 @@ class PortalAuthController extends Controller
                 'marketing_opt_in' => (bool) ($data['marketing_opt_in'] ?? false),
                 'whatsapp_opt_in' => true,
             ] + ($chat ? ['message_language' => SiteLanguage::messageLanguage()] : []), $data['password']);
+            HealthQuestions::record($member, $data['health'], 'website', $data['health_notes'] ?? null);
             if ($chat) {
                 $chat->forceFill(['member_id' => $member->id])->save();
                 WhatsAppAssistant::forgetJoin($chat);

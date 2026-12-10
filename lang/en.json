@@ -193,5 +193,10 @@
     "تغذيتي": "My nutrition",
     "رقم الهاتف غير صحيح.": "The phone number is not valid.",
     "رقم الهاتف غير صحيح. اكتب رقم جوال، مثل 9XXXXXXX أو ‎+968 9XXX XXXX.": "The phone number is not valid. Enter a mobile number, such as 9XXXXXXX or +968 9XXX XXXX.",
-    "برنامجي التدريبي": "My training program"
+    "برنامجي التدريبي": "My training program",
+    "أجيبي عن الأسئلة الصحية.": "Please answer the health questions.",
+    "أكّدي صحة المعلومات الصحية.": "Please confirm your health information is correct.",
+    "أجيبي بنعم أو لا.": "Please answer yes or no.",
+    "اكتبي التفاصيل باختصار.": "Please add a few details.",
+    "التفاصيل أطول من اللازم.": "The details are too long."
 }

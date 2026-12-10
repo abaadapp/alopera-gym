@@ -109,7 +109,8 @@ class PaidSalesTest extends TestCase
     {
         $club = $this->club();
         $this->online($club);
-        $member = $this->member($club);
+        // Her health answered before (2026-12-10): her page goes straight to paying.
+        $member = $this->member($club, ['health_answers' => ['chronic' => ['answer' => 'no', 'detail' => null]]]);
         $plan = $this->plan($club, ['price' => 25]);
 
         $this->actingAs($this->owner($club))->post(route('club.memberships.store', $member), ['membership_plan_id' => $plan->id, 'mode' => 'new', 'payment_method' => 'link', 'discount' => 5])

@@ -401,7 +401,7 @@ class WebsiteBilingualTest extends TestCase
     {
         $club = $this->club();
         $plan = $this->plan($club, ['is_public' => true]);
-        $form = ['membership_plan_id' => $plan->id, 'full_name' => 'Sara', 'phone' => '96890001122', 'password' => 'secret-pass-1', 'password_confirmation' => 'secret-pass-1', 'accept_terms' => '1', 'coupon_code' => 'NOPE'];
+        $form = ['membership_plan_id' => $plan->id, 'full_name' => 'Sara', 'phone' => '96890001122', 'password' => 'secret-pass-1', 'password_confirmation' => 'secret-pass-1', 'accept_terms' => '1', 'coupon_code' => 'NOPE'] + $this->healthForm('no', true);
 
         $this->from($this->base($club, '/en/join'))->post($this->base($club, '/en/join'), $form)
             ->assertRedirect($this->base($club, '/en/join'))->assertSessionHasErrors(['coupon_code' => 'The coupon code is not valid.']);

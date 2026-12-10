@@ -58,7 +58,7 @@ class ArabicDateMessagesTest extends TestCase
     public function test_the_member_form_says_today_in_arabic(): void
     {
         $club = $this->club();
-        $this->actingAs($this->owner($club))->post(route('club.members.store'), ['full_name' => 'Noor', 'phone' => '91234567', 'date_of_birth' => now()->addYear()->toDateString()])
+        $this->actingAs($this->owner($club))->post(route('club.members.store'), $this->healthForm() + ['full_name' => 'Noor', 'phone' => '91234567', 'date_of_birth' => now()->addYear()->toDateString()])
             ->assertSessionHasErrors('date_of_birth');
         $message = session('errors')->first('date_of_birth');
         $this->assertStringContainsString('اليوم', $message);

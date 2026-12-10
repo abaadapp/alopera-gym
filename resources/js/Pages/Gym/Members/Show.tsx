@@ -119,6 +119,8 @@ interface MemberDetail {
     branch_id: number | null;
     date_of_birth: string | null;
     health_notes: string | null;
+    /** Her health answers (HealthQuestions::present), to whom her health notes are shown. */
+    health: MemberHealth | null;
     branch: string | null;
     has_portal_access: boolean;
     qr_token: string | null;
@@ -316,6 +318,7 @@ export default function MemberShow(props: Props) {
                             <Badge tone={statusTone}>{statusLabel}</Badge>
                             {member.status !== 'active' && <Badge tone={personTone}>{personLabel}</Badge>}
                             {hasPending && <Badge tone="amber">طلب بانتظار الدفع</Badge>}
+                            {member.health?.any_yes && <Badge tone="amber"><HeartPulse />تنبيه صحي</Badge>}
                         </div>
                     </Card>
                     <FactCard icon={<Phone />} title="بيانات الاتصال" rows={contact} />
@@ -323,7 +326,9 @@ export default function MemberShow(props: Props) {
                         ['جهة الطوارئ', member.emergency_contact_name ?? '—'],
                         ['هاتف الطوارئ', member.emergency_contact_phone ? <span className="num">{member.emergency_contact_phone}</span> : '—'],
                         ['ملاحظات صحية', member.health_notes ? <span className="whitespace-pre-line text-[#b91c1c]">{member.health_notes}</span> : '—'],
-                    ]} />
+                    ]}>
+                        <HealthAnswersBlock health={member.health} />
+                    </FactCard>
                     <FactCard icon={<ShieldCheck />} title="الموافقات والبوابة" rows={[
                         ['رسائل الخدمة (واتساب)', <Badge tone={member.whatsapp_opt_in ? 'green' : 'gray'}>{member.whatsapp_opt_in ? 'موافق' : 'غير موافق'}</Badge>],
                         ['الرسائل التسويقية', <Badge tone={member.marketing_opt_in ? 'green' : 'gray'}>{member.marketing_opt_in ? 'موافق' : 'غير موافق'}</Badge>],
@@ -390,10 +395,11 @@ export default function MemberShow(props: Props) {
 /* ───────────────────────── profile column ───────────────────────── */
 
 /** A card of facts in the profile column: a titled list of label and value rows. */
-function FactCard({ icon, title, rows }: { icon: ReactNode; title: string; rows: [string, ReactNode][] }) {
+function FactCard({ icon, title, rows, children }: { icon: ReactNode; title: string; rows: [string, ReactNode][]; children?: ReactNode }) {
     return (
         <Card padded={false} className="p-6">
             <h3 className="mb-4 flex items-center gap-2 text-sm font-bold text-[#111] [&_svg]:size-4 [&_svg]:text-[#6d28d9]">{icon}{title}</h3>
+            {children}
             <ul className="space-y-3 text-sm">
                 {rows.map(([label, value]) => (
                     <li key={label} className="flex items-center justify-between gap-3">
@@ -403,6 +409,50 @@ function FactCard({ icon, title, rows }: { icon: ReactNode; title: string; rows:
                 ))}
             </ul>
         </Card>
+    );
+}
+
+interface MemberHealth {
+    answers: { key: string; label: string; answer: 'yes' | 'no' | null; detail: string | null }[];
+    any_yes: boolean;
+    answered_at: string | null;
+    source: string | null;
+    source_label: string | null;
+}
+
+/**
+ * Her answers to the health questionnaire, above her health notes: a clear warning when any is «نعم» (each with its
+ * detail first), when and where she answered; «لم تُجب بعد» when she never did.
+ */
+function HealthAnswersBlock({ health }: { health: MemberHealth | null }) {
+    if (!health) {
+        return <div className="mb-4"><Badge tone="gray">الأسئلة الصحية: لم تُجب بعد</Badge></div>;
+    }
+    const yes = health.answers.filter((a) => a.answer === 'yes');
+    return (
+        <div className="mb-4 space-y-2 border-b border-line pb-4">
+            {health.any_yes ? (
+                <div className="rounded-[10px] border border-amber-300 bg-amber-50 p-3">
+                    <p className="flex items-center gap-1.5 text-[13px] font-bold text-amber-800"><AlertTriangle className="size-4 shrink-0" />تنبيه صحي: انتبهي قبل التمرين</p>
+                    <ul className="mt-1.5 space-y-1 text-[13px] text-[#78350f]">
+                        {yes.map((a) => <li key={a.key}><b>{a.label}</b>{a.detail ? `: ${a.detail}` : ''}</li>)}
+                    </ul>
+                </div>
+            ) : (
+                <Badge tone="green">الأسئلة الصحية: لا شيء يُذكر</Badge>
+            )}
+            <ul className="space-y-1.5 text-[13px]">
+                {health.answers.filter((a) => a.answer !== 'yes').map((a) => (
+                    <li key={a.key} className="flex items-center justify-between gap-3">
+                        <span className="min-w-0 text-[#6b7280]">{a.label}</span>
+                        <span className="shrink-0 text-[#111]">{a.answer === 'no' ? 'لا' : '—'}</span>
+                    </li>
+                ))}
+            </ul>
+            {health.answered_at && (
+                <p className="text-[12px] text-[#9ca3af]">أُجيبت <span className="num">{health.answered_at}</span>{health.source_label ? ` · ${health.source_label}` : ''}</p>
+            )}
+        </div>
     );
 }
 

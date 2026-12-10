@@ -49,10 +49,10 @@ class Member extends Authenticatable implements Billable
 
     protected $attributes = ['status' => 'active', 'gender' => 'female', 'whatsapp_opt_in' => true, 'marketing_opt_in' => false, 'message_language' => 'ar', 'loyalty_points' => 0];
 
-    protected $hidden = ['password', 'remember_token', 'qr_token'];
+    protected $hidden = ['password', 'remember_token', 'qr_token', 'health_answers'];
 
     /** @var list<string> */
-    protected array $auditExclude = ['health_notes', 'last_login_at', 'last_check_in_at'];
+    protected array $auditExclude = ['health_notes', 'health_answers', 'last_login_at', 'last_check_in_at'];
 
     /** An email is kept in lower case: the portal signs in by it, and PostgreSQL compares case. */
     protected function email(): Attribute
@@ -76,6 +76,9 @@ class Member extends Authenticatable implements Billable
             'marketing_opt_in' => 'boolean',
             'password' => 'hashed',
             'health_notes' => 'encrypted',
+            // The health questionnaire (App\Modules\Gym\Support\HealthQuestions): encrypted like her notes.
+            'health_answers' => 'encrypted:array',
+            'health_answered_at' => 'datetime',
         ];
     }
 
