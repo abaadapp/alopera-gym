@@ -35,11 +35,12 @@ class StaffAttendanceByEmployeeTest extends TestCase
         });
     }
 
-    private function attlog(string $pin, string $at): TestResponse
+    /** @param  int  $verify  how the device read her: 1 a finger (ZKTeco), 15 a face */
+    private function attlog(string $pin, string $at, int $verify = 1): TestResponse
     {
         $host = parse_url((string) config('app.url'), PHP_URL_HOST);
 
-        return $this->call('POST', 'https://'.$host.'/iclock/cdata?SN='.self::SN.'&table=ATTLOG&Stamp=9999', [], [], [], ['CONTENT_TYPE' => 'text/plain', 'REMOTE_ADDR' => '212.146.165.23'], "{$pin}\t{$at}\t0\t1\t0\t0\t0\n");
+        return $this->call('POST', 'https://'.$host.'/iclock/cdata?SN='.self::SN.'&table=ATTLOG&Stamp=9999', [], [], [], ['CONTENT_TYPE' => 'text/plain', 'REMOTE_ADDR' => '212.146.165.23'], "{$pin}\t{$at}\t0\t{$verify}\t0\t0\t0\n");
     }
 
     private function fileWithoutAccount(Tenant $club, string $name = 'سعاد', string $status = 'active'): Employee
@@ -72,6 +73,41 @@ class StaffAttendanceByEmployeeTest extends TestCase
             $this->assertSame('سعاد', $row->personName());
             $this->assertSame(['employee', $file->id], [DevicePunch::first()->holder_type, (int) DevicePunch::first()->holder_id]);
         });
+    }
+
+    /**
+     * The owner's decision (2026-12-10): on the door device a staff member's finger is her attendance; her face (or a
+     * card, a code) only lets her through the door, any number of times a day, and never opens or closes her day.
+     */
+    public function test_only_her_finger_is_attendance_her_face_only_opens_the_door(): void
+    {
+        $club = $this->club();
+        $this->pushDevice($club);
+        $file = $this->fileWithoutAccount($club);
+        $this->onDevice($club, $file, '800001');
+        $this->travel(3)->hours();
+
+        $this->attlog('800001', now()->subMinutes(170)->format('Y-m-d H:i:s'), 15)->assertOk();
+        $this->attlog('800001', now()->subMinutes(160)->format('Y-m-d H:i:s'))->assertOk();
+        $this->attlog('800001', now()->subMinutes(90)->format('Y-m-d H:i:s'), 15)->assertOk();
+        $this->attlog('800001', now()->subMinutes(80)->format('Y-m-d H:i:s'), 15)->assertOk();
+        $this->attlog('800001', now()->subMinutes(70)->format('Y-m-d H:i:s'), 2)->assertOk();
+
+        $this->asTenant($club, function () use ($file) {
+            // One day opened by her finger, still open: the faces and the card in between did not close it.
+            $row = StaffAttendance::sole();
+            $this->assertSame($file->id, $row->employee_id);
+            $this->assertNull($row->clock_out_at);
+            $punches = DevicePunch::orderBy('punched_at')->get();
+            $this->assertSame(['staff_door', 'staff', 'staff_door', 'staff_door', 'staff_door'], $punches->pluck('outcome')->all());
+            // Each door pass is still hers, in the device's log.
+            $this->assertSame([$file->id], $punches->pluck('holder_id')->map(fn ($id) => (int) $id)->unique()->values()->all());
+            $this->assertNull($punches->first()->staff_attendance_id);
+        });
+
+        // Her finger again closes the day.
+        $this->attlog('800001', now()->subMinutes(5)->format('Y-m-d H:i:s'))->assertOk();
+        $this->asTenant($club, fn () => $this->assertNotNull(StaffAttendance::sole()->clock_out_at));
     }
 
     public function test_the_panel_and_the_device_land_on_the_same_open_day_for_someone_with_an_account(): void

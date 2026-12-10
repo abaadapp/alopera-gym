@@ -18,7 +18,8 @@ use Illuminate\Support\Facades\DB;
  * (linked like any fingerprint id, in gym_access_credentials), logs it where it belongs:
  *
  * - a member: a check-in at the time of the record, judged by her membership that day, as at reception;
- * - a staff member: an attendance punch at that time, on a device that admits staff;
+ * - a staff member: an attendance punch at that time, on a device that admits staff — by her finger only; her face (a
+ *   card, a code) only lets her through the door, kept as staff_door (owner's decision, 2026-12-10);
  * - a number linked to nobody: kept, and shown in the devices page to be linked;
  * - a record from before the device was listed in the system (its setup tests): kept, shown, nothing more.
  *
@@ -68,7 +69,7 @@ final class ZkPushAttendance
                     'verify' => $record['verify'],
                     'outcome' => 'unlinked',
                 ]);
-                $punch->forceFill($this->log($device, $record['pin'], $at, DevicePunch::method($record['verify'])))->save();
+                $punch->forceFill($this->log($device, $record['pin'], $at, DevicePunch::method($record['verify']), $record['verify']))->save();
 
                 return true;
             });
@@ -78,7 +79,7 @@ final class ZkPushAttendance
     }
 
     /** @return array<string, mixed> what the punch row records of it */
-    private function log(AccessDevice $device, string $pin, CarbonImmutable $at, string $method): array
+    private function log(AccessDevice $device, string $pin, CarbonImmutable $at, string $method, ?int $verify): array
     {
         if ($at->gt(now()->addMinutes(self::FUTURE_MINUTES))) {
             return ['outcome' => 'bad_time'];
@@ -92,6 +93,9 @@ final class ZkPushAttendance
             $type = $holder instanceof Employee ? 'employee' : 'user';
             if (! $device->acceptsStaff()) {
                 return ['outcome' => 'not_for_staff', 'holder_type' => $type, 'holder_id' => $holder->id];
+            }
+            if (! in_array($verify, DevicePunch::ATTENDANCE_VERIFY, true)) {
+                return ['outcome' => 'staff_door', 'holder_type' => $type, 'holder_id' => $holder->id];
             }
             $punch = $this->access->staffPunch($holder, $device, $method, $at);
 
