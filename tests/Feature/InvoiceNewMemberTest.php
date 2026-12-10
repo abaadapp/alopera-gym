@@ -115,7 +115,7 @@ class InvoiceNewMemberTest extends TestCase
             $this->assertSame(['member', $member->id, 'membership', '30.000'], [$invoice->billable_type, $invoice->billable_id, $invoice->type, $invoice->total]);
             // Sold paid: the invoice paid in full on issue, the membership active from today.
             $this->assertSame([Invoice::PAID, '30.000', '0.000'], [$invoice->status, $invoice->paid_total, $invoice->balance()]);
-            $this->assertSame([$member->id, Membership::ACTIVE, $invoice->id, $c['plan']->id], [$membership->member_id, $membership->status, $membership->invoice_id, $membership->membership_plan_id]);
+            $this->assertSame([$member->id, Membership::SCHEDULED, $invoice->id, $c['plan']->id], [$membership->member_id, $membership->status, $membership->invoice_id, $membership->membership_plan_id]);
             $this->assertSame([$invoice->branch_id, $invoice->branch_id], [$member->branch_id, $membership->branch_id]);
             $this->assertSame(['membership', 'membership'], $invoice->items->pluck('itemable_type')->all(), 'the plan and its signup fee, on the membership');
             $this->assertDatabaseHas('audit_logs', ['event' => 'member.registered_on_invoice', 'subject_id' => $member->id]);
@@ -243,7 +243,7 @@ class InvoiceNewMemberTest extends TestCase
         // Paid in full (the whole balance typed): both active at once.
         $this->issue($owner, [$this->planLine($c['plan']), $this->ptLine($c['pt'])], ['payment_method' => 'card', 'paid_amount' => '70'])->assertSessionHasNoErrors();
         [$invoice, $membership, $training] = $this->asTenant($club, fn () => [Invoice::sole(), Membership::sole(), PtSubscription::sole()]);
-        $this->assertSame([Invoice::PAID, '70.000', Membership::ACTIVE, PtSubscription::ACTIVE], [$invoice->status, $invoice->paid_total, $membership->status, $training->status]);
+        $this->assertSame([Invoice::PAID, '70.000', Membership::SCHEDULED, PtSubscription::ACTIVE], [$invoice->status, $invoice->paid_total, $membership->status, $training->status]);
     }
 
     public function test_registering_takes_its_permission_and_the_users_branch(): void

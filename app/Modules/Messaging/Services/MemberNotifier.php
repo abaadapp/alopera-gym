@@ -144,6 +144,10 @@ final class MemberNotifier
 
     public function membershipActivated(Membership $membership): void
     {
+        // Waiting for her first day (2026-12-10): announced when it starts, with its real dates (startOnActivation).
+        if ($membership->isWaiting()) {
+            return;
+        }
         $membership->loadMissing('member');
         $member = $membership->member;
         // Paid only after its period had ended: the payment is for a past period, never announced as an active one.

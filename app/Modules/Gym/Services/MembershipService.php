@@ -356,6 +356,10 @@ final class MembershipService
                 // A gift keeps the terms it was bought with.
                 'plan_snapshot' => $gift ? array_diff_key($gift->plan_snapshot, array_flip(['name_en', 'duration_label'])) : $plan->snapshot(),
                 'notes' => $gift ? 'هدية '.$gift->number : ($options['notes'] ?? null),
+                // A new member not enrolled yet starts on her first day, not on the sale's (owner's rule, 2026-12-10),
+                // unless staff chose another day themselves (she began training, then paid; or a day ahead).
+                'starts_on_activation' => $options['starts_on_activation'] ?? ($kind === Membership::KIND_NEW && $member->enrolled_at === null
+                    && (empty($options['starts_on']) || $start->equalTo(CarbonImmutable::today()))),
                 'created_by' => Auth::guard('web')->id(),
             ]);
 
@@ -423,6 +427,8 @@ final class MembershipService
         }
 
         $membership->status = match (true) {
+            // Waiting for her first day: scheduled whatever its provisional dates (startOnActivation starts it).
+            (bool) $membership->starts_on_activation => Membership::SCHEDULED,
             $membership->starts_on->gt($today), $membership->heldByFreeze() => Membership::SCHEDULED,
             $membership->ends_on->lt($today) => Membership::EXPIRED,
             default => Membership::ACTIVE,
@@ -736,7 +742,8 @@ final class MembershipService
 
         // Each period is read again under its lock before its status changes: staff may have cancelled, frozen or moved
         // it since the list was read, and writing the status from that copy brought a cancelled period back to life.
-        Membership::where('status', Membership::SCHEDULED)->where('starts_on', '<=', $today)
+        // A membership waiting for her first day is started by that day (startOnActivation), never by the clock.
+        Membership::where('status', Membership::SCHEDULED)->where('starts_on', '<=', $today)->where('starts_on_activation', false)
             ->eachById(function (Membership $m) use ($today, &$counts) {
                 $started = DB::transaction(function () use ($m, $today) {
                     $m = Membership::whereKey($m->id)->lockForUpdate()->first();
@@ -772,6 +779,40 @@ final class MembershipService
             });
 
         return $counts;
+    }
+
+    /**
+     * Her first day (owner's rule, 2026-12-10): a membership waiting for it starts on $day — enrolment or her first entry
+     * let in, whichever comes first — and lasts its plan's length from there; later periods move back with it. Under
+     * the row's lock, once: whoever comes second finds it started and changes nothing. The invoice is not touched.
+     */
+    public function startOnActivation(Membership $membership, CarbonImmutable $day): bool
+    {
+        return DB::transaction(function () use ($membership, $day) {
+            $membership = Membership::whereKey($membership->id)->lockForUpdate()->first();
+            if (! $membership || ! $membership->isWaiting()) {
+                return false;
+            }
+            $day = $day->startOfDay();
+            $gift = GiftMembership::where('membership_id', $membership->id)->first();
+            $from = $membership->starts_on;
+            $oldEnd = $membership->ends_on;
+            $end = ($gift ? $gift->durationPlan() : $membership->plan)->endDateFrom($day);
+            $membership->forceFill(['starts_on' => $day, 'ends_on' => $end, 'status' => Membership::ACTIVE, 'starts_on_activation' => false])->save();
+            $this->pushBack($membership, $oldEnd);
+            $this->event($membership, 'started_on_activation', ['from' => $from->toDateString(), 'to' => $day->toDateString(), 'ends_on' => $end->toDateString()]);
+            // Announced now, with its real dates: its payment did not announce it (MemberNotifier::membershipActivated).
+            MembershipActivated::dispatch($membership);
+
+            return true;
+        });
+    }
+
+    /** On enrolment: each of her memberships waiting for her first day starts today. */
+    public function startWaitingFor(Member $member, CarbonImmutable $day): int
+    {
+        return Membership::where('member_id', $member->id)->where('status', Membership::SCHEDULED)->where('starts_on_activation', true)->get()
+            ->filter(fn (Membership $m) => $this->startOnActivation($m, $day))->count();
     }
 
     /**

@@ -109,15 +109,27 @@ trait BuildsClubs
         ]));
     }
 
+    /**
+     * A member of the club. Already enrolled (her face and fingerprint taken) unless `'enrolled' => false`: a membership
+     * sold to a member not enrolled yet waits for her first day (2026-12-10), which tests of other things do not want.
+     */
     protected function member(Tenant $tenant, array $attributes = []): Member
     {
         $password = $attributes['password'] ?? null;
-        unset($attributes['password']);
+        $enrolled = $attributes['enrolled'] ?? true;
+        unset($attributes['password'], $attributes['enrolled']);
 
-        return $this->asTenant($tenant, fn () => app(MemberService::class)->create($attributes + [
-            'full_name' => 'Member '.Str::random(4),
-            'phone' => '9689'.random_int(1000000, 9999999),
-        ], $password));
+        return $this->asTenant($tenant, function () use ($attributes, $password, $enrolled) {
+            $member = app(MemberService::class)->create($attributes + [
+                'full_name' => 'Member '.Str::random(4),
+                'phone' => '9689'.random_int(1000000, 9999999),
+            ], $password);
+            if ($enrolled) {
+                $member->forceFill(['enrolled_at' => now()])->saveQuietly();
+            }
+
+            return $member;
+        });
     }
 
     /** Sell and fully pay (cash): an active membership. */

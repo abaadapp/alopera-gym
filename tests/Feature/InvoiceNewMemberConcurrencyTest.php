@@ -79,7 +79,8 @@ class InvoiceNewMemberConcurrencyTest extends TestCase
             $this->assertSame(1, Member::where('phone', Phone::normalize('91234567'))->count());
             $this->assertSame([1, 1], [Invoice::count(), Membership::count()]);
             // Sold paid (owner's decision, 2026-11-25): the one invoice paid in full on issue, its membership active.
-            $this->assertSame([Invoice::PAID, Membership::ACTIVE], [Invoice::sole()->status, Membership::sole()->status]);
+            // A new member not enrolled yet: paid, and waiting for her first day (owner's rule, 2026-12-10).
+            $this->assertSame([Invoice::PAID, Membership::SCHEDULED], [Invoice::sole()->status, Membership::sole()->status]);
         });
     }
 }

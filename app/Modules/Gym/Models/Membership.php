@@ -157,6 +157,11 @@ class Membership extends Model
      */
     public function grantsAccessOn(CarbonImmutable $date): bool
     {
+        // Waiting for her first day: it opens the door whatever its provisional dates, and that entry starts it.
+        if ($this->isWaiting()) {
+            return true;
+        }
+
         return $this->coversDate($date) && match ($this->status) {
             self::ACTIVE => true,
             self::SCHEDULED => ! $this->heldByFreeze(),

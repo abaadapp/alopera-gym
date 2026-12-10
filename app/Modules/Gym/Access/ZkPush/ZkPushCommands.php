@@ -3,13 +3,16 @@
 namespace App\Modules\Gym\Access\ZkPush;
 
 use App\Core\Support\BusinessRuleException;
+use App\Core\Tenancy\TenantContext;
 use App\Models\User;
 use App\Modules\Gym\Models\AccessCredential;
 use App\Modules\Gym\Models\AccessDevice;
 use App\Modules\Gym\Models\DeviceCommand;
 use App\Modules\Gym\Models\DevicePunch;
 use App\Modules\Gym\Models\Member;
+use App\Modules\Gym\Services\MembershipService;
 use App\Modules\Payroll\Models\Employee;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -816,6 +819,8 @@ final class ZkPushCommands
         $member = Member::whereKey($command->member_id)->lockForUpdate()->first();
         if ($member && ! $member->isEnrolled()) {
             $member->forceFill(['enrolled_at' => now(), 'enrolled_by' => $command->created_by])->save();
+            // Her first day: what she bought waiting for it starts today (2026-12-10).
+            app(MembershipService::class)->startWaitingFor($member, CarbonImmutable::now(app(TenantContext::class)->get()?->timezone ?: config('app.timezone'))->startOfDay());
         }
     }
 }

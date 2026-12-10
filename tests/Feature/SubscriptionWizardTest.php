@@ -56,7 +56,7 @@ class SubscriptionWizardTest extends TestCase
         $this->assertSame(['96891234567', 'sara@example.com', 'female'], [$member->phone, $member->email, $member->gender]);
         $this->asTenant($club, function () use ($member, $membership) {
             $this->assertSame($member->id, $membership->member_id);
-            $this->assertSame(Membership::ACTIVE, $membership->status);
+            $this->assertSame(Membership::SCHEDULED, $membership->status);
             $this->assertSame(Membership::KIND_NEW, $membership->kind);
             // A first membership carries its signup fee.
             $this->assertSame('30.000', $membership->total);
@@ -66,7 +66,7 @@ class SubscriptionWizardTest extends TestCase
 
         // The last step shows the sale made: the membership, her, the invoice and the receipt.
         $this->actingAs($reception)->get(route('club.subscriptions.create', ['done' => $membership->id]))
-            ->assertInertia(fn (AssertableInertia $p) => $p->where('done.membership.status', Membership::ACTIVE)
+            ->assertInertia(fn (AssertableInertia $p) => $p->where('done.membership.status', Membership::SCHEDULED)
                 ->where('done.member.id', $member->id)->where('done.member.enrolled', false)
                 ->where('done.invoice.id', $membership->invoice_id)->where('done.invoice.reachable', true)
                 ->where('done.payment.amount', '30.000'));

@@ -32,10 +32,12 @@ use App\Modules\Gym\Models\PtSubscription;
 use App\Modules\Gym\Models\Trainer;
 use App\Modules\Gym\Services\LoyaltyService;
 use App\Modules\Gym\Services\MemberService;
+use App\Modules\Gym\Services\MembershipService;
 use App\Modules\Messaging\Models\Message;
 use App\Modules\Messaging\Models\MessageTemplate;
 use App\Modules\Messaging\Services\InvoiceMessage;
 use App\Modules\Payments\Services\OnlinePaymentService;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -99,7 +101,7 @@ class MemberController extends Controller
 
     /**
      * تفعيل المشترك: reception confirms the new member's face and fingerprint were taken on the door device, once.
-     * This touches the member only: a membership still starts by its payment alone.
+     * A membership she bought waiting for her first day starts today (owner's rule, 2026-12-10); any other stays as it is.
      */
     public function enroll(Request $request, Member $member): RedirectResponse
     {
@@ -117,6 +119,8 @@ class MemberController extends Controller
                 return false;
             }
             $locked->forceFill(['enrolled_at' => now(), 'enrolled_by' => $request->user()->id])->save();
+            // Her first day: what she bought waiting for it starts today (2026-12-10).
+            app(MembershipService::class)->startWaitingFor($locked, CarbonImmutable::now(app(TenantContext::class)->get()?->timezone ?: config('app.timezone'))->startOfDay());
 
             return true;
         });

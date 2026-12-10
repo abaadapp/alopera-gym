@@ -25,7 +25,7 @@ class ZkPushCommandsTest extends TestCase
     /** A member with a paid membership: only such a member may have their prints taken. */
     private function paidMember(Tenant $club, array $attributes = []): Member
     {
-        $member = $this->member($club, $attributes);
+        $member = $this->member($club, $attributes + ['enrolled' => false]);
         $this->activeMembership($club, $member);
 
         return $member->fresh();
