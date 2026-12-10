@@ -134,7 +134,7 @@ export default function SessionShow({ session, bookings, trainers, now }: { sess
 
                     {can('bookings.manage') && scheduled && upcoming && (
                         <Card>
-                            <CardHeader title="حجز لمشترك" subtitle="يُتحقق من العضوية والسعة تلقائيًا" />
+                            <CardHeader title="حجز لمشترك" subtitle="يُتحقق من الاشتراك والسعة تلقائيًا" />
                             {session.is_full ? (
                                 <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">اكتملت المقاعد — لا يمكن إضافة حجوزات.</p>
                             ) : (

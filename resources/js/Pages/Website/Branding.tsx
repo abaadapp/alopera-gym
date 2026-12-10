@@ -43,7 +43,7 @@ export default function WebsiteBranding({ club, siteUrl }: Props) {
                         ))}
                     </div>
                     <div className="mt-4 flex items-center gap-2">
-                        <span className="rounded-full px-4 py-2 text-sm font-medium text-white" style={{ background: form.data.primary_color }}>اشترك الآن</span>
+                        <span className="rounded-full px-4 py-2 text-sm font-medium text-white" style={{ background: form.data.primary_color }}>اشتركي الآن</span>
                         <span className="rounded-full px-4 py-2 text-sm font-medium" style={{ background: form.data.secondary_color }}>جدول الحصص</span>
                     </div>
                 </Card>

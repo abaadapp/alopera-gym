@@ -62,12 +62,12 @@ export default function PlansIndex({ plans, programs, categories }: { plans: Pla
         <ClubLayout title="الباقات والأسعار">
             <PageHeader
                 title="الباقات والأسعار"
-                subtitle="أنواع العضويات ومددها وأسعارها وقواعد التجميد والبرامج المشمولة. تعديل الباقة لا يغيّر شروط العضويات المباعة سابقًا."
+                subtitle="أنواع الاشتراكات ومددها وأسعارها وقواعد التجميد والبرامج المشمولة. تعديل الباقة لا يغيّر شروط الاشتراكات المباعة سابقًا."
                 actions={manages ? <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>باقة جديدة</Button> : undefined}
             />
 
             {plans.length === 0 ? (
-                <Card><EmptyState icon={<Layers className="size-6" />} title="لا توجد باقات" description={manages ? 'أضف أول باقة لبدء بيع العضويات.' : undefined} action={manages ? <Button onClick={() => setCreating(true)}>إضافة باقة</Button> : undefined} /></Card>
+                <Card><EmptyState icon={<Layers className="size-6" />} title="لا توجد باقات" description={manages ? 'أضف أول باقة لبدء بيع الاشتراكات.' : undefined} action={manages ? <Button onClick={() => setCreating(true)}>إضافة باقة</Button> : undefined} /></Card>
             ) : (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     {plans.map((p) => (
@@ -80,7 +80,7 @@ export default function PlansIndex({ plans, programs, categories }: { plans: Pla
                                 </div>
                                 {manages && <div className="flex gap-1">
                                     <button className="grid size-8 place-items-center rounded-lg text-muted hover:bg-[#f2f2f0] hover:text-[#111]" onClick={() => setEditing(p)} title="تعديل"><Pencil className="size-4" /></button>
-                                    <ConfirmAction url={route('club.plans.destroy', p.id)} method="delete" title="حذف الباقة" message="تُزال الباقة من البيع، وتبقى العضويات السابقة كما هي." confirmLabel="حذف" variant="ghost" icon={<Trash2 className="size-4" />}>{''}</ConfirmAction>
+                                    <ConfirmAction url={route('club.plans.destroy', p.id)} method="delete" title="حذف الباقة" message="تُزال الباقة من البيع، وتبقى الاشتراكات السابقة كما هي." confirmLabel="حذف" variant="ghost" icon={<Trash2 className="size-4" />}>{''}</ConfirmAction>
                                 </div>}
                             </div>
                             <p className="mt-3 text-[22px] font-bold leading-8 tracking-tight text-[#111]"><span className="num">{money(p.price, currency)}</span></p>
@@ -109,7 +109,7 @@ export default function PlansIndex({ plans, programs, categories }: { plans: Pla
                                 </ul>
                             )}
                             <CardFooter className="text-xs text-muted">
-                                <span><span className="num">{p.active_count}</span> عضوية نشطة{p.allows_classes && <> · {p.program_ids.length > 0 ? `${p.program_ids.length} برنامج مشمول` : 'كل البرامج'}</>}</span>
+                                <span><span className="num">{p.active_count}</span> اشتراك نشط{p.allows_classes && <> · {p.program_ids.length > 0 ? `${p.program_ids.length} برنامج مشمول` : 'كل البرامج'}</>}</span>
                             </CardFooter>
                         </Card>
                     ))}
@@ -219,7 +219,7 @@ function PlanModal({ open, plan, programs, categories, onClose }: { open: boolea
                         <Field label="السعر" error={err.price} required>
                             <Input type="number" step="0.001" min={0} value={form.data.price} onChange={(e) => form.setData('price', e.target.value)} />
                         </Field>
-                        <Field label="رسوم التسجيل" error={err.signup_fee} hint="تُحتسب على أول عضوية فقط">
+                        <Field label="رسوم التسجيل" error={err.signup_fee} hint="تُحتسب على أول اشتراك فقط">
                             <Input type="number" step="0.001" min={0} value={form.data.signup_fee} onChange={(e) => form.setData('signup_fee', e.target.value)} />
                         </Field>
                     </div>
@@ -268,7 +268,7 @@ function PlanModal({ open, plan, programs, categories, onClose }: { open: boolea
                                 <Input type="date" value={form.data.offer_ends_on} onChange={(e) => form.setData('offer_ends_on', e.target.value)} />
                             </Field>
                         </div>
-                        <p className="mt-2 text-[12px] text-muted">خارج هذه الفترة لا تظهر الباقة في الموقع ولا تُباع، والعضويات المباعة تبقى كما هي.</p>
+                        <p className="mt-2 text-[12px] text-muted">خارج هذه الفترة لا تظهر الباقة في الموقع ولا تُباع، والاشتراكات المباعة تبقى كما هي.</p>
                     </div>
 
                     {!hourly && <div className="rounded-2xl border border-line p-4">

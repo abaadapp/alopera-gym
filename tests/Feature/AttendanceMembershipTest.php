@@ -306,7 +306,7 @@ class AttendanceMembershipTest extends TestCase
 
         $this->asTenant($club, fn () => $membership->forceFill(['status' => Membership::CANCELLED, 'cancelled_at' => now()->subMinute(), 'cancel_reason' => 'x'])->save());
         $this->actingAs($this->staff($club, 'reception', ['branch_id' => $here->id]))->post(route('club.bookings.attendance', $booking), ['status' => 'attended'])
-            ->assertSessionHasErrors(['booking' => 'لا يُسجَّل الحضور: العضوية أُلغيت قبل موعد الحصة.']);
+            ->assertSessionHasErrors(['booking' => 'لا يُسجَّل الحضور: الاشتراك أُلغي قبل موعد الحصة.']);
         $this->assertSame([Booking::BOOKED, true, 1], $this->state($club, $booking, $membership));
     }
 }

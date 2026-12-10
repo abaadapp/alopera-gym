@@ -122,7 +122,7 @@ export default function Reception({ todaySessions, recentCheckins, expiringToday
     };
 
     const ms = selected?.membership ?? null;
-    const [msLabel, msTone] = ms ? label(membershipStatus, ms.status) : ['بدون عضوية سارية', 'gray' as const];
+    const [msLabel, msTone] = ms ? label(membershipStatus, ms.status) : ['بدون اشتراك ساري', 'gray' as const];
     const selectedPending = selected ? pendingPayments.find((p) => p.member_id === selected.id) : undefined;
 
     return (
@@ -211,7 +211,7 @@ export default function Reception({ todaySessions, recentCheckins, expiringToday
                                     <Button variant="success" icon={<LogIn className="size-4" />} loading={busy} onClick={() => run({ member_id: selected.id })}>تسجيل دخول</Button>
                                 )}
                                 {can('memberships.sell') && (
-                                    <Button icon={<CalendarPlus className="size-4" />} onClick={() => setSellOpen(true)}>{ms ? 'تجديد' : 'بيع عضوية'}</Button>
+                                    <Button icon={<CalendarPlus className="size-4" />} onClick={() => setSellOpen(true)}>{ms ? 'تجديد' : 'بيع اشتراك'}</Button>
                                 )}
                                 {can('bookings.manage') && (
                                     <Button variant="secondary" icon={<CalendarCheck className="size-4" />} onClick={() => setBookOpen(true)}>حجز حصة</Button>
@@ -227,7 +227,7 @@ export default function Reception({ todaySessions, recentCheckins, expiringToday
                         </Card>
                     ) : (
                         <Card>
-                            <EmptyState icon={<ScanLine className="size-6" />} title="ابحث عن مشترك أو امسح رمزه" description="تظهر حالة العضوية فورًا مع الإجراءات المتاحة." />
+                            <EmptyState icon={<ScanLine className="size-6" />} title="ابحث عن مشترك أو امسح رمزه" description="تظهر حالة الاشتراك فورًا مع الإجراءات المتاحة." />
                         </Card>
                     )}
 
@@ -275,7 +275,7 @@ export default function Reception({ todaySessions, recentCheckins, expiringToday
                     </Card>
 
                     <Card>
-                        <CardHeader title="بانتظار الدفع" subtitle="تُفعّل العضوية فور اكتمال الدفع" />
+                        <CardHeader title="بانتظار الدفع" subtitle="يُفعَّل الاشتراك فور اكتمال الدفع" />
                         {pendingPayments.length === 0 ? <p className="text-sm text-muted">لا توجد طلبات معلّقة.</p> : (
                             <ul className="divide-y divide-line">
                                 {pendingPayments.map((p, i) => (
@@ -353,7 +353,7 @@ function QuickSellModal({ open, onClose, member, plans, onlinePayments }: { open
         <Modal
             open={open}
             onClose={onClose}
-            title={`${member.membership ? 'تجديد' : 'بيع عضوية'} — ${member.full_name}`}
+            title={`${member.membership ? 'تجديد' : 'بيع اشتراك'} — ${member.full_name}`}
             footer={<><Button variant="outline" onClick={onClose}>إلغاء</Button><Button onClick={submit} loading={form.processing} disabled={!form.data.membership_plan_id || !form.data.payment_method}>{form.data.payment_method === 'link' ? 'إنشاء رابط الدفع' : 'تسجيل الدفع والتفعيل'}</Button></>}
         >
             <form onSubmit={submit} className="space-y-4">
@@ -379,7 +379,7 @@ function QuickSellModal({ open, onClose, member, plans, onlinePayments }: { open
                     errors={form.errors}
                     allowLink={onlinePayments}
                 />
-                <p className="text-xs text-muted">{member.membership ? 'يبدأ التجديد بعد انتهاء العضوية الحالية، فلا يخسر المشترك أي يوم.' : 'تبدأ العضوية اليوم.'} {paymentNote(form.data.payment_method)}</p>
+                <p className="text-xs text-muted">{member.membership ? 'يبدأ التجديد بعد انتهاء الاشتراك الحالي، فلا يخسر المشترك أي يوم.' : 'يبدأ الاشتراك اليوم.'} {paymentNote(form.data.payment_method)}</p>
             </form>
         </Modal>
     );

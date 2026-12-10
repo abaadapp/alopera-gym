@@ -150,7 +150,7 @@ class MembershipIntegrityTest extends TestCase
                 app(BookingService::class)->book($member->fresh(), $session);
                 $this->fail('a frozen member booked a class on the renewal waiting behind the freeze');
             } catch (BusinessRuleException $e) {
-                $this->assertSame('العضوية مجمّدة حاليًا.', $e->getMessage());
+                $this->assertSame('الاشتراك مجمّد حاليًا.', $e->getMessage());
             }
             $this->assertSame(0, Booking::where('member_id', $member->id)->count());
         });

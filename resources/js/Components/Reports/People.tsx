@@ -6,7 +6,7 @@ import type { Paginated } from '@/types';
 import type { PeriodReport } from './Finance';
 import { ChartCard, Figure, Kpi, Rate, TableCard, useFormats, type Metric } from './parts';
 
-/** العضويات والمشتركين. */
+/** الاشتراكات والمشتركين. */
 export function MembersBody({ report, canFinancial }: { report: PeriodReport; canFinancial: boolean }) {
     const f = useFormats();
     const m = (k: string) => report.comparison[k];
@@ -19,11 +19,11 @@ export function MembersBody({ report, canFinancial }: { report: PeriodReport; ca
                 <Kpi label="مشتركين جدد" metric={m('new_members')} format={f.num} metricKey="new_members" />
                 <Kpi label="إلغاءات" metric={m('cancellations')} format={f.num} metricKey="cancellations" />
                 <Kpi label="تجميدات" metric={m('freezes')} format={f.num} metricKey="freezes" />
-                <Kpi label="عضويات انتهت" metric={m('expirations')} format={f.num} metricKey="expirations" />
+                <Kpi label="اشتراكات انتهت" metric={m('expirations')} format={f.num} metricKey="expirations" />
                 <Kpi label="مرات الدخول" metric={m('checkins')} format={f.num} metricKey="checkins" />
             </StatGrid>
             <div className="mt-4 grid gap-4 lg:grid-cols-3">
-                <TableCard className="lg:col-span-2" title="الباقات المباعة" subtitle="العضويات المفعّلة خلال الفترة" empty="لم تُفعّل عضويات في هذه الفترة" head={['الباقة', 'المباع', 'منها تجديد', ...(canFinancial ? ['القيمة'] : [])]}>
+                <TableCard className="lg:col-span-2" title="الباقات المباعة" subtitle="الاشتراكات المفعّلة خلال الفترة" empty="لم تُفعّل اشتراكات في هذه الفترة" head={['الباقة', 'المباع', 'منها تجديد', ...(canFinancial ? ['القيمة'] : [])]}>
                     {report.plans.map((p) => (
                         <tr key={p.plan}>
                             <td className="font-medium">{p.plan}</td>
@@ -44,17 +44,17 @@ export function MembersBody({ report, canFinancial }: { report: PeriodReport; ca
 type ExpiringRow = { id: number; member_id: number; member_no: string | null; member: string | null; phone: string | null; plan: string; ends_on: string; days_left: number; renewed: boolean };
 export interface Expiring { rows: ExpiringRow[]; stats: { total: number; soon: number; renewed: number }; byPlan: { plan: string; count: number }[]; options: { days: number } }
 
-/** العضويات قريبة الانتهاء (today's state; renewing stays on the member's page). */
+/** الاشتراكات قريبة الانتهاء (today's state; renewing stays on the member's page). */
 export function ExpiringBody({ data }: { data: Expiring }) {
     return (
         <>
             <StatGrid cols={3}>
                 <Figure label={`تنتهي خلال ${data.options.days} يومًا`} value={number(data.stats.total)} icon={Hourglass} tone="amber" />
                 <Figure label="تنتهي خلال 3 أيام" value={number(data.stats.soon)} icon={CalendarClock} tone="red" />
-                <Figure label="لها عضوية تالية" value={number(data.stats.renewed)} icon={RefreshCw} tone="green" hint={`لم تُجدَّد: ${number(data.stats.total - data.stats.renewed)}`} />
+                <Figure label="لها اشتراك تالٍ" value={number(data.stats.renewed)} icon={RefreshCw} tone="green" hint={`لم تُجدَّد: ${number(data.stats.total - data.stats.renewed)}`} />
             </StatGrid>
             <div className="mt-4 grid gap-4 lg:grid-cols-3">
-                <TableCard className="lg:col-span-2" title="العضويات" subtitle="الأقرب انتهاءً أولًا" empty="لا عضويات تنتهي في هذه المدة" head={['المشترك', 'الباقة', 'تنتهي', 'المتبقي', 'التجديد']}>
+                <TableCard className="lg:col-span-2" title="الاشتراكات" subtitle="الأقرب انتهاءً أولًا" empty="لا اشتراكات تنتهي في هذه المدة" head={['المشترك', 'الباقة', 'تنتهي', 'المتبقي', 'التجديد']}>
                     {data.rows.map((r) => (
                         <tr key={r.id}>
                             <td>
@@ -64,7 +64,7 @@ export function ExpiringBody({ data }: { data: Expiring }) {
                             <td>{r.plan}</td>
                             <td className="num">{date(r.ends_on)}</td>
                             <td><Badge tone={r.days_left <= 3 ? 'red' : 'amber'}><span className="num">{r.days_left}</span> يوم</Badge></td>
-                            <td>{r.renewed ? <Badge tone="green">له عضوية تالية</Badge> : <span className="text-xs text-muted">لم تُجدَّد</span>}</td>
+                            <td>{r.renewed ? <Badge tone="green">له اشتراك تالٍ</Badge> : <span className="text-xs text-muted">لم يُجدَّد</span>}</td>
                         </tr>
                     ))}
                 </TableCard>

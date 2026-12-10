@@ -212,7 +212,7 @@ export default function Plans({ site, seo, groups }: { site: SiteInfo; seo: { ti
                         groups={groups}
                         currency={currency}
                         featuredLabel={featuredTag || t('باقة مميزة')}
-                        buttonLabel={t('اشترك في هذه الباقة')}
+                        buttonLabel={t('اشتركي في هذه الباقة')}
                         contactUrl={route('site.contact')}
                         join={site.signup_enabled}
                         // The owner's heading for personal training on this page («الصفحات الداخلية»), when written.

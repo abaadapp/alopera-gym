@@ -63,7 +63,7 @@ export default function Classes({ site, seo, sessions, membership, cutoffHours, 
                             })}
                         </p>
                     ) : (
-                        <p className="text-amber-700">{t('لا توجد عضوية نشطة حاليًا — الحجز يتطلب عضوية سارية بتاريخ الحصة.')}</p>
+                        <p className="text-amber-700">{t('لا يوجد اشتراك نشط حاليًا — الحجز يتطلب اشتراكًا ساريًا بتاريخ الحصة.')}</p>
                     )}
                 </div>
                 <p className="flex items-start gap-2 rounded-2xl bg-brand-50/70 p-4 text-sm text-brand-900">

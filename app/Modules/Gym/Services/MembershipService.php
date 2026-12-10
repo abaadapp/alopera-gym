@@ -205,7 +205,7 @@ final class MembershipService
     public function upgrade(Membership $current, MembershipPlan $plan, array $options = []): Membership
     {
         if ($current->status !== Membership::ACTIVE) {
-            throw new BusinessRuleException('membership.upgrade_inactive', 'يمكن الترقية فقط من عضوية نشطة.');
+            throw new BusinessRuleException('membership.upgrade_inactive', 'يمكن الترقية فقط من اشتراك نشط.');
         }
 
         if ($plan->id === $current->membership_plan_id) {
@@ -255,7 +255,7 @@ final class MembershipService
                 'notes' => match (true) {
                     $gift !== null => 'مدفوعة بهدية: الفاتورة '.($gift->invoice?->number ?? '').'. لا مبلغ على المستلم.',
                     Money::isZero($credit) => null,
-                    default => 'رصيد مستخدم من العضوية السابقة: '.$credit,
+                    default => 'رصيد مستخدم من الاشتراك السابق: '.$credit,
                 },
             ]);
 
@@ -401,9 +401,9 @@ final class MembershipService
             ->first();
 
         if ($covering) {
-            throw new BusinessRuleException('membership.overlap', 'للمشترك عضوية '.(Membership::STATUS_LABELS[$covering->status] ?? '')
-                .' تغطي هذه الأيام (من '.$covering->starts_on->format('Y-m-d').' إلى '.$covering->ends_on->format('Y-m-d').'). '
-                .'اختر «تجديد» لتبدأ العضوية الجديدة بعد نهايتها، أو «ترقية» لتغيير الباقة.', $field);
+            throw new BusinessRuleException('membership.overlap', 'للمشترك اشتراك حالته «'.(Membership::STATUS_LABELS[$covering->status] ?? '').'»'
+                .' يغطي هذه الأيام (من '.$covering->starts_on->format('Y-m-d').' إلى '.$covering->ends_on->format('Y-m-d').'). '
+                .'اختر «تجديد» ليبدأ الاشتراك الجديد بعد نهايته، أو «ترقية» لتغيير الباقة.', $field);
         }
     }
 
@@ -471,13 +471,13 @@ final class MembershipService
             $rules = $membership->plan_snapshot;
 
             if ($membership->status !== Membership::ACTIVE) {
-                throw new BusinessRuleException('freeze.inactive', 'يمكن تجميد عضوية نشطة فقط.');
+                throw new BusinessRuleException('freeze.inactive', 'يمكن تجميد اشتراك نشط فقط.');
             }
             if ($membership->openFreeze()->exists()) {
-                throw new BusinessRuleException('freeze.scheduled', 'لهذه العضوية تجميد مجدول بالفعل؛ ألغه أولًا لتحديد موعد آخر.', 'starts_on');
+                throw new BusinessRuleException('freeze.scheduled', 'لهذا الاشتراك تجميد مجدول بالفعل؛ ألغه أولًا لتحديد موعد آخر.', 'starts_on');
             }
             if ($startsOn->gt($today) && $startsOn->gt($membership->ends_on)) {
-                throw new BusinessRuleException('freeze.after_end', 'تاريخ بداية التجميد بعد انتهاء العضوية ('.$membership->ends_on->toDateString().').', 'starts_on');
+                throw new BusinessRuleException('freeze.after_end', 'تاريخ بداية التجميد بعد انتهاء الاشتراك ('.$membership->ends_on->toDateString().').', 'starts_on');
             }
             if (! ($rules['freeze_allowed'] ?? false)) {
                 throw new BusinessRuleException('freeze.not_allowed', 'هذه الباقة لا تسمح بالتجميد.');
@@ -551,7 +551,7 @@ final class MembershipService
             $membership = Membership::whereKey($membership->id)->lockForUpdate()->firstOrFail();
             $freeze = $membership->openFreeze()->first();
             if ($membership->status !== Membership::ACTIVE || ! $freeze) {
-                throw new BusinessRuleException('freeze.none_scheduled', 'لا يوجد تجميد مجدول لهذه العضوية.');
+                throw new BusinessRuleException('freeze.none_scheduled', 'لا يوجد تجميد مجدول لهذا الاشتراك.');
             }
             $freeze->delete();
             $membership->forceFill(['freezes_count' => max(0, $membership->freezes_count - 1)])->save();
@@ -591,7 +591,7 @@ final class MembershipService
             $membership = Membership::whereKey($membership->id)->lockForUpdate()->firstOrFail();
 
             if ($membership->status !== Membership::FROZEN) {
-                throw new BusinessRuleException('resume.not_frozen', 'العضوية ليست مجمدة.');
+                throw new BusinessRuleException('resume.not_frozen', 'الاشتراك ليس مجمّدًا.');
             }
 
             $freeze = $membership->openFreeze()->first();
@@ -633,7 +633,7 @@ final class MembershipService
             $membership = Membership::whereKey($membership->id)->lockForUpdate()->firstOrFail();
 
             if (in_array($membership->status, [Membership::CANCELLED, Membership::EXPIRED], true)) {
-                throw new BusinessRuleException('membership.closed', 'العضوية منتهية أو ملغاة بالفعل.');
+                throw new BusinessRuleException('membership.closed', 'الاشتراك منتهٍ أو ملغى بالفعل.');
             }
 
             $wasPending = $membership->status === Membership::PENDING;
@@ -667,7 +667,7 @@ final class MembershipService
 
             // An unpaid sale is simply withdrawn; money already taken is refunded by finance.
             if ($wasPending && $membership->invoice && Money::isZero($membership->invoice->paid_total) && Money::isZero($membership->invoice->credited_total) && $membership->invoice->isOpen()) {
-                $this->invoices->void($membership->invoice, 'إلغاء العضوية: '.$reason);
+                $this->invoices->void($membership->invoice, 'إلغاء الاشتراك: '.$reason);
             }
 
             $this->event($membership, 'cancelled', ['reason' => $reason]);
