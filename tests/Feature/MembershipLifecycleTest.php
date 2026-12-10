@@ -122,17 +122,17 @@ class MembershipLifecycleTest extends TestCase
     {
         $club = $this->club();
         $member = $this->member($club);
-        $current = $this->activeMembership($club, $member, $this->plan($club, ['duration_value' => 60, 'duration_unit' => 'day']));
-        $short = $this->plan($club, ['name' => 'Week', 'price' => 50, 'duration_value' => 7, 'duration_unit' => 'day']);
-        $upgrade = $this->asTenant($club, fn () => $this->svc()->upgrade($current, $short));
-        $this->travel(10)->days();
+        $current = $this->activeMembership($club, $member, $this->plan($club, ['duration_value' => 30, 'duration_unit' => 'day']));
+        // A move up runs from the same start (2026-12-10): a dearer plan of the same length ends with the current one.
+        $better = $this->plan($club, ['name' => 'Gold', 'price' => 50, 'duration_value' => 30, 'duration_unit' => 'day']);
+        $upgrade = $this->asTenant($club, fn () => $this->svc()->upgrade($current, $better));
+        $this->travel(31)->days();
 
-        $this->asTenant($club, function () use ($upgrade, $current, $member) {
+        $this->asTenant($club, function () use ($upgrade, $current) {
             $this->pay($upgrade);
-            // The upgrade's week went by unpaid: it is over, and it does not end the membership the member still has.
+            // The upgrade's period went by unpaid: it is over, and it does not cancel the membership it was to replace.
             $this->assertSame(Membership::EXPIRED, $upgrade->fresh()->status);
-            $this->assertSame(Membership::ACTIVE, $current->fresh()->status);
-            $this->assertTrue(app(AccessControlService::class)->evaluate($member->fresh())->allowed);
+            $this->assertNotSame(Membership::CANCELLED, $current->fresh()->status);
         });
     }
 
@@ -245,7 +245,7 @@ class MembershipLifecycleTest extends TestCase
         });
     }
 
-    public function test_change_of_plan_credits_unused_days_and_closes_the_old_membership_after_payment(): void
+    public function test_change_of_plan_credits_what_was_paid_and_closes_the_old_membership_after_payment(): void
     {
         $club = $this->club();
         $member = $this->member($club);
@@ -255,10 +255,10 @@ class MembershipLifecycleTest extends TestCase
 
         $this->travel(10)->days();
         $this->asTenant($club, function () use ($old, $premium) {
-            // 20 of 30 days left → 20.000 credit on a 60.000 plan
+            // The price difference (owner's choice, 2026-12-10): 30.000 paid for Basic → 30.000 more for Premium.
             $upgrade = $this->svc()->upgrade($old->fresh(), $premium);
-            $this->assertSame('20.000', $upgrade->credit_applied);
-            $this->assertSame('40.000', $upgrade->invoice->total);
+            $this->assertSame('30.000', $upgrade->credit_applied);
+            $this->assertSame('30.000', $upgrade->invoice->total);
             $this->assertSame(Membership::ACTIVE, $old->fresh()->status, 'Old membership keeps working until the upgrade is paid.');
 
             $this->pay($upgrade);

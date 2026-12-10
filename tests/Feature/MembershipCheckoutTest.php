@@ -120,7 +120,7 @@ class MembershipCheckoutTest extends TestCase
         $this->asTenant($club, function () use ($intent) {
             $membership = Membership::sole();
             $invoice = Invoice::sole();
-            $this->assertSame(Membership::ACTIVE, $membership->status);
+            $this->assertSame(Membership::SCHEDULED, $membership->status);
             $this->assertSame($invoice->id, $membership->invoice_id);
             $this->assertSame(Invoice::PAID, $invoice->status);
             $this->assertNotNull($invoice->number);
@@ -134,7 +134,8 @@ class MembershipCheckoutTest extends TestCase
 
             $keys = Message::where('member_id', $membership->member_id)->pluck('template_key')->all();
             $this->assertContains('invoice_paid', $keys);
-            $this->assertContains('membership_activated', $keys);
+            // A new member not enrolled yet: her activation is announced on her first day (2026-12-10), not at payment.
+            $this->assertNotContains('membership_activated', $keys);
             $this->assertSame([], array_values(array_intersect($keys, ['invoice_issued', 'invoice_issued_membership', 'invoice_issued_membership_en'])));
         });
     }

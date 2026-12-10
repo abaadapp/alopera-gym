@@ -18,6 +18,7 @@ use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Models\MembershipCheckout;
 use App\Modules\Gym\Models\MembershipPlan;
+use App\Modules\Gym\Models\MembershipRequest;
 use App\Modules\Gym\Services\CouponService;
 use App\Modules\Gym\Services\MembershipCheckouts;
 use App\Modules\Gym\Services\MembershipService;
@@ -141,8 +142,18 @@ class MembershipController extends Controller
         $member = ! empty($data['member_id']) ? Member::findOrFail($data['member_id']) : new Member;
         $plan = MembershipPlan::findOrFail($data['membership_plan_id']);
         $credit = '0.000';
+        $upgradeError = null;
+        $upgradeEnd = null;
+        $upgradeStart = null;
         if (! empty($data['upgrade_from'])) {
-            $credit = $this->service->unusedValue(Membership::findOrFail($data['upgrade_from']));
+            // A move up (2026-12-10): what her current membership is worth, from its own start; or why it may not be.
+            try {
+                $terms = $this->service->upgradeTerms(Membership::findOrFail($data['upgrade_from']), $plan);
+                [$credit, $upgradeStart, $upgradeEnd] = [$terms['value'], $terms['starts_on'], $terms['ends_on']];
+            } catch (BusinessRuleException $e) {
+                $upgradeError = $e->getMessage();
+                $credit = $this->service->paidValue(Membership::findOrFail($data['upgrade_from']));
+            }
             $credit = Money::cmp($credit, $plan->price) > 0 ? Money::normalize($plan->price) : $credit;
         }
         $isFirst = ! $member->exists || ! $member->memberships()->whereNot('status', Membership::CANCELLED)->exists();
@@ -183,7 +194,9 @@ class MembershipController extends Controller
             'due' => Money::add($total, $tax),
             'coupon_error' => $couponError,
             'discount_error' => $discountError,
-            'ends_on' => $plan->endDateFrom($start)->toDateString(),
+            'upgrade_error' => $upgradeError,
+            'starts_on' => ($upgradeStart ?? $start)->toDateString(),
+            'ends_on' => ($upgradeEnd ?? $plan->endDateFrom($start))->toDateString(),
         ]);
     }
 
@@ -293,6 +306,7 @@ class MembershipController extends Controller
             'payment_reference' => ['nullable', 'string', 'max:120', 'required_if:payment_method,card'],
             'client_key' => SubmittedOnce::RULE,
         ], ['payment_method.required' => 'اختاري طريقة الدفع.', 'payment_reference.required_if' => 'أدخلي رقم العملية من جهاز الشبكة.']);
+        $this->noOpenRequest($membership);
         $options = array_filter(['coupon_code' => $data['coupon_code'] ?? null]);
         if ($branch = app(BranchContext::class)->id()) {
             $options['branch_id'] = $branch;
@@ -301,6 +315,27 @@ class MembershipController extends Controller
             ->upgrade($membership, MembershipPlan::findOrFail($data['membership_plan_id']), $options, ['method' => $data['payment_method'], 'reference' => $data['payment_reference'] ?? null])->invoice_id);
 
         return redirect()->route('club.invoices.show', $invoiceId)->with('success', 'تم تغيير الباقة ودفعها، وطُبّقت.');
+    }
+
+    /** A new start for a membership she has not used yet (2026-12-10, memberships.start_date). */
+    public function startDate(Request $request, Membership $membership): RedirectResponse
+    {
+        $data = $request->validate([
+            'starts_on' => ['required', 'date'],
+            'reason' => ['required', 'string', 'max:255'],
+        ], [], ['starts_on' => 'تاريخ البداية', 'reason' => 'السبب']);
+        $this->noOpenRequest($membership);
+        $this->service->changeStart($membership, CarbonImmutable::parse($data['starts_on']), $data['reason']);
+
+        return back()->with('success', 'عُدّل تاريخ بداية الاشتراك.');
+    }
+
+    /** A request still open on it is decided first (2026-12-10): a change made beside it would leave it stranded. */
+    private function noOpenRequest(Membership $membership): void
+    {
+        if (MembershipRequest::where('membership_id', $membership->id)->whereIn('status', [MembershipRequest::PENDING, MembershipRequest::APPROVED])->exists()) {
+            throw ValidationException::withMessages(['request' => 'على هذا الاشتراك طلب موافقة مفتوح؛ اعتمديه أو ارفضيه من «طلبات الموافقة» أولًا.']);
+        }
     }
 
     /** Withdraws a payment link reception sent (MembershipCheckouts::cancel). */

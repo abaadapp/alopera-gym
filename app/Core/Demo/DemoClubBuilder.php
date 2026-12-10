@@ -596,6 +596,8 @@ final class DemoClubBuilder
                 if ($scenario === 'lead') {
                     return $member;
                 }
+                // A demo member who trains has been enrolled: her membership starts by its dates, not waiting for her first day.
+                $member->forceFill(['enrolled_at' => now()])->saveQuietly();
                 $membership = $memberships->sell($member, $plan, $i % 9 === 0 && $scenario === 'active' && $this->welcome ? ['coupon_code' => 'WELCOME10'] : []);
                 $invoice = $membership->invoice()->first();
                 $method = ['cash', 'cash', 'card', 'bank_transfer'][$i % 4];

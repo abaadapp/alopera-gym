@@ -41,7 +41,8 @@ class InstallGym extends Command
             'name' => ['required', 'string', 'max:120'],
             'owner_name' => ['required', 'string', 'max:120'],
             'owner_email' => ['required', 'email', 'unique:users,email'],
-            'password' => ['nullable', Password::defaults()],
+            // The owner's own account, made on the server: the strict rule stays here (staff passwords: AppServiceProvider).
+            'password' => ['nullable', app()->isProduction() ? Password::min(10)->mixedCase()->numbers()->uncompromised() : Password::min(8)],
         ]);
         if ($check->fails()) {
             $this->error($check->errors()->first());

@@ -1,4 +1,4 @@
-import { Link, useForm } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import QRCode from 'react-qr-code';
 import {
@@ -24,6 +24,7 @@ import useDialogRequest from '@/hooks/useDialogRequest';
 import DeviceReset, { type DeviceResetStep } from '@/Components/Devices/DeviceReset';
 import DeviceRemove, { removalRunning } from '@/Components/Devices/DeviceRemove';
 import DeviceAccessStatus, { accessSending } from '@/Components/Devices/DeviceAccessStatus';
+import { requestSummary, type MembershipRequestRow } from '@/Pages/Gym/MembershipRequests/Index';
 import { pendingTransferWarning, type PendingTransfer } from '@/lib/invoice-words';
 
 /* ───────────────────────── types ───────────────────────── */
@@ -58,6 +59,12 @@ interface MembershipItem {
     cancel_reason: string | null;
     activated_at: string | null;
     created_at: string | null;
+    /** Waiting for her first day (2026-12-10): starts on her enrolment or first entry. */
+    waiting?: boolean;
+    /** Not used yet, not frozen: its start date may change (directly, or by a request). */
+    can_change_start?: boolean;
+    /** The plans above this one («الانتقال لباقة أعلى»). */
+    upgrade_plan_ids?: number[];
 }
 
 interface FreezeItem {
@@ -130,6 +137,8 @@ interface Props {
     seesMoney: boolean;
     member: MemberDetail;
     memberships: MembershipItem[];
+    /** Approval requests still open on her memberships (2026-12-10). */
+    membershipRequests: MembershipRequestRow[];
     events: { type: string; data: Record<string, unknown> | null; user: string | null; at: string; membership_id: number }[];
     /** `reachable` is false for another branch's invoice or payment, seen by a user tied to a branch: shown, not opened. */
     invoices: { id: number; number: string; type: string; status: string; total: string; paid_total: string; issue_date: string; balance: string; reachable: boolean; pending_transfer: PendingTransfer | null }[];
@@ -165,7 +174,9 @@ const EVENT_LABELS: Record<string, string> = {
     resumed: 'استئناف',
     cancelled: 'إلغاء',
     expired: 'انتهاء',
-    upgraded: 'تغيير الباقة',
+    upgraded: 'الانتقال لباقة أعلى',
+    started_on_activation: 'بدأت بأول حضور',
+    start_changed: 'تعديل تاريخ البداية',
 };
 
 const DOC_TYPES: Record<string, string> = { contract: 'عقد', id: 'هوية', medical: 'تقرير طبي', waiver: 'إقرار وإخلاء مسؤولية', other: 'أخرى' };
@@ -197,8 +208,9 @@ export default function MemberShow(props: Props) {
     const [portalOpen, setPortalOpen] = useState(false);
 
     // The controller may not eager-load currentMembership; derive it from the list as a fallback.
-    const current = member.membership ?? memberships.find((m) => m.status === 'active' || m.status === 'frozen') ?? null;
-    const [statusLabel, statusTone] = current ? label(membershipStatus, current.status) : ['بدون اشتراك ساري', 'gray' as const];
+    // A membership waiting for her first day (2026-12-10) is what she holds until she comes.
+    const current = member.membership ?? memberships.find((m) => m.status === 'active' || m.status === 'frozen') ?? memberships.find((m) => m.waiting) ?? null;
+    const [statusLabel, statusTone] = current ? (memberships.find((m) => m.id === current.id)?.waiting ? ['تنتظر أول حضور', 'violet' as const] : label(membershipStatus, current.status)) : ['بدون اشتراك ساري', 'gray' as const];
     const [personLabel, personTone] = label(memberStatus, member.status);
     const hasPending = memberships.some((m) => m.status === 'pending');
 
@@ -402,11 +414,17 @@ function Note({ title, children }: { title: string; children: ReactNode }) {
 
 /* ───────────────────────── memberships ───────────────────────── */
 
-function MembershipsTab({ memberships, events, plans, member, onSell }: Props & { onSell: () => void }) {
+function MembershipsTab({ memberships, events, plans, member, onSell, membershipRequests }: Props & { onSell: () => void }) {
     const can = useCan();
     const currency = useCurrency();
     const [freezeFor, setFreezeFor] = useState<MembershipItem | null>(null);
     const [changeFor, setChangeFor] = useState<MembershipItem | null>(null);
+    const [startFor, setStartFor] = useState<MembershipItem | null>(null);
+    const [collecting, setCollecting] = useState<MembershipRequestRow | null>(null);
+    // A refused approval or withdrawal comes back under «request».
+    const requestError = (usePage().props.errors as Record<string, string> | undefined)?.request;
+    // One open request per membership: while it is open, no new one is offered on it.
+    const openOn = (m: MembershipItem) => membershipRequests.some((r) => r.membership_id === m.id);
 
     if (memberships.length === 0) {
         return (
@@ -419,6 +437,26 @@ function MembershipsTab({ memberships, events, plans, member, onSell }: Props & 
     return (
         <div className="grid gap-6 lg:grid-cols-3">
             <div className="space-y-4 lg:col-span-2">
+                {membershipRequests.length > 0 && (
+                    <Card>
+                        <CardHeader title="طلبات الموافقة المفتوحة" />
+                        {requestError && <p className="mb-2 text-sm text-red-600">{requestError}</p>}
+                        <ul className="divide-y divide-line">
+                            {membershipRequests.map((r) => (
+                                <li key={r.id} className="flex flex-wrap items-center gap-2 py-2.5">
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex flex-wrap items-center gap-2"><Badge tone="gray">{r.type_label}</Badge><Badge tone={r.status === 'approved' ? 'blue' : 'amber'}>{r.status_label}</Badge></div>
+                                        <p className="mt-1 text-sm">{requestSummary(r)}</p>
+                                        <p className="text-xs text-muted">السبب: {r.reason} · من {r.requested_by}</p>
+                                    </div>
+                                    {r.can_collect && <Button size="sm" icon={<Wallet className="size-4" />} onClick={() => setCollecting(r)}>تحصيل {r.due ?? r.difference}</Button>}
+                                    {r.can_decide && <Button size="sm" onClick={() => router.post(route('club.membership-requests.approve', r.id), {}, { preserveScroll: true })}>اعتماد</Button>}
+                                    {r.can_withdraw && <Button size="sm" variant="ghost" onClick={() => router.post(route('club.membership-requests.withdraw', r.id), {}, { preserveScroll: true })}>سحب</Button>}
+                                </li>
+                            ))}
+                        </ul>
+                    </Card>
+                )}
                 {memberships.map((m) => {
                     const [l, tone] = label(membershipStatus, m.status);
                     const used = m.sessions_total ? Math.min(100, (m.sessions_used / m.sessions_total) * 100) : 0;
@@ -430,6 +468,7 @@ function MembershipsTab({ memberships, events, plans, member, onSell }: Props & 
                                         <h3 className="font-semibold">{m.plan}</h3>
                                         <Badge tone={tone}>{l}</Badge>
                                         <Badge tone="gray">{membershipKind[m.kind] ?? m.kind}</Badge>
+                                        {m.waiting && <Badge tone="violet">ينتظر أول حضور</Badge>}
                                     </div>
                                     <p className="mt-1 text-sm text-muted">
                                         {date(m.starts_on)} ← {date(m.ends_on)}
@@ -461,7 +500,7 @@ function MembershipsTab({ memberships, events, plans, member, onSell }: Props & 
                                     <span>المسموح: {(m.max_freezes ?? 0) > 0 ? <span className="num">{timesCount(m.max_freezes)}</span> : 'مرات غير محدودة'}{m.max_freeze_days > 0 && <> · <span className="num">{dayCount(m.max_freeze_days)}</span></>}</span>
                                 )}
                                 {m.activated_at && <span>فُعّلت {m.activated_at}</span>}
-                                {m.cancel_reason && <span className="text-red-600">سبب الإلغاء: {m.cancel_reason === 'upgraded' ? 'تغيير الباقة' : m.cancel_reason === 'invoice_voided' ? 'إلغاء الفاتورة' : m.cancel_reason}</span>}
+                                {m.cancel_reason && <span className="text-red-600">سبب الإلغاء: {m.cancel_reason === 'upgraded' ? 'الانتقال لباقة أعلى' : m.cancel_reason === 'invoice_voided' ? 'إلغاء الفاتورة' : m.cancel_reason}</span>}
                             </div>
 
                             {(m.freezes?.length ?? 0) > 0 && <FreezeHistory membership={m} />}
@@ -485,8 +524,11 @@ function MembershipsTab({ memberships, events, plans, member, onSell }: Props & 
                                         استئناف
                                     </ConfirmAction>
                                 )}
-                                {m.status === 'active' && can('memberships.upgrade') && (
-                                    <Button size="sm" variant="outline" icon={<Repeat className="size-4" />} onClick={() => setChangeFor(m)}>تغيير الباقة</Button>
+                                {(m.upgrade_plan_ids?.length ?? 0) > 0 && (can('memberships.upgrade') || can('memberships.sell')) && !openOn(m) && (
+                                    <Button size="sm" variant="outline" icon={<Repeat className="size-4" />} onClick={() => setChangeFor(m)}>{can('memberships.upgrade') ? 'الانتقال لباقة أعلى' : 'طلب انتقال لباقة أعلى'}</Button>
+                                )}
+                                {m.can_change_start && (can('memberships.start_date') || can('memberships.sell')) && !openOn(m) && (
+                                    <Button size="sm" variant="outline" icon={<CalendarPlus className="size-4" />} onClick={() => setStartFor(m)}>{can('memberships.start_date') ? 'تعديل تاريخ البداية' : 'طلب تعديل تاريخ البداية'}</Button>
                                 )}
                                 {['pending', 'scheduled', 'active', 'frozen'].includes(m.status) && can('memberships.cancel') && (
                                     <ConfirmAction
@@ -527,6 +569,8 @@ function MembershipsTab({ memberships, events, plans, member, onSell }: Props & 
 
             <FreezeModal membership={freezeFor} onClose={() => setFreezeFor(null)} />
             <ChangePlanModal membership={changeFor} onClose={() => setChangeFor(null)} plans={plans} memberId={member.id} />
+            <StartDateModal membership={startFor} onClose={() => setStartFor(null)} />
+            <CollectModal request={collecting} onClose={() => setCollecting(null)} />
         </div>
     );
 }
@@ -735,36 +779,102 @@ function SellModal({ open, onClose, member, current, plans, hasMemberships, onli
 }
 
 function ChangePlanModal({ membership, onClose, plans, memberId }: { membership: MembershipItem | null; onClose: () => void; plans: PlanItem[]; memberId: number }) {
-    const form = useForm({ membership_plan_id: '', coupon_code: '', payment_method: '' as SaleMethod | '', payment_reference: '', client_key: clientKey() });
+    const can = useCan();
+    // Who may move her up does it now, paid; who may not sends the same thing as a request (2026-12-10).
+    const direct = can('memberships.upgrade');
+    const form = useForm({ membership_plan_id: '', coupon_code: '', payment_method: '' as SaleMethod | '', payment_reference: '', client_key: clientKey(), type: 'upgrade', reason: '' });
     const { quote, loading } = useQuote(
         { member_id: memberId, membership_plan_id: form.data.membership_plan_id, coupon_code: form.data.coupon_code, upgrade_from: membership?.id ?? null },
         membership !== null,
     );
+    const higher = plans.filter((p) => membership?.upgrade_plan_ids?.includes(p.id));
+    const upgradeError = (quote as { upgrade_error?: string | null } | null)?.upgrade_error;
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
         if (!membership) return;
-        form.post(route('club.memberships.upgrade', membership.id), { onSuccess: () => { form.reset(); form.setData('client_key', clientKey()); onClose(); } });
+        const done = { preserveScroll: true, onSuccess: () => { form.reset(); form.setData('client_key', clientKey()); onClose(); } };
+        if (direct) form.post(route('club.memberships.upgrade', membership.id), done);
+        else form.post(route('club.membership-requests.store', membership.id), done);
     };
+    const ready = !!form.data.membership_plan_id && !upgradeError && (direct ? !!form.data.payment_method : form.data.reason.trim() !== '');
 
     return (
         <Modal
             open={membership !== null}
             onClose={onClose}
-            title="تغيير / ترقية الباقة"
-            footer={<><Button variant="outline" onClick={onClose}>إلغاء</Button><Button onClick={submit} loading={form.processing} disabled={!form.data.membership_plan_id || !form.data.payment_method}>تسجيل الدفع وتطبيق التغيير</Button></>}
+            title={direct ? 'الانتقال لباقة أعلى' : 'طلب انتقال لباقة أعلى'}
+            footer={<><Button variant="outline" onClick={onClose}>إلغاء</Button><Button onClick={submit} loading={form.processing} disabled={!ready}>{direct ? 'تسجيل الدفع وتطبيق الانتقال' : 'إرسال الطلب للإدارة'}</Button></>}
         >
             <form onSubmit={submit} className="space-y-4">
-                <p className="text-sm text-muted">تبدأ الباقة الجديدة اليوم، وتُحتسب قيمة الأيام غير المستخدمة من «{membership?.plan}» رصيدًا. يُدفع الفرق الآن ويُطبَّق التغيير مباشرة.</p>
-                <Field label="الباقة الجديدة" error={form.errors.membership_plan_id} required>
-                    <Select value={form.data.membership_plan_id} onChange={(e) => form.setData('membership_plan_id', e.target.value)} placeholder="اختر الباقة">
-                        {plans.filter((p) => p.id !== membership?.plan_id).map((p) => <option key={p.id} value={p.id}>{p.name} — {p.duration_label}</option>)}
+                <p className="text-sm text-muted">تدفع المشتركة سعر الباقة الأعلى ناقص ما دفعته في «{membership?.plan}»، وتُحسب الباقة الأعلى من تاريخ بداية اشتراكها. لا نزول لباقة أقل.</p>
+                <Field label="الباقة الأعلى" error={form.errors.membership_plan_id} required>
+                    <Select value={form.data.membership_plan_id} onChange={(e) => form.setData('membership_plan_id', e.target.value)} placeholder="اختاري الباقة">
+                        {higher.map((p) => <option key={p.id} value={p.id}>{p.name} — {p.duration_label}</option>)}
                     </Select>
                 </Field>
                 <Field label="كود الخصم" error={form.errors.coupon_code}>
                     <Input dir="ltr" value={form.data.coupon_code} onChange={(e) => form.setData('coupon_code', e.target.value.toUpperCase())} />
                 </Field>
-                <QuoteBox quote={quote} loading={loading} />
+                {upgradeError ? <p className="text-sm text-red-600">{upgradeError}</p> : <QuoteBox quote={quote} loading={loading} />}
+                {direct ? (
+                    <PaymentPicker
+                        method={form.data.payment_method}
+                        reference={form.data.payment_reference}
+                        onMethod={(m) => form.setData('payment_method', m)}
+                        onReference={(v) => form.setData('payment_reference', v)}
+                        errors={form.errors}
+                    />
+                ) : (
+                    <Field label="السبب" required error={form.errors.reason}><Textarea rows={2} maxLength={255} value={form.data.reason} onChange={(e) => form.setData('reason', e.target.value)} /></Field>
+                )}
+                {(form.errors as Record<string, string>).request && <p className="text-sm text-red-600">{(form.errors as Record<string, string>).request}</p>}
+            </form>
+        </Modal>
+    );
+}
+
+/** A new start date for a membership she has not used yet: now, or as a request (2026-12-10). */
+function StartDateModal({ membership, onClose }: { membership: MembershipItem | null; onClose: () => void }) {
+    const can = useCan();
+    const direct = can('memberships.start_date');
+    const form = useForm({ type: 'start_date', starts_on: isoDate(), reason: '' });
+    const submit = (e: FormEvent) => {
+        e.preventDefault();
+        if (!membership) return;
+        const done = { preserveScroll: true, onSuccess: () => { form.reset(); onClose(); } };
+        if (direct) form.post(route('club.memberships.start-date', membership.id), done);
+        else form.post(route('club.membership-requests.store', membership.id), done);
+    };
+    const errors = form.errors as Record<string, string>;
+
+    return (
+        <Modal open={membership !== null} onClose={onClose} size="compact" title={direct ? 'تعديل تاريخ البداية' : 'طلب تعديل تاريخ البداية'}
+            description="لاشتراك لم تدخل به المشتركة بعد. تبقى المدة كما هي."
+            footer={<><Button variant="outline" onClick={onClose}>إلغاء</Button><Button onClick={submit} loading={form.processing} disabled={!form.data.reason.trim()}>{direct ? 'حفظ' : 'إرسال الطلب للإدارة'}</Button></>}>
+            <form onSubmit={submit} className="space-y-4">
+                <Field label="تاريخ البداية الجديد" required error={errors.starts_on}><Input type="date" dir="ltr" min={isoDate()} value={form.data.starts_on} onChange={(e) => form.setData('starts_on', e.target.value)} /></Field>
+                <Field label="السبب" required error={errors.reason}><Textarea rows={2} maxLength={255} value={form.data.reason} onChange={(e) => form.setData('reason', e.target.value)} /></Field>
+                {errors.request && <p className="text-sm text-red-600">{errors.request}</p>}
+            </form>
+        </Modal>
+    );
+}
+
+/** The desk takes the approved difference: the move up is then made exactly as approved. */
+function CollectModal({ request, onClose }: { request: MembershipRequestRow | null; onClose: () => void }) {
+    const form = useForm({ payment_method: '' as SaleMethod | '', payment_reference: '', client_key: clientKey() });
+    const submit = (e: FormEvent) => {
+        e.preventDefault();
+        if (!request) return;
+        form.post(route('club.membership-requests.collect', request.id), { onSuccess: () => { form.reset(); form.setData('client_key', clientKey()); onClose(); } });
+    };
+    const errors = form.errors as Record<string, string>;
+
+    return (
+        <Modal open={request !== null} onClose={onClose} title="تحصيل فرق الانتقال" description={request ? requestSummary(request) : undefined}
+            footer={<><Button variant="outline" onClick={onClose}>إلغاء</Button><Button onClick={submit} loading={form.processing} disabled={!form.data.payment_method}>تحصيل {request?.due ?? request?.difference} وتنفيذ الانتقال</Button></>}>
+            <form onSubmit={submit} className="space-y-4">
                 <PaymentPicker
                     method={form.data.payment_method}
                     reference={form.data.payment_reference}
@@ -772,6 +882,7 @@ function ChangePlanModal({ membership, onClose, plans, memberId }: { membership:
                     onReference={(v) => form.setData('payment_reference', v)}
                     errors={form.errors}
                 />
+                {errors.request && <p className="text-sm text-red-600">{errors.request}</p>}
             </form>
         </Modal>
     );

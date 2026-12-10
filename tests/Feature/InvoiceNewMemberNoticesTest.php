@@ -96,7 +96,7 @@ class InvoiceNewMemberNoticesTest extends TestCase
         $this->assertSame([false, 'ar'], [$member->whatsapp_opt_in, $member->message_language], 'consent off unless ticked');
         $this->assertSame([
             ['invoice_paid', Message::SKIPPED, 'payment:'.$payment->id],
-            ['membership_activated', Message::SKIPPED, 'activated:'.$membership->id],
+            // Its activation waits for her first day (2026-12-10).
         ], $this->messages($club), 'no welcome, no invoice message; the payment and activation notices not sent without consent');
     }
 
@@ -118,7 +118,7 @@ class InvoiceNewMemberNoticesTest extends TestCase
         $this->assertSame([
             ['member_welcome', Message::SENT, 'welcome:'.$member->id],
             ['invoice_paid', Message::SENT, 'payment:'.$payment->id],
-            ['membership_activated', Message::SENT, 'activated:'.$membership->id],
+            // Its activation waits for her first day (2026-12-10).
         ], $this->messages($club), 'each once, sent after the invoice was saved');
     }
 
@@ -138,7 +138,7 @@ class InvoiceNewMemberNoticesTest extends TestCase
             $this->assertTrue($second->whatsapp_opt_in, 'consent kept for later messages');
             // The invoice ticked or not: the same club notices, the invoice message never.
             foreach ([$first, $second] as $member) {
-                $this->assertSame([['invoice_paid', Message::SENT], ['membership_activated', Message::SENT]], Message::where('member_id', $member->id)->orderBy('id')->get()->map(fn (Message $m) => [$m->template_key, $m->status])->all());
+                $this->assertSame([['invoice_paid', Message::SENT]], Message::where('member_id', $member->id)->orderBy('id')->get()->map(fn (Message $m) => [$m->template_key, $m->status])->all());
             }
         });
     }
@@ -191,8 +191,10 @@ class InvoiceNewMemberNoticesTest extends TestCase
             $pt = Member::where('phone', 'like', '%93333333')->sole();
             $paid = Member::where('phone', 'like', '%94444444')->sole();
             $this->assertSame(['invoice_paid', 'pt_package_activated'], Message::where('member_id', $pt->id)->orderBy('id')->pluck('template_key')->all());
-            $this->assertSame(['member_welcome', 'invoice_paid', 'membership_activated'], Message::where('member_id', $paid->id)->orderBy('id')->pluck('template_key')->all());
-            $this->assertSame(Membership::ACTIVE, Membership::where('member_id', $paid->id)->sole()->status, 'activation as before: paid in full');
+            // Its activation is announced on her first day, with the real dates (2026-12-10), not at payment.
+            $this->assertSame(['member_welcome', 'invoice_paid'], Message::where('member_id', $paid->id)->orderBy('id')->pluck('template_key')->all());
+            // A new member not enrolled yet: paid, and waiting for her first day (owner's rule, 2026-12-10).
+            $this->assertSame(Membership::SCHEDULED, Membership::where('member_id', $paid->id)->sole()->status, 'activation as before: paid in full');
         });
     }
 

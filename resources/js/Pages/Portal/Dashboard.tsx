@@ -159,7 +159,7 @@ export default function Dashboard({ site, seo, profile, current, next, upcoming,
                                 <p className="font-medium">{next.status === 'pending' ? t('اشتراك بانتظار الدفع') : t('اشتراكك القادم')}</p>
                                 <Badge tone={label(membershipStatus, next.status)[1]}>{t(label(membershipStatus, next.status)[0])}</Badge>
                             </div>
-                            <p className="mt-2 text-sm text-muted">{next.plan} · {t('من :from إلى :to', { from: date(next.starts_on), to: date(next.ends_on) })}</p>
+                            <p className="mt-2 text-sm text-muted">{next.plan} · {(next as { waiting?: boolean }).waiting ? t('يبدأ من أول زيارة لك للنادي.') : t('من :from إلى :to', { from: date(next.starts_on), to: date(next.ends_on) })}</p>
                             {next.status === 'pending' && <p className="mt-2 text-xs text-muted">{t('يُفعَّل تلقائيًا بعد تأكيد الدفع.')}</p>}
                         </div>
                     )}

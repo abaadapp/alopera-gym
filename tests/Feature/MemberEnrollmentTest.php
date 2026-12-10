@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Tenant;
+use App\Modules\Finance\Services\PaymentService;
 use App\Modules\Gym\Models\AccessDevice;
 use App\Modules\Gym\Models\DeviceCommand;
 use App\Modules\Gym\Models\Member;
@@ -26,7 +27,7 @@ class MemberEnrollmentTest extends TestCase
     /** A member with a paid membership: only such a member may have their prints taken. */
     private function paidMember(Tenant $club, array $attributes = []): Member
     {
-        $member = $this->member($club, $attributes);
+        $member = $this->member($club, $attributes + ['enrolled' => false]);
         $this->activeMembership($club, $member);
 
         return $member->fresh();
@@ -68,12 +69,17 @@ class MemberEnrollmentTest extends TestCase
             return $device;
         });
 
-        $none = $this->member($club);
-        $unpaid = $this->member($club);
+        $none = $this->member($club, ['enrolled' => false]);
+        $unpaid = $this->member($club, ['enrolled' => false]);
         $this->asTenant($club, fn () => app(MembershipService::class)->sell($unpaid, $this->plan($club)));
-        $expired = $this->member($club);
-        $this->activeMembership($club, $expired, $this->plan($club, ['duration_value' => 1, 'duration_unit' => 'day']));
-        $paid = $this->member($club);
+        $expired = $this->member($club, ['enrolled' => false]);
+        // Started on a day staff chose (yesterday), so it does not wait for her first day (2026-12-10) and runs out.
+        $dayPlan = $this->plan($club, ['duration_value' => 1, 'duration_unit' => 'day']);
+        $this->asTenant($club, function () use ($expired, $dayPlan) {
+            $m = app(MembershipService::class)->sell($expired, $dayPlan, ['starts_on' => today()->subDay()->toDateString()]);
+            app(PaymentService::class)->record($m->invoice()->first(), $m->total, 'cash');
+        });
+        $paid = $this->member($club, ['enrolled' => false]);
 
         $this->travel(3)->days();
         $this->asTenant($club, fn () => app(MembershipService::class)->runDailyTransitions());
@@ -97,7 +103,7 @@ class MemberEnrollmentTest extends TestCase
     public function test_both_prints_must_be_confirmed(): void
     {
         $club = $this->club();
-        $member = $this->member($club);
+        $member = $this->member($club, ['enrolled' => false]);
 
         $this->actingAs($this->owner($club))->post(route('club.members.enroll', $member), ['face' => '1'])
             ->assertSessionHasErrors('fingerprint');
@@ -118,17 +124,19 @@ class MemberEnrollmentTest extends TestCase
         $this->asTenant($club, fn () => $this->assertSame($owner->id, (int) Member::findOrFail($member->id)->enrolled_by));
     }
 
-    public function test_it_does_not_touch_the_membership_and_needs_the_permission(): void
+    /** Her first day (owner's rule, 2026-12-10): enrolment starts what she bought waiting for it, from today. */
+    public function test_it_starts_a_waiting_membership_and_needs_the_permission(): void
     {
         $club = $this->club();
-        $member = $this->member($club);
+        $member = $this->member($club, ['enrolled' => false]);
         $membership = $this->activeMembership($club, $member);
+        $this->assertSame(Membership::SCHEDULED, $membership->status);
         $cashier = $this->staff($club, 'cashier');
 
         $this->actingAs($cashier)->post(route('club.members.enroll', $member), ['face' => '1', 'fingerprint' => '1'])->assertForbidden();
 
         $this->actingAs($this->owner($club))->post(route('club.members.enroll', $member), ['face' => '1', 'fingerprint' => '1']);
-        $this->asTenant($club, fn () => $this->assertSame($membership->status, Membership::findOrFail($membership->id)->status));
+        $this->asTenant($club, fn () => $this->assertSame([Membership::ACTIVE, today()->toDateString()], [Membership::findOrFail($membership->id)->status, Membership::findOrFail($membership->id)->starts_on->toDateString()]));
     }
 
     public function test_the_member_form_cannot_set_it(): void

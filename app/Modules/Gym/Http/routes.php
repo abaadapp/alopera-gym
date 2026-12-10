@@ -13,6 +13,7 @@ use App\Modules\Gym\Http\Controllers\MemberDeviceController;
 use App\Modules\Gym\Http\Controllers\MemberDocumentController;
 use App\Modules\Gym\Http\Controllers\MemberNoteController;
 use App\Modules\Gym\Http\Controllers\MembershipController;
+use App\Modules\Gym\Http\Controllers\MembershipRequestController;
 use App\Modules\Gym\Http\Controllers\MyShiftsController;
 use App\Modules\Gym\Http\Controllers\NutritionController;
 use App\Modules\Gym\Http\Controllers\NutritionFileController;
@@ -84,6 +85,14 @@ Route::post('/memberships/{membership}/freeze/cancel', [MembershipController::cl
 Route::post('/memberships/{membership}/resume', [MembershipController::class, 'resume'])->middleware('can:memberships.freeze')->name('memberships.resume');
 Route::post('/memberships/{membership}/cancel', [MembershipController::class, 'cancel'])->middleware('can:memberships.cancel')->name('memberships.cancel');
 Route::post('/memberships/{membership}/upgrade', [MembershipController::class, 'upgrade'])->middleware('can:memberships.upgrade')->name('memberships.upgrade');
+Route::post('/memberships/{membership}/start-date', [MembershipController::class, 'startDate'])->middleware('can:memberships.start_date')->name('memberships.start-date');
+// Approval requests (2026-12-10): sent by whoever sells, decided by the operation's permission, collected at the desk.
+Route::post('/memberships/{membership}/requests', [MembershipRequestController::class, 'store'])->whereNumber('membership')->middleware(['can:memberships.sell', 'throttle:30,1'])->name('membership-requests.store');
+Route::get('/membership-requests', [MembershipRequestController::class, 'index'])->middleware('can:memberships.requests')->name('membership-requests.index');
+Route::post('/membership-requests/{membershipRequest}/approve', [MembershipRequestController::class, 'approve'])->whereNumber('membershipRequest')->middleware('can:memberships.decide')->name('membership-requests.approve');
+Route::post('/membership-requests/{membershipRequest}/reject', [MembershipRequestController::class, 'reject'])->whereNumber('membershipRequest')->middleware('can:memberships.decide')->name('membership-requests.reject');
+Route::post('/membership-requests/{membershipRequest}/withdraw', [MembershipRequestController::class, 'withdraw'])->whereNumber('membershipRequest')->middleware('can:memberships.requests')->name('membership-requests.withdraw');
+Route::post('/membership-requests/{membershipRequest}/collect', [MembershipRequestController::class, 'collect'])->whereNumber('membershipRequest')->middleware('can:memberships.sell')->name('membership-requests.collect');
 Route::post('/membership-links/{checkout}/cancel', [MembershipController::class, 'cancelLink'])->middleware('can:memberships.sell')->name('memberships.link.cancel');
 // «اشتراك جديد»: a subscriber (picked, or registered with the sale), a plan and the whole payment, in one guided step.
 Route::get('/subscriptions/new', [SubscriptionWizardController::class, 'create'])->middleware('can:memberships.sell')->name('subscriptions.create');

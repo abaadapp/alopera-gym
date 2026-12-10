@@ -125,9 +125,9 @@ class AppServiceProvider extends ServiceProvider
             'business_document' => BusinessDocument::class,
         ]);
 
-        Password::defaults(fn () => $this->app->isProduction()
-            ? Password::min(10)->mixedCase()->numbers()->uncompromised()
-            : Password::min(8));
+        // Staff passwords (owner's decision, 2026-12-10): 8 characters and nothing more, even a simple one — the owner
+        // gives her staff easy ones. Installing the gym (gym:install) keeps its own strict rule for the owner's account.
+        Password::defaults(fn () => Password::min(8));
 
         $this->registerGates();
         $this->registerRateLimiters();
@@ -230,6 +230,10 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('shifts.decide', fn (User $user) => $user->canAny(['staff_shifts.manage', 'staff_attendance.manage']));
         // The requests page: whoever sees the roster, or corrects punches (who then sees the punch corrections only).
         Gate::define('shifts.requests', fn (User $user) => $user->canAny(['staff_shifts.view', 'staff_attendance.manage']));
+        // Membership approval requests (2026-12-10): decided by the operation's permission (MembershipRequestService
+        // checks each type); listed for whoever decides or sells (a seller sees her own).
+        Gate::define('memberships.decide', fn (User $user) => $user->canAny(['memberships.upgrade', 'memberships.start_date']));
+        Gate::define('memberships.requests', fn (User $user) => $user->canAny(['memberships.upgrade', 'memberships.start_date', 'memberships.sell']));
         // The WhatsApp section: whoever sees a chat (theirs or every one); its settings: whoever holds them or the
         // integrations. Each conversation is checked again on its own (ConversationAccess).
         // The website's contact messages: whoever handles them (the desk), or whoever manages the website.
