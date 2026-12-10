@@ -8,6 +8,7 @@ use App\Modules\Gym\Http\GymPresenter;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Models\MembershipPlan;
 use App\Modules\Gym\Models\Program;
+use App\Modules\Gym\Models\PtPackage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -36,6 +37,11 @@ class PlanController extends Controller
                 ]),
             'programs' => Program::where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'categories' => MembershipPlan::CATEGORIES,
+            // Every package the club sells on one page (owner, 2026-12-10): the nutrition and training packages too,
+            // shown here, edited where they live (club.pt-packages.index).
+            'packages' => PtPackage::with('trainer:id,name')->orderBy('sort')->orderBy('price')->orderBy('id')->get()
+                ->map(fn (PtPackage $p) => $p->only('id', 'name', 'service', 'sessions_count', 'price', 'is_active', 'is_public') + ['validity_label' => $p->validityLabel(), 'trainer' => $p->trainer?->name])->values(),
+            'can' => ['managePackages' => request()->user()->can('pt.manage'), 'viewPackages' => request()->user()->can('pt.records')],
         ]);
     }
 
