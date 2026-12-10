@@ -125,9 +125,9 @@ class AppServiceProvider extends ServiceProvider
             'business_document' => BusinessDocument::class,
         ]);
 
-        Password::defaults(fn () => $this->app->isProduction()
-            ? Password::min(10)->mixedCase()->numbers()->uncompromised()
-            : Password::min(8));
+        // Staff passwords (owner's decision, 2026-12-10): 8 characters and nothing more, even a simple one — the owner
+        // gives her staff easy ones. Installing the gym (gym:install) keeps its own strict rule for the owner's account.
+        Password::defaults(fn () => Password::min(8));
 
         $this->registerGates();
         $this->registerRateLimiters();
