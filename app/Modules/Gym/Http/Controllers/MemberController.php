@@ -35,6 +35,7 @@ use App\Modules\Gym\Models\Trainer;
 use App\Modules\Gym\Services\LoyaltyService;
 use App\Modules\Gym\Services\MemberService;
 use App\Modules\Gym\Services\MembershipService;
+use App\Modules\Gym\Services\TrainingAccess;
 use App\Modules\Gym\Support\HealthQuestions;
 use App\Modules\Messaging\Models\Message;
 use App\Modules\Messaging\Models\MessageTemplate;
@@ -295,6 +296,8 @@ class MemberController extends Controller
                 ->reject(fn (MessageTemplate $t) => array_intersect((array) $t->variables, InvoiceMessage::INVOICE_VALUES) !== [])
                 ->map(fn (MessageTemplate $t) => $t->only('key', 'name', 'body'))->values() : [],
             'onlinePayments' => $online->available(),
+            // «ملف التدريب»: for her trainer (her own trainees) or whoever sees every training file.
+            'trainingFile' => TrainingAccess::allows($user, $member->id),
         ]);
     }
 

@@ -64,6 +64,8 @@ export const NAV: NavGroup[] = [
                     { label: 'فريق التدريب', route: 'club.trainers.index', permission: 'trainers.manage', match: 'club.trainers.*' },
                     { label: 'التدريب الشخصي', route: 'club.pt.index', permission: ['pt.view', 'pt.sessions', 'pt.manage'], match: 'club.pt.*' },
                     { label: 'باقات التدريب الشخصي', route: 'club.pt-packages.index', permission: ['pt.view', 'pt.sessions', 'pt.manage'], match: 'club.pt-packages.*' },
+                    // The trainer's trainees and their training files (her own, or every one with training.view_all).
+                    { label: 'ملفات التدريب', route: 'club.training.index', permission: ['training.files', 'training.view_all'], match: 'club.training.*' },
                 ],
             },
             {
@@ -319,6 +321,7 @@ const PHONE_TABS = {
     schedule: { label: 'جدول النادي', icon: CalendarDays, route: 'club.schedule.index', permission: 'classes.view', match: ['club.schedule.*', 'club.sessions.*'] },
     pt: { label: 'تدريب شخصي', icon: UserRound, route: 'club.pt.index', permission: ['pt.view', 'pt.sessions', 'pt.manage'], match: 'club.pt.*' },
     nutrition: { label: 'مشتركاتي', icon: Apple, route: 'club.nutrition.index', permission: ['nutrition.view', 'nutrition.view_all'], match: 'club.nutrition.*' },
+    training: { label: 'متدرباتي', icon: Dumbbell, route: 'club.training.index', permission: ['training.files', 'training.view_all'], match: 'club.training.*' },
     memberships: { label: 'الاشتراكات', icon: Ticket, route: 'club.memberships.index', permission: 'memberships.view', match: 'club.memberships.*' },
     sales: { label: 'المبيعات', icon: ShoppingBag, route: 'club.invoices.index', permission: 'invoices.view', match: ['club.invoices.*', 'club.credit-notes.*'] },
     // Her shifts (2026-12-09): shown to an account linked to an employee file, whatever its permissions.
@@ -331,7 +334,7 @@ const PHONE_TABS_BY_ROLE: Record<string, PhoneTabKey[]> = {
     // «دوامي» takes the fourth place for an account with an employee file (2026-12-09); without one, the screen it
     // displaced comes back; either way what is not on the bar stays one tap away in «المزيد».
     reception: ['reception', 'members', 'pos', 'mine', 'checkins'],
-    trainer: ['trainer', 'schedule', 'pt', 'mine', 'members'],
+    trainer: ['trainer', 'training', 'pt', 'mine', 'schedule', 'members'],
     nutritionist: ['nutrition', 'mine'],
     cashier: ['pos', 'members', 'memberships', 'mine'],
 };
