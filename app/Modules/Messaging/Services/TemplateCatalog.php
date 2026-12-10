@@ -2,6 +2,7 @@
 
 namespace App\Modules\Messaging\Services;
 
+use App\Core\Support\ArabicCount;
 use App\Modules\Messaging\Models\MessageTemplate;
 
 /**
@@ -15,24 +16,31 @@ final class TemplateCatalog
      * Each event's template: its name in WhatsApp Manager is alopera_<key> and its language Arabic unless `name` and
      * `language` say otherwise (one Meta name in two languages is two rows here, one per key).
      *
+     * The texts were made ready for Meta on 2026-12-10 (owner's request): the Arabic written to a woman (members and staff
+     * are women), «اشتراك» for a subscription, no text ending with a value (Meta refuses that), and a count of days sent
+     * worded («3 أيام», countValue). Each changed text keeps the one before it in `previous_bodies`, so only a draft
+     * still holding it takes the new one; a text the club edited, or one pending or approved at Meta, is never touched.
+     *
      * @var array<string, array{label: string, category: string, variables: list<string>, body: string, name?: string, language?: string, refresh_draft?: bool, previous_bodies?: list<string>, header?: string}>
      */
     public const EVENTS = [
         'member_welcome' => [
-            'label' => 'الترحيب بمشترك جديد',
+            'label' => 'الترحيب بمشتركة جديدة',
             'category' => 'utility',
             'variables' => ['member_name', 'club_name', 'member_no'],
             // A notice of the account made, not a greeting: Meta refused the warmer text as marketing (2026-12-05).
-            'body' => 'تم تسجيل عضويتك يا {{1}} في {{2}} بنجاح. رقم عضويتك هو {{3}}، يُطلب منك عند الاستقبال وعند حجز الحصص.',
+            'body' => 'تم تسجيلكِ بنجاح يا {{1}} في {{2}}. رقمكِ في النادي {{3}}، ستحتاجينه عند الاستقبال وعند حجز الحصص.',
             'refresh_draft' => true,
             // Meta refuses a text ending with a value (MetaTemplates::check): the earlier default did.
-            'previous_bodies' => ['أهلًا {{1}}، يسعدنا انضمامك إلى {{2}}. رقم عضويتك: {{3}}.'],
+            'previous_bodies' => ['أهلًا {{1}}، يسعدنا انضمامك إلى {{2}}. رقم عضويتك: {{3}}.', 'تم تسجيل عضويتك يا {{1}} في {{2}} بنجاح. رقم عضويتك هو {{3}}، يُطلب منك عند الاستقبال وعند حجز الحصص.'],
         ],
         'invoice_issued' => [
             'label' => 'إرسال الفاتورة ورابطها',
             'category' => 'utility',
             'variables' => ['member_name', 'invoice_number', 'amount', 'payment_link'],
-            'body' => 'مرحبًا {{1}}، تم إصدار الفاتورة رقم {{2}} بمبلغ {{3}}. تفاصيل الفاتورة والدفع: {{4}}',
+            'body' => "مرحبًا {{1}}، تم إصدار الفاتورة رقم {{2}} بمبلغ {{3}}. تفاصيل الفاتورة والدفع: {{4}}\nشكرًا لكِ.",
+            'refresh_draft' => true,
+            'previous_bodies' => ['مرحبًا {{1}}، تم إصدار الفاتورة رقم {{2}} بمبلغ {{3}}. تفاصيل الفاتورة والدفع: {{4}}'],
         ],
         // The same message when the invoice carries a membership (alone, or with other lines: the invoice catalogue,
         // owner's decision 2026-11-21), saying it starts only once the invoice is paid in full. Sent in place of
@@ -45,7 +53,9 @@ final class TemplateCatalog
             'name' => 'alopera_invoice_issued_membership',
             'language' => 'ar',
             'variables' => ['member_name', 'invoice_number', 'amount', 'payment_link'],
-            'body' => 'مرحبًا {{1}}، تم إصدار الفاتورة رقم {{2}} بمبلغ {{3}}. الاشتراك فيها يتفعّل بعد سداد الفاتورة كاملة. تفاصيل الفاتورة والدفع: {{4}}',
+            'body' => "مرحبًا {{1}}، تم إصدار الفاتورة رقم {{2}} بمبلغ {{3}}. الاشتراك فيها يتفعّل بعد سداد الفاتورة كاملة. تفاصيل الفاتورة والدفع: {{4}}\nشكرًا لكِ.",
+            'refresh_draft' => true,
+            'previous_bodies' => ['مرحبًا {{1}}، تم إصدار الفاتورة رقم {{2}} بمبلغ {{3}}. الاشتراك فيها يتفعّل بعد سداد الفاتورة كاملة. تفاصيل الفاتورة والدفع: {{4}}'],
         ],
         'invoice_issued_membership_en' => [
             'label' => 'إرسال الفاتورة ورابطها (فيها اشتراك) — الإنجليزية',
@@ -53,13 +63,17 @@ final class TemplateCatalog
             'name' => 'alopera_invoice_issued_membership',
             'language' => 'en',
             'variables' => ['member_name', 'invoice_number', 'amount', 'payment_link'],
-            'body' => 'Hello {{1}}, invoice {{2}} for {{3}} has been issued. The membership on it starts once the invoice is paid in full. Invoice details and payment: {{4}}',
+            'body' => "Hello {{1}}, invoice {{2}} for {{3}} has been issued. The membership on it starts once the invoice is paid in full. Invoice details and payment: {{4}}\nThank you.",
+            'refresh_draft' => true,
+            'previous_bodies' => ['Hello {{1}}, invoice {{2}} for {{3}} has been issued. The membership on it starts once the invoice is paid in full. Invoice details and payment: {{4}}'],
         ],
         'payment_received' => [
             'label' => 'تأكيد استلام الدفعة والإيصال',
             'category' => 'utility',
             'variables' => ['member_name', 'amount', 'receipt_number', 'invoice_link'],
-            'body' => 'شكرًا {{1}}، استلمنا دفعتك بمبلغ {{2}}. رقم الإيصال: {{3}}. الفاتورة والإيصال: {{4}}',
+            'body' => "مرحبًا {{1}}، استلمنا دفعتكِ بمبلغ {{2}}، ورقم الإيصال {{3}}. الفاتورة والإيصال على الرابط: {{4}}\nشكرًا لكِ.",
+            'refresh_draft' => true,
+            'previous_bodies' => ['شكرًا {{1}}، استلمنا دفعتك بمبلغ {{2}}. رقم الإيصال: {{3}}. الفاتورة والإيصال: {{4}}'],
         ],
         // The paid invoice itself, as a PDF in the message's header (owner's decision, 2026-12-01): sent in place of
         // payment_received when a payment settles an invoice in full and Meta approved this template.
@@ -68,150 +82,212 @@ final class TemplateCatalog
             'category' => 'utility',
             'header' => 'document',
             'variables' => ['member_name', 'invoice_number', 'amount'],
-            'body' => 'شكرًا {{1}}، تم استلام دفعتك بمبلغ {{3}} بنجاح. مرفق فاتورتك رقم {{2}} في هذه الرسالة.',
+            'body' => 'شكرًا لكِ يا {{1}}، تم استلام دفعتكِ بمبلغ {{3}} بنجاح. فاتورتكِ رقم {{2}} مرفقة بهذه الرسالة.',
+            'refresh_draft' => true,
+            'previous_bodies' => ['شكرًا {{1}}، تم استلام دفعتك بمبلغ {{3}} بنجاح. مرفق فاتورتك رقم {{2}} في هذه الرسالة.'],
         ],
         // A payment link made on the payment-links page, sent from the club's number (owner's decision, 2026-12-01).
         'payment_link' => [
             'label' => 'إرسال رابط دفع',
             'category' => 'utility',
             'variables' => ['member_name', 'item', 'amount', 'payment_link'],
-            'body' => 'مرحبًا {{1}}، هذا رابط الدفع لـ«{{2}}» بمبلغ {{3}}. للدفع الآمن: {{4}} شكرًا لك.',
+            'body' => "مرحبًا {{1}}، هذا رابط الدفع لـ«{{2}}» بمبلغ {{3}}. للدفع الآمن: {{4}}\nشكرًا لكِ.",
+            'refresh_draft' => true,
+            'previous_bodies' => ['مرحبًا {{1}}، هذا رابط الدفع لـ«{{2}}» بمبلغ {{3}}. للدفع الآمن: {{4}} شكرًا لك.'],
         ],
         'transfer_received' => [
             'label' => 'استلام إشعار تحويل بنكي (بانتظار التأكيد)',
             'category' => 'utility',
             'variables' => ['member_name', 'amount'],
-            'body' => 'مرحبًا {{1}}، استلمنا إشعار تحويلك بمبلغ {{2}}، وسيتم تأكيده وتفعيل اشتراكك فور مطابقته.',
+            'body' => 'مرحبًا {{1}}، استلمنا إشعار تحويلكِ بمبلغ {{2}}، وسنؤكده فور مطابقته ونرسل لكِ تأكيد الدفع.',
+            'refresh_draft' => true,
+            'previous_bodies' => ['مرحبًا {{1}}، استلمنا إشعار تحويلك بمبلغ {{2}}، وسيتم تأكيده وتفعيل اشتراكك فور مطابقته.'],
         ],
         'payment_failed' => [
             'label' => 'تعذّر الدفع الإلكتروني',
             'category' => 'utility',
             'variables' => ['member_name', 'amount', 'payment_link'],
-            'body' => "مرحبًا {{1}}، لم تكتمل عملية الدفع بمبلغ {{2}}. يمكنك المحاولة مجددًا من الرابط: {{3}}\nشكرًا لك.",
+            'body' => "مرحبًا {{1}}، لم تكتمل عملية الدفع بمبلغ {{2}}. يمكنكِ المحاولة مجددًا من الرابط: {{3}}\nشكرًا لكِ.",
             'refresh_draft' => true,
             // Meta refuses a text ending with a value (MetaTemplates::check): the earlier default did.
-            'previous_bodies' => ['مرحبًا {{1}}، لم تكتمل عملية الدفع بمبلغ {{2}}. يمكنك المحاولة مجددًا من هنا: {{3}}'],
+            'previous_bodies' => ['مرحبًا {{1}}، لم تكتمل عملية الدفع بمبلغ {{2}}. يمكنك المحاولة مجددًا من هنا: {{3}}', "مرحبًا {{1}}، لم تكتمل عملية الدفع بمبلغ {{2}}. يمكنك المحاولة مجددًا من الرابط: {{3}}\nشكرًا لك."],
         ],
         'membership_activated' => [
             'label' => 'تأكيد الاشتراك',
             'category' => 'utility',
             'variables' => ['member_name', 'plan_name', 'starts_on', 'ends_on'],
-            'body' => 'تم تفعيل اشتراكك يا {{1}} في باقة {{2}} من {{3}} حتى {{4}}. نراك قريبًا 💪',
+            'body' => 'تم تفعيل اشتراككِ يا {{1}} في باقة {{2}} من {{3}} حتى {{4}}. نراكِ قريبًا 💪',
+            'refresh_draft' => true,
+            'previous_bodies' => ['تم تفعيل اشتراكك يا {{1}} في باقة {{2}} من {{3}} حتى {{4}}. نراك قريبًا 💪'],
         ],
         'membership_paid_after_end' => [
             'label' => 'دفعة عن اشتراك انتهت مدته',
             'category' => 'utility',
             'variables' => ['member_name', 'plan_name', 'starts_on', 'ends_on'],
-            'body' => 'شكرًا {{1}}، استلمنا دفعتك عن اشتراكك السابق في باقة {{2}} للفترة من {{3}} حتى {{4}}. هذه الفترة انتهت، ولا يجعل الدفع الاشتراك نشطًا. لاشتراك جديد تواصل مع النادي.',
+            'body' => 'شكرًا لكِ يا {{1}}، استلمنا دفعتكِ عن اشتراككِ السابق في باقة {{2}} للفترة من {{3}} حتى {{4}}. هذه الفترة انتهت، ولا يجعل الدفعُ الاشتراكَ نشطًا. لاشتراك جديد تواصلي مع النادي.',
+            'refresh_draft' => true,
+            'previous_bodies' => ['شكرًا {{1}}، استلمنا دفعتك عن اشتراكك السابق في باقة {{2}} للفترة من {{3}} حتى {{4}}. هذه الفترة انتهت، ولا يجعل الدفع الاشتراك نشطًا. لاشتراك جديد تواصل مع النادي.'],
         ],
         'membership_renewed' => [
             'label' => 'تأكيد التجديد',
             'category' => 'utility',
             'variables' => ['member_name', 'plan_name', 'ends_on'],
-            'body' => 'تم تجديد اشتراكك يا {{1}} في باقة {{2}} حتى {{3}}. شكرًا لثقتك بنا.',
+            'body' => 'تم تجديد اشتراككِ يا {{1}} في باقة {{2}} حتى {{3}}. شكرًا لثقتكِ بنا.',
+            'refresh_draft' => true,
+            'previous_bodies' => ['تم تجديد اشتراكك يا {{1}} في باقة {{2}} حتى {{3}}. شكرًا لثقتك بنا.'],
         ],
         'membership_expiring' => [
             'label' => 'تذكير قبل انتهاء الاشتراك',
             'category' => 'utility',
             'variables' => ['member_name', 'plan_name', 'ends_on', 'days_left', 'renew_link'],
-            'body' => 'تذكير يا {{1}}: اشتراكك في {{2}} ينتهي بتاريخ {{3}} (بعد {{4}} يوم). للتجديد: {{5}}',
+            'body' => "تذكير يا {{1}}: اشتراككِ في {{2}} ينتهي بتاريخ {{3}} (بعد {{4}}). للتجديد: {{5}}\nشكرًا لكِ.",
+            'refresh_draft' => true,
+            'previous_bodies' => ['تذكير يا {{1}}: اشتراكك في {{2}} ينتهي بتاريخ {{3}} (بعد {{4}} يوم). للتجديد: {{5}}'],
         ],
         'membership_expires_today' => [
             'label' => 'تنبيه يوم انتهاء الاشتراك',
             'category' => 'utility',
             'variables' => ['member_name', 'plan_name', 'ends_on', 'renew_link'],
-            'body' => "تذكير يا {{1}}: اليوم آخر يوم في اشتراكك في {{2}} ({{3}}). لتجديد اشتراكك: {{4}}\nشكرًا لك.",
+            'body' => "تذكير يا {{1}}: اليوم آخر يوم في اشتراككِ في {{2}} ({{3}}). لتجديد اشتراككِ: {{4}}\nشكرًا لكِ.",
             'refresh_draft' => true,
             // Meta refuses a text ending with a value (MetaTemplates::check): the earlier default did.
-            'previous_bodies' => ['تذكير يا {{1}}: اليوم آخر يوم في اشتراكك في {{2}} ({{3}}). جدد اشتراكك من هنا: {{4}}'],
+            'previous_bodies' => ['تذكير يا {{1}}: اليوم آخر يوم في اشتراكك في {{2}} ({{3}}). جدد اشتراكك من هنا: {{4}}', "تذكير يا {{1}}: اليوم آخر يوم في اشتراكك في {{2}} ({{3}}). لتجديد اشتراكك: {{4}}\nشكرًا لك."],
         ],
         'membership_expired' => [
             'label' => 'انتهاء الاشتراك',
             'category' => 'utility',
             'variables' => ['member_name', 'renew_link'],
-            'body' => "انتهى اشتراكك يا {{1}}، واشتقنا لك! يمكنك تجديد اشتراكك من الرابط: {{2}}\nنسعد بعودتك.",
+            'body' => "نُعلمكِ يا {{1}} أن اشتراككِ قد انتهى. لتجديده: {{2}}\nشكرًا لكِ.",
             'refresh_draft' => true,
             // Meta refuses a text ending with a value (MetaTemplates::check): the earlier default did.
-            'previous_bodies' => ['انتهى اشتراكك يا {{1}}. اشتقنا لك! جدد اشتراكك من هنا: {{2}}'],
+            'previous_bodies' => ['انتهى اشتراكك يا {{1}}. اشتقنا لك! جدد اشتراكك من هنا: {{2}}', "انتهى اشتراكك يا {{1}}، واشتقنا لك! يمكنك تجديد اشتراكك من الرابط: {{2}}\nنسعد بعودتك."],
         ],
         'membership_followup' => [
             'label' => 'متابعة بعد انتهاء الاشتراك',
             'category' => 'marketing',
             'variables' => ['member_name', 'club_name', 'renew_link'],
-            'body' => "اشتقنا لك يا {{1}} في {{2}}. عُد إلى تمارينك وجدد اشتراكك من هنا: {{3}}\nبانتظارك!",
+            'body' => "اشتقنا لكِ يا {{1}} في {{2}}. عودي إلى تمارينكِ وجدّدي اشتراككِ من هنا: {{3}}\nبانتظاركِ!",
             'refresh_draft' => true,
             // Meta refuses a text ending with a value (MetaTemplates::check): the earlier default did.
-            'previous_bodies' => ['اشتقنا لك يا {{1}} في {{2}}. عُد إلى تمارينك وجدد اشتراكك من هنا: {{3}}'],
+            'previous_bodies' => ['اشتقنا لك يا {{1}} في {{2}}. عُد إلى تمارينك وجدد اشتراكك من هنا: {{3}}', "اشتقنا لك يا {{1}} في {{2}}. عُد إلى تمارينك وجدد اشتراكك من هنا: {{3}}\nبانتظارك!"],
         ],
         'membership_frozen' => [
             'label' => 'تأكيد التجميد',
             'category' => 'utility',
             'variables' => ['member_name', 'plan_name'],
-            'body' => 'تم تجميد اشتراكك يا {{1}} في {{2}}. سيُمدَّد تاريخ الانتهاء بعدد أيام التجميد.',
+            'body' => 'تم تجميد اشتراككِ يا {{1}} في {{2}}. سيُمدَّد تاريخ الانتهاء بعدد أيام التجميد.',
+            'refresh_draft' => true,
+            'previous_bodies' => ['تم تجميد اشتراكك يا {{1}} في {{2}}. سيُمدَّد تاريخ الانتهاء بعدد أيام التجميد.'],
         ],
         'membership_resumed' => [
             'label' => 'تأكيد الاستئناف',
             'category' => 'utility',
             'variables' => ['member_name', 'ends_on'],
-            'body' => 'تم استئناف اشتراكك يا {{1}}، وتاريخ انتهائه الجديد {{2}}. نتمنى لك تمرينًا ممتعًا.',
+            'body' => 'تم استئناف اشتراككِ يا {{1}}، وتاريخ انتهائه الجديد {{2}}. نتمنى لكِ تمرينًا ممتعًا.',
             'refresh_draft' => true,
             // Meta refuses a text ending with a value (MetaTemplates::check): the earlier default did.
-            'previous_bodies' => ['تم استئناف اشتراكك يا {{1}}. تاريخ الانتهاء الجديد: {{2}}.'],
+            'previous_bodies' => ['تم استئناف اشتراكك يا {{1}}. تاريخ الانتهاء الجديد: {{2}}.', 'تم استئناف اشتراكك يا {{1}}، وتاريخ انتهائه الجديد {{2}}. نتمنى لك تمرينًا ممتعًا.'],
         ],
         'booking_confirmed' => [
             'label' => 'تأكيد الحجز',
             'category' => 'utility',
             'variables' => ['member_name', 'class_name', 'date', 'time'],
-            'body' => 'تم تأكيد حجزك يا {{1}} في حصة {{2}} يوم {{3}} الساعة {{4}}.',
+            'body' => 'تم تأكيد حجزكِ يا {{1}} في حصة {{2}} يوم {{3}} الساعة {{4}}. نراكِ في الموعد.',
+            'refresh_draft' => true,
+            'previous_bodies' => ['تم تأكيد حجزك يا {{1}} في حصة {{2}} يوم {{3}} الساعة {{4}}.'],
         ],
         'class_reminder' => [
             'label' => 'تذكير بموعد الحصة المحجوزة',
             'category' => 'utility',
             'variables' => ['member_name', 'class_name', 'date', 'time'],
-            'body' => 'تذكير يا {{1}}: موعد حصة {{2}} يوم {{3}} الساعة {{4}}. نراك قريبًا.',
+            'body' => 'تذكير يا {{1}}: موعد حصة {{2}} يوم {{3}} الساعة {{4}}. نراكِ قريبًا.',
+            'refresh_draft' => true,
+            'previous_bodies' => ['تذكير يا {{1}}: موعد حصة {{2}} يوم {{3}} الساعة {{4}}. نراك قريبًا.'],
         ],
         'booking_cancelled' => [
             'label' => 'إلغاء/تعديل الحجز',
             'category' => 'utility',
             'variables' => ['member_name', 'class_name', 'date', 'time', 'reason'],
-            'body' => 'تم إلغاء حجزك في حصة {{2}} يوم {{3}} الساعة {{4}}. السبب: {{5}}',
+            'body' => "مرحبًا {{1}}، تم إلغاء حجزكِ في حصة {{2}} يوم {{3}} الساعة {{4}}. السبب: {{5}}\nللاستفسار تواصلي مع النادي.",
+            'refresh_draft' => true,
+            'previous_bodies' => ['تم إلغاء حجزك في حصة {{2}} يوم {{3}} الساعة {{4}}. السبب: {{5}}'],
         ],
         'class_changed' => [
             'label' => 'تعديل موعد/مدرب الحصة',
             'category' => 'utility',
             'variables' => ['member_name', 'class_name', 'date', 'time', 'change'],
-            'body' => 'تنبيه يا {{1}}: تم تعديل حصة {{2}} يوم {{3}} الساعة {{4}}. التعديل: {{5}}',
+            'body' => "تنبيه يا {{1}}: تم تعديل حصة {{2}} يوم {{3}} الساعة {{4}}. التعديل: {{5}}\nللاستفسار تواصلي مع النادي.",
+            'refresh_draft' => true,
+            'previous_bodies' => ['تنبيه يا {{1}}: تم تعديل حصة {{2}} يوم {{3}} الساعة {{4}}. التعديل: {{5}}'],
+        ],
+        // A personal-training or nutrition package, and its sessions with a coach or a nutritionist (owner's request,
+        // 2026-12-10): one text for both services, the session's kind and the coach's name being values. A package
+        // without sessions or an end date says so in its value, never an empty one (Meta refuses that).
+        'pt_package_activated' => [
+            'label' => 'تفعيل باقة التدريب الشخصي أو التغذية',
+            'category' => 'utility',
+            'variables' => ['member_name', 'package_name', 'sessions', 'valid_until'],
+            'body' => 'تم تفعيل باقتكِ يا {{1}}: {{2}}. عدد الجلسات: {{3}}، والصلاحية: {{4}}. لحجز مواعيدكِ تواصلي مع النادي.',
+        ],
+        'pt_session_booked' => [
+            'label' => 'تأكيد موعد جلسة التدريب أو التغذية',
+            'category' => 'utility',
+            'variables' => ['member_name', 'session_kind', 'coach_name', 'date', 'time'],
+            'body' => 'مرحبًا {{1}}، تم تأكيد موعد {{2}} مع {{3}} يوم {{4}} الساعة {{5}}. نرجو الحضور قبل الموعد بدقائق، ولتغيير الموعد تواصلي مع النادي.',
+        ],
+        'pt_session_reminder' => [
+            'label' => 'تذكير بموعد جلسة التدريب أو التغذية',
+            'category' => 'utility',
+            'variables' => ['member_name', 'session_kind', 'coach_name', 'date', 'time'],
+            'body' => 'تذكير يا {{1}}: موعد {{2}} مع {{3}} يوم {{4}} الساعة {{5}}. نراكِ في الموعد، ولتغييره تواصلي مع النادي.',
+        ],
+        'pt_session_cancelled' => [
+            'label' => 'إلغاء موعد جلسة التدريب أو التغذية',
+            'category' => 'utility',
+            'variables' => ['member_name', 'session_kind', 'coach_name', 'date', 'time'],
+            'body' => 'مرحبًا {{1}}، تم إلغاء موعد {{2}} مع {{3}} يوم {{4}} الساعة {{5}}. لا تُخصم الجلسة من باقتكِ، ولحجز موعد بديل تواصلي مع النادي.',
+        ],
+        // A website order whose staff marked it ready to collect (OrderService::advance).
+        'order_ready' => [
+            'label' => 'طلب المتجر جاهز للاستلام',
+            'category' => 'utility',
+            'variables' => ['member_name', 'order_number', 'pickup_note'],
+            'body' => 'مرحبًا {{1}}، طلبكِ رقم {{2}} جاهز للاستلام. مكان الاستلام: {{3}}. نرجو ذكر رقم الطلب عند الاستلام.',
         ],
         'invoice_due_soon' => [
             'label' => 'تذكير بفاتورة يقترب موعد استحقاقها',
             'category' => 'utility',
             'variables' => ['member_name', 'invoice_number', 'amount', 'due_date', 'days', 'payment_link'],
-            'body' => "مرحبًا {{1}}، نذكّرك بأن الفاتورة رقم {{2}} بمبلغ {{3}} تستحق بتاريخ {{4}} (بعد {{5}} يوم). للاطلاع والدفع: {{6}}\nشكرًا لك.",
+            'body' => "مرحبًا {{1}}، نذكّركِ بأن الفاتورة رقم {{2}} بمبلغ {{3}} تستحق بتاريخ {{4}} (بعد {{5}}). للاطلاع والدفع: {{6}}\nشكرًا لكِ.",
             'refresh_draft' => true,
             // Meta refuses a text ending with a value (MetaTemplates::check): the earlier default did.
-            'previous_bodies' => ['مرحبًا {{1}}، تذكير بأن الفاتورة رقم {{2}} بمبلغ {{3}} تستحق بتاريخ {{4}} (بعد {{5}} يوم). للدفع أو الاطلاع: {{6}}'],
+            'previous_bodies' => ['مرحبًا {{1}}، تذكير بأن الفاتورة رقم {{2}} بمبلغ {{3}} تستحق بتاريخ {{4}} (بعد {{5}} يوم). للدفع أو الاطلاع: {{6}}', "مرحبًا {{1}}، نذكّرك بأن الفاتورة رقم {{2}} بمبلغ {{3}} تستحق بتاريخ {{4}} (بعد {{5}} يوم). للاطلاع والدفع: {{6}}\nشكرًا لك."],
         ],
         'invoice_overdue' => [
             'label' => 'تذكير بفاتورة متأخرة',
             'category' => 'utility',
             'variables' => ['member_name', 'invoice_number', 'amount', 'due_date', 'days', 'payment_link'],
-            'body' => 'مرحبًا {{1}}، الفاتورة رقم {{2}} بمبلغ {{3}} كان استحقاقها {{4}} (متأخرة {{5}} يوم). نرجو السداد من هنا: {{6}} وشكرًا لك.',
+            'body' => "مرحبًا {{1}}، الفاتورة رقم {{2}} بمبلغ {{3}} كان استحقاقها {{4}} (متأخرة منذ {{5}}). نرجو السداد من الرابط: {{6}}\nشكرًا لكِ.",
+            'refresh_draft' => true,
+            'previous_bodies' => ['مرحبًا {{1}}، الفاتورة رقم {{2}} بمبلغ {{3}} كان استحقاقها {{4}} (متأخرة {{5}} يوم). نرجو السداد من هنا: {{6}} وشكرًا لك.'],
         ],
         'document_expiry' => [
-            'label' => 'تنبيه انتهاء مستند (للموظف المسؤول عنه)',
+            'label' => 'تنبيه انتهاء مستند (للموظفة المسؤولة عنه)',
             'category' => 'utility',
             'variables' => ['user_name', 'document_name', 'expiry_date', 'days_left'],
-            'body' => 'مرحبًا {{1}}، المستند «{{2}}» ينتهي بتاريخ {{3}} (متبقٍ {{4}} يوم). يرجى متابعة تجديده.',
+            'body' => 'مرحبًا {{1}}، المستند «{{2}}» ينتهي بتاريخ {{3}} (بعد {{4}}). نرجو أن تتابعي تجديده.',
+            'refresh_draft' => true,
+            'previous_bodies' => ['مرحبًا {{1}}، المستند «{{2}}» ينتهي بتاريخ {{3}} (متبقٍ {{4}} يوم). يرجى متابعة تجديده.'],
         ],
         // What the system tells the staff, to the owner's own number (owner's decision, 2026-12-01; OwnerAlerts).
         'owner_alert' => [
             'label' => 'تنبيه لصاحبة العمل',
             'category' => 'utility',
             'variables' => ['alert_title', 'alert_detail'],
-            'body' => 'تنبيه من نظام النادي بخصوص {{1}}. التفاصيل: {{2}}. راجع لوحة التحكم للمزيد.',
+            'body' => 'تنبيه من نظام النادي بخصوص {{1}}. التفاصيل: {{2}}. راجعي لوحة التحكم للمزيد.',
             'refresh_draft' => true,
             // Meta refuses a text ending with a value (MetaTemplates::check): the earlier default did.
-            'previous_bodies' => ['تنبيه من نظام النادي — {{1}}: {{2}} التفاصيل في لوحة التحكم.'],
+            'previous_bodies' => ['تنبيه من نظام النادي — {{1}}: {{2}} التفاصيل في لوحة التحكم.', 'تنبيه من نظام النادي بخصوص {{1}}. التفاصيل: {{2}}. راجع لوحة التحكم للمزيد.'],
         ],
         // A gift sent to its recipient once its invoice is paid in full (#192): a membership plan, a personal-training
         // or a nutrition package. To a number that is not a member's: confirmed by the recipient's own message from it
@@ -299,6 +375,22 @@ final class TemplateCatalog
                 $template->forceFill(['body' => $event['body'], 'variables' => $event['variables']])->save();
             }
         }
+    }
+
+    /**
+     * A count of days as the event's stored text takes it: worded («3 أيام», «يومين») for the current texts, which say
+     * «(بعد {{4}})»; the bare number for a text still saying «{{4}} يوم» after it (approved at Meta before 2026-12-10, or
+     * kept by the club), which would otherwise read «3 أيام يوم».
+     */
+    public static function countValue(string $key, string $variable, int $days): string
+    {
+        $template = MessageTemplate::where('key', $key)->first(['body', 'variables']);
+        $n = $template ? array_search($variable, array_values((array) $template->variables), true) : false;
+        if ($n !== false && preg_match('/\{\{\s*'.($n + 1).'\s*\}\}\s*يوم/u', (string) $template->body)) {
+            return (string) max(0, $days);
+        }
+
+        return ArabicCount::days($days);
     }
 
     /**

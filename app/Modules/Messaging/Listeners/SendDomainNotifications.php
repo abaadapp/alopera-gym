@@ -14,8 +14,12 @@ use App\Modules\Gym\Events\MembershipCreated;
 use App\Modules\Gym\Events\MembershipExpired;
 use App\Modules\Gym\Events\MembershipFrozen;
 use App\Modules\Gym\Events\MembershipResumed;
+use App\Modules\Gym\Events\PtSessionBooked;
+use App\Modules\Gym\Events\PtSessionCancelled;
+use App\Modules\Gym\Events\PtSubscriptionActivated;
 use App\Modules\Gym\Models\Booking;
 use App\Modules\Gym\Models\Member;
+use App\Modules\Inventory\Events\OrderReadyForPickup;
 use App\Modules\Messaging\Services\MemberNotifier;
 use App\Modules\Payments\Events\OnlinePaymentFailed;
 use Illuminate\Events\Dispatcher;
@@ -45,6 +49,10 @@ final class SendDomainNotifications
             TransferSubmitted::class => 'onTransferSubmitted',
             OnlinePaymentFailed::class => 'onOnlinePaymentFailed',
             ClassSessionChanged::class => 'onClassSessionChanged',
+            PtSubscriptionActivated::class => 'onPtSubscriptionActivated',
+            PtSessionBooked::class => 'onPtSessionBooked',
+            PtSessionCancelled::class => 'onPtSessionCancelled',
+            OrderReadyForPickup::class => 'onOrderReadyForPickup',
         ];
     }
 
@@ -139,6 +147,26 @@ final class SendDomainNotifications
     public function onBookingCancelled(BookingCancelled $e): void
     {
         $this->safely(fn () => $this->notifier->bookingCancelled($e->booking, $e->reason));
+    }
+
+    public function onPtSubscriptionActivated(PtSubscriptionActivated $e): void
+    {
+        $this->safely(fn () => $this->notifier->ptPackageActivated($e->subscription));
+    }
+
+    public function onPtSessionBooked(PtSessionBooked $e): void
+    {
+        $this->safely(fn () => $this->notifier->ptSession($e->session, 'booked'));
+    }
+
+    public function onPtSessionCancelled(PtSessionCancelled $e): void
+    {
+        $this->safely(fn () => $this->notifier->ptSession($e->session, 'cancelled'));
+    }
+
+    public function onOrderReadyForPickup(OrderReadyForPickup $e): void
+    {
+        $this->safely(fn () => $this->notifier->orderReady($e->sale));
     }
 
     private function safely(callable $callback): void

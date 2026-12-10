@@ -17,6 +17,7 @@ use App\Modules\Finance\Services\CreditNoteService;
 use App\Modules\Finance\Services\InvoiceService;
 use App\Modules\Finance\Services\PaymentService;
 use App\Modules\Gym\Models\Member;
+use App\Modules\Inventory\Events\OrderReadyForPickup;
 use App\Modules\Inventory\Models\Product;
 use App\Modules\Inventory\Models\Sale;
 use App\Modules\Payments\Models\PaymentReview;
@@ -145,6 +146,9 @@ final class OrderService
             $sale->forceFill(['fulfillment' => $step])->save();
             $this->audit->log('sale.order_'.$step, $sale);
             app(StaffNotifier::class)->resolve('order:'.$sale->id); // someone is on it
+            if ($step === 'ready') {
+                OrderReadyForPickup::dispatch($sale);
+            }
 
             return $sale;
         });
