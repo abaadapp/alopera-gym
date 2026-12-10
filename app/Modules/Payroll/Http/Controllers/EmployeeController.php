@@ -26,6 +26,7 @@ use App\Modules\Gym\Services\Shifts\AttendanceCorrections;
 use App\Modules\Payroll\Models\Employee;
 use App\Modules\Payroll\Models\JobTitle;
 use App\Modules\Payroll\Models\PayrollItem;
+use App\Modules\Payroll\Services\StaffPanelLink;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -203,6 +204,7 @@ class EmployeeController extends Controller
                 $this->applyOwnList($request, User::ofTenant($this->tenants->id())->findOrFail($account['user_id']), $account);
             }
             $audit->log('employee.created', $employee, ['name' => $employee->name]);
+            app(StaffPanelLink::class)->sync($employee->fresh());
 
             return $employee->id;
         }));
@@ -229,6 +231,7 @@ class EmployeeController extends Controller
             if ($account && $account['mode'] === 'link') {
                 $this->applyOwnList($request, User::ofTenant($this->tenants->id())->findOrFail($account['user_id']), $account);
             }
+            app(StaffPanelLink::class)->sync($employee->fresh());
             if ($closing) {
                 $closing->forceFill(['is_active' => false, 'remember_token' => Str::random(60)])->save();
                 $audit->log('user.deactivated', $closing, ['reason' => 'employee.terminated', 'employee' => $employee->name]);
@@ -290,6 +293,7 @@ class EmployeeController extends Controller
             'custom_permissions' => $custom,
         ])->save();
         $account->flushPermissionCache();
+        app(StaffPanelLink::class)->sync($employee->fresh());
         $audit->log('user.access_updated', $account, ['employee' => $employee->name], $old, ['role_id' => $account->role_id, 'branch_id' => $account->branch_id, 'is_active' => $account->is_active, 'custom_permissions' => $account->custom_permissions]);
 
         return back()->with('success', 'حُفظ دخول الموظف وصلاحياته.');
