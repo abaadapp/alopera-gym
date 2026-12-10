@@ -15,6 +15,7 @@ use App\Modules\Gym\Events\MembershipCreated;
 use App\Modules\Gym\Events\MembershipExpired;
 use App\Modules\Gym\Events\MembershipFrozen;
 use App\Modules\Gym\Events\MembershipResumed;
+use App\Modules\Gym\Models\Booking;
 use App\Modules\Gym\Models\CheckIn;
 use App\Modules\Gym\Models\GiftMembership;
 use App\Modules\Gym\Models\Member;
@@ -218,8 +219,6 @@ final class MembershipService
             'credit' => $terms['value'],
             'freeze_days_used' => (int) $current->freeze_days_used,
             'freezes_count' => (int) $current->freezes_count,
-            // The same period: the classes she already used stay used.
-            'sessions_used' => (int) $current->sessions_used,
             'branch_id' => $current->branch_id,
         ]);
     }
@@ -502,6 +501,11 @@ final class MembershipService
                     'cancel_reason' => 'upgraded',
                 ])->save();
                 $previous->openFreeze?->update(['ended_on' => $today, 'days' => 0]);
+                // The same period (2026-12-10): the classes she already used stay used on the plan above. Those of her
+                // future bookings are counted when the bookings move to it (BookingService::carryFuture), not twice.
+                $moving = Booking::where('membership_id', $previous->id)->where('status', Booking::BOOKED)->where('consumed_session', true)
+                    ->whereHas('session', fn ($q) => $q->where('starts_at', '>', $previous->cancelled_at ?? now()))->count();
+                $membership->forceFill(['sessions_used' => (int) $membership->sessions_used + max(0, (int) $previous->sessions_used - $moving)])->save();
                 $this->event($previous, 'upgraded', ['to' => $membership->id]);
                 // What hung on the old period moves to the new one: a renewal already sold now, its future bookings once
                 // this transaction (the payment's) has committed.
