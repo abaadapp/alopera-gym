@@ -34,3 +34,5 @@ Final: minor (deferred): M5 lock order member/membership inverted in the request
 Final: minor (deferred): M9 a waiting class-only plan cannot book beyond its provisional end
 Final: minor (deferred): M10 MembershipLifecycleTest «upgrade paid after its period ended» weaker assertion
 Final: minor (deferred): M11 waiting rule untested on portal/Paymob/gift/invoice-editor paths
+Final: Ruling: sessions_used carried at the upgrade's activation (previous used − its counted future bookings, which carryFuture re-counts) instead of at creation — the first fix double-counted carried bookings (8 MembershipBookingsAfterCommitTest failures) — cost: none.
+Final: OfficialLogoTest A5 failed once in the full run and passes alone (order-dependent, not touched by this branch).
