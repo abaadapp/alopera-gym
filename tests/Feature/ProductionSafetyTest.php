@@ -113,6 +113,26 @@ class ProductionSafetyTest extends TestCase
             ->assertSessionHasErrors('email');
     }
 
+    /** The owner's decision (2026-12-10): a staff password needs 8 characters and nothing more, even 12345678. */
+    public function test_a_staff_account_takes_a_simple_password_in_production(): void
+    {
+        $club = $this->club();
+        $this->asProduction();
+
+        $this->actingAs($this->owner($club))
+            ->post(route('club.users.store'), ['name' => 'رقية', 'email' => 'ruqaya.real@alopera.om', 'role_id' => $this->owner($club)->role_id, 'password' => '12345678'])
+            ->assertSessionHasNoErrors();
+        $this->post(route('logout'));
+
+        $this->post(route('login'), ['email' => 'ruqaya.real@alopera.om', 'password' => '12345678'])->assertSessionHasNoErrors();
+        $this->assertAuthenticatedAs(User::where('email', 'ruqaya.real@alopera.om')->sole());
+
+        // Shorter than 8 is still refused.
+        $this->actingAs($this->owner($club))
+            ->post(route('club.users.store'), ['name' => 'X', 'email' => 'x.short@alopera.om', 'role_id' => $this->owner($club)->role_id, 'password' => '1234567'])
+            ->assertSessionHasErrors('password');
+    }
+
     public function test_preflight_blocks_a_release_with_usable_demo_accounts_and_can_deactivate_them(): void
     {
         $club = $this->club();
