@@ -33,6 +33,8 @@ final class TenantTables
         'gym_pt_packages', 'gym_pt_subscriptions', 'gym_pt_sessions',
         // The nutrition file (#290): after the member, and the follow-up sessions a visit closes.
         'gym_nutrition_profiles', 'gym_nutrition_measurements', 'gym_nutrition_plans', 'gym_nutrition_visits',
+        // The training file (2026-12-10): the same order — the session log after its program and the session it closed.
+        'gym_training_profiles', 'gym_training_measurements', 'gym_training_programs', 'gym_training_logs',
         'gym_access_devices', 'gym_device_events', 'gym_device_commands', 'gym_access_credentials', 'gym_check_ins', 'gym_staff_attendances', 'gym_device_punches',
         // Staff shifts (2026-12-09): the shifts, the weekly roster, the days, the closures, then the requests on the days.
         'gym_shifts', 'gym_shift_patterns', 'gym_shift_days', 'gym_shift_closures', 'gym_shift_requests',

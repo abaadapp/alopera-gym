@@ -57,6 +57,7 @@ export const AUDIT_EVENTS: Record<string, string> = {
     'pt_subscription.activated': 'تفعيل باقة تدريب شخصي', 'pt.closed_early': 'إقفال جلسة تدريب مبكرًا',
     'class_session.cancelled': 'إلغاء حصة', 'class_session.completed': 'إقفال حصة',
     'nutrition.profile_saved': 'حفظ ملف التغذية', 'nutrition.plan_saved': 'حفظ خطة غذائية', 'nutrition.visit_recorded': 'تسجيل زيارة تغذية', 'nutrition.measurement_added': 'إضافة قياس',
+    'training.profile_saved': 'حفظ ملف التدريب', 'training.measurement_added': 'إضافة قياس تدريب', 'training.program_saved': 'حفظ برنامج تدريبي', 'training.log_recorded': 'تسجيل جلسة تدريب',
     'loyalty.adjusted': 'تعديل نقاط الولاء', 'loyalty.redeemed': 'استبدال نقاط الولاء', 'loyalty.settings_changed': 'تعديل إعدادات الولاء',
     'gift.created': 'إنشاء هدية', 'gift.paid': 'دفع هدية', 'gift.unpaid': 'إعادة هدية لانتظار الدفع', 'gift.redeemed': 'استلام هدية', 'gift.cancelled': 'إلغاء هدية', 'gift.expired': 'انتهاء هدية',
     'gift.refunded': 'رد مبلغ هدية', 'gift.link_rotated': 'تغيير رابط هدية', 'gift.recipient_changed': 'تغيير مستلمة الهدية', 'gift.phone_verified': 'تأكيد هاتف مستلمة الهدية',

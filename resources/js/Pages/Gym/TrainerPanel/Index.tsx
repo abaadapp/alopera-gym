@@ -1,10 +1,11 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { CalendarDays, ChevronLeft, Clock, Link2Off, Phone, UserRound, Users } from 'lucide-react';
+import { CalendarDays, ChevronLeft, Clock, Dumbbell, Link2Off, Phone, UserRound, Users } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
 import PtCloseActions from '@/Components/PtCloseActions';
 import { Badge, Button, Card, CardHeader, EmptyState, ItemCard, PageHeader } from '@/Components/ui';
 import { dayName, phone as fmtPhone, time, week } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { useCan } from '@/hooks/useShared';
 
 type SessionItem = {
     id: number;
@@ -88,6 +89,7 @@ export default function TrainerPanel({ trainer, today, sessions, pt, pending, re
     pending: { classes: SessionItem[]; pt: PtItem[] };
     recent: SessionItem[];
 }) {
+    const can = useCan();
     const days = week(today);
     const [day, setDay] = useState(today);
     const chips = useRef<(HTMLButtonElement | null)[]>([]);
@@ -127,7 +129,12 @@ export default function TrainerPanel({ trainer, today, sessions, pt, pending, re
             <PageHeader
                 title={`أهلًا ${trainer.name}`}
                 subtitle={`اليوم ${count(today)} · هذا الأسبوع ${sessions.length + pt.length}${waiting > 0 ? ` · بانتظار الإنهاء ${waiting}` : ''}`}
-                actions={<Button variant="outline" href={route('club.schedule.index')} icon={<CalendarDays className="size-4" />}>جدول النادي</Button>}
+                actions={
+                    <>
+                        {(can('training.files') || can('training.view_all')) && <Button variant="outline" href={route('club.training.index')} icon={<Dumbbell className="size-4" />}>ملفات التدريب</Button>}
+                        <Button variant="outline" href={route('club.schedule.index')} icon={<CalendarDays className="size-4" />}>جدول النادي</Button>
+                    </>
+                }
             />
 
             <div className="grid gap-6 lg:grid-cols-3">

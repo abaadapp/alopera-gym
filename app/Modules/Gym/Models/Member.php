@@ -185,6 +185,27 @@ class Member extends Authenticatable implements Billable
         return $this->hasMany(NutritionPlan::class);
     }
 
+    /** The training file: her questionnaire, measurements, program versions and session log. */
+    public function trainingProfile(): HasOne
+    {
+        return $this->hasOne(TrainingProfile::class);
+    }
+
+    public function trainingMeasurements(): HasMany
+    {
+        return $this->hasMany(TrainingMeasurement::class);
+    }
+
+    public function trainingPrograms(): HasMany
+    {
+        return $this->hasMany(TrainingProgram::class);
+    }
+
+    public function trainingLogs(): HasMany
+    {
+        return $this->hasMany(TrainingLog::class);
+    }
+
     public function notesLog(): HasMany
     {
         return $this->hasMany(MemberNote::class);

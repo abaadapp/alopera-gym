@@ -21,6 +21,9 @@ use App\Modules\Gym\Models\NutritionMeasurement;
 use App\Modules\Gym\Models\NutritionPlan;
 use App\Modules\Gym\Models\NutritionProfile;
 use App\Modules\Gym\Models\PtSession;
+use App\Modules\Gym\Models\PtSubscription;
+use App\Modules\Gym\Models\TrainingMeasurement;
+use App\Modules\Gym\Models\TrainingProgram;
 use App\Modules\Gym\Services\BookingService;
 use App\Modules\Gym\Services\MembershipCheckouts;
 use App\Modules\Payments\Services\OnlinePaymentService;
@@ -182,6 +185,36 @@ class PortalController extends Controller
                 + $m->only('weight_kg', 'body_fat_pct', 'muscle_kg', 'waist_cm', 'hip_cm') + ['bmi' => $m->bmi($height !== null ? (float) $height : null)]),
             'next_session' => $next ? ['starts_at' => $next->starts_at->format('Y-m-d H:i'), 'nutritionist' => SiteLanguage::pick($next->trainer?->name, $next->trainer?->name_en, $next->trainer?->name_ur)] : null,
         ], __('تغذيتي'));
+    }
+
+    /**
+     * «برنامجي التدريبي» (2026-12-10): her current training program, her measurements and fitness tests, and her next
+     * private training session — never the trainer's notes, the questionnaire or the session log. Only when she has or
+     * had a training package (else 404).
+     */
+    public function training(Request $request): Response
+    {
+        $member = $this->member($request);
+        abort_unless(self::hasTraining($member->id), 404);
+
+        $program = TrainingProgram::where('member_id', $member->id)->orderByDesc('version')->first();
+        $measurements = TrainingMeasurement::where('member_id', $member->id)->orderByDesc('measured_on')->orderByDesc('id')->limit(100)->get()->reverse()->values();
+        $next = PtSession::with('trainer:id,name,name_en,name_ur')->where('member_id', $member->id)->where('status', PtSession::SCHEDULED)
+            ->where('starts_at', '>', now())->whereHas('subscription.package', fn ($q) => $q->withTrashed()->where('service', 'training'))
+            ->orderBy('starts_at')->first();
+
+        return $this->page('Portal/Training', [
+            'program' => $program ? $program->only('version', 'title', 'days', 'instructions') + ['starts_on' => $program->starts_on?->toDateString(), 'ends_on' => $program->ends_on?->toDateString()] : null,
+            'measurements' => $measurements->map(fn (TrainingMeasurement $m) => ['measured_on' => $m->measured_on->toDateString()] + $m->only(TrainingMeasurement::VALUES)),
+            'next_session' => $next ? ['starts_at' => $next->starts_at->format('Y-m-d H:i'), 'trainer' => SiteLanguage::pick($next->trainer?->name, $next->trainer?->name_en, $next->trainer?->name_ur)] : null,
+        ], __('برنامجي التدريبي'));
+    }
+
+    /** Whether she has or had a training package (one cancelled only does not count): «برنامجي التدريبي» shows. */
+    public static function hasTraining(int $memberId): bool
+    {
+        return PtSubscription::where('member_id', $memberId)->where('status', '!=', PtSubscription::CANCELLED)
+            ->whereHas('package', fn ($q) => $q->withTrashed()->where('service', 'training'))->exists();
     }
 
     public function classes(Request $request, TenantContext $tenants): Response

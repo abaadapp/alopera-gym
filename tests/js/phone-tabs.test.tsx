@@ -38,8 +38,12 @@ describe('the phone bottom bar', () => {
         expect(labels('nutritionist', ['nutrition.view'], true, 9)).toEqual(['مشتركاتي', 'دوامي']);
     });
 
-    it('gives a trainer her sessions and the club schedule, nothing she cannot open', () => {
-        expect(labels('trainer', ['members.view', 'memberships.view', 'plans.view', 'classes.view', 'pt.view', 'attendance.mark'])).toEqual(['حصصي', 'جدول النادي', 'تدريب شخصي', 'المشتركين']);
+    it('gives a trainer her sessions, her trainees\' files and the club schedule, nothing she cannot open', () => {
+        const trainer = ['members.view', 'memberships.view', 'plans.view', 'classes.view', 'pt.view', 'attendance.mark', 'training.files'];
+        expect(labels('trainer', trainer)).toEqual(['حصصي', 'متدرباتي', 'تدريب شخصي', 'جدول النادي']);
+        expect(labels('trainer', trainer, true, 4)).toEqual(['حصصي', 'متدرباتي', 'تدريب شخصي', 'دوامي']);
+        // A trainer role the owner took the training files off: the schedule takes their place.
+        expect(labels('trainer', trainer.filter((p) => p !== 'training.files'))).toEqual(['حصصي', 'تدريب شخصي', 'جدول النادي', 'المشتركين']);
     });
 
     it('gives a nutritionist her subscribers alone', () => {
