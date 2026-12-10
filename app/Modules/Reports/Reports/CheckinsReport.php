@@ -61,7 +61,7 @@ final class CheckinsReport extends Report
                 new S('حسب الساعة', [['الساعة', S::TEXT], ['مرات الدخول', S::INT]], array_map(fn ($h) => [$h['hour'], $h['count']], $this->hours($f))),
                 new S('حسب الطريقة', [['الطريقة', S::TEXT], ['مرات الدخول', S::INT]], array_map(fn ($m) => [$m['label'], $m['count']], $this->methods($f))),
                 new S('أسباب الرفض', [['السبب', S::TEXT], ['العدد', S::INT]], array_map(fn ($r) => [$r['label'], $r['count']], $this->reasons($f))),
-                new S('السجل', [['الوقت', S::TEXT], ['رقم العضوية', S::TEXT], ['المشترك', S::TEXT], ['الطريقة', S::TEXT], ['الاتجاه', S::TEXT], ['الجهاز / الموظف', S::TEXT], ['النتيجة', S::TEXT], ['السبب', S::TEXT]],
+                new S('السجل', [['الوقت', S::TEXT], ['رقم المشترك', S::TEXT], ['المشترك', S::TEXT], ['الطريقة', S::TEXT], ['الاتجاه', S::TEXT], ['الجهاز / الموظف', S::TEXT], ['النتيجة', S::TEXT], ['السبب', S::TEXT]],
                     (function () use ($f, $result) {
                         foreach ($this->records($f, $result)->with(['member:id,full_name,member_no', 'device:id,name', 'performer:id,name'])->lazy(500) as $c) {
                             yield [$c->checked_in_at->format('Y-m-d H:i:s'), $c->member?->member_no, $c->member?->full_name ?? 'غير معروف', self::METHODS[$c->method] ?? $c->method,

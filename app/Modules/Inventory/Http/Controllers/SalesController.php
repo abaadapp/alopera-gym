@@ -24,6 +24,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -34,6 +35,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * and cancellation); and the printed receipt. The summary, the best sellers and the split by source are the sales report
  * on the reports page. Counted sales are completed ones (paid and handed over); voided and cancelled ones are listed but
  * not summed. Whoever only handles website orders (orders.manage) sees those, and nothing from the till.
+ *
+ * The period and the date sort are on the date each sale is filed under (Sale::DATED_AT, the owner's decision on #200):
+ * the date it was completed — a website order when it was handed over — as in تقرير المبيعات, so the list's completed
+ * total for a period is the report's; the day an order was placed is shown beside it when it differs.
  */
 class SalesController extends Controller
 {
@@ -46,8 +51,8 @@ class SalesController extends Controller
 
     public const METHOD_LABELS = Payment::METHOD_LABELS + ['pickup' => 'الدفع عند الاستلام'];
 
-    /** The columns the list sorts on, and what each sorts by. */
-    private const SORTS = ['number' => 'id', 'date' => 'created_at', 'total' => 'total'];
+    /** The columns the list sorts on, and what each sorts by (SQL). */
+    private const SORTS = ['number' => 'sales.id', 'date' => Sale::DATED_AT, 'total' => 'sales.total'];
 
     public function index(Request $request): Response
     {
@@ -56,13 +61,17 @@ class SalesController extends Controller
         $sales = $this->filtered($request, $period)->with(['cashier:id,name', 'branch:id,name', 'items', 'customer']);
 
         $sort = array_key_exists((string) $request->query('sort'), self::SORTS) ? (string) $request->query('sort') : null;
-        $sales = $sort ? $sales->orderBy(self::SORTS[$sort], $request->query('dir') === 'asc' ? 'asc' : 'desc')->orderByDesc('id') : $sales->latest('id');
+        // Newest first by the date each sale is filed under, unless another sort is asked for.
+        $sales = $sales->orderByRaw(self::SORTS[$sort ?? 'date'].' '.($sort && $request->query('dir') === 'asc' ? 'asc' : 'desc'))->orderByDesc('sales.id');
 
-        // Across everything filtered, not the page in view: what was sold, what was cancelled, and the website's share.
+        // Across everything filtered, not the page in view: what was sold (the report's figures for the same period), what
+        // was cancelled, what still waits, and the website's share.
         $totals = $this->filtered($request, $period)->toBase()->selectRaw(
             "count(*) as n,
+             count(case when status = 'completed' then 1 end) as completed,
              coalesce(sum(case when status = 'completed' then total end), 0) as sold,
              count(case when status in ('voided', 'cancelled') then 1 end) as cancelled,
+             count(case when status = 'pending' then 1 end) as pending,
              count(case when source = 'website' then 1 end) as website_n,
              coalesce(sum(case when source = 'website' and status = 'completed' then total end), 0) as website_sold"
         )->first();
@@ -76,7 +85,8 @@ class SalesController extends Controller
             'period' => $period->toArray(),
             'filters' => $request->only('q', 'source', 'status', 'branch', 'method', 'sort', 'dir'),
             'totals' => [
-                'count' => (int) $totals->n, 'sold' => $sums ? Money::normalize($totals->sold) : null, 'cancelled' => (int) $totals->cancelled,
+                'count' => (int) $totals->n, 'completed' => (int) $totals->completed, 'sold' => $sums ? Money::normalize($totals->sold) : null,
+                'cancelled' => (int) $totals->cancelled, 'pending' => (int) $totals->pending,
                 'website_count' => (int) $totals->website_n, 'website_sold' => $sums ? Money::normalize($totals->website_sold) : null,
             ],
             'options' => [
@@ -118,17 +128,18 @@ class SalesController extends Controller
                 $r = self::row($s);
 
                 yield [$r['number'], $r['at'], $r['buyer'], $r['phone'] ?? '', $s->items->map(fn (SaleItem $i) => $i->name.' × '.(float) $i->quantity)->implode('، '),
-                    $r['source_label'], $r['cashier'] ?? '', $r['branch'] ?? '', $r['method_label'], $r['discount'], $r['total'], $r['state_label']];
+                    $r['source_label'], $r['cashier'] ?? '', $r['branch'] ?? '', $r['method_label'], $r['discount'], $r['total'], $r['state_label'],
+                    $s->created_at->format('Y-m-d H:i')];
             }
         };
 
         $sheet = new ReportSheet('عمليات البيع', [
             ['الرقم', ReportSheet::TEXT], ['التاريخ', ReportSheet::TEXT], ['العميل', ReportSheet::TEXT], ['الهاتف', ReportSheet::TEXT], ['المنتجات', ReportSheet::TEXT],
             ['المصدر', ReportSheet::TEXT], ['الموظف', ReportSheet::TEXT], ['الفرع', ReportSheet::TEXT], ['طريقة الدفع', ReportSheet::TEXT],
-            ['الخصم', ReportSheet::MONEY], ['الإجمالي', ReportSheet::MONEY], ['الحالة', ReportSheet::TEXT],
+            ['الخصم', ReportSheet::MONEY], ['الإجمالي', ReportSheet::MONEY], ['الحالة', ReportSheet::TEXT], ['تاريخ الطلب', ReportSheet::TEXT],
         ], $rows());
 
-        $meta = [['الفترة', $period->label()]];
+        $meta = [['الفترة', $period->label()], ['تاريخ العملية', 'تاريخ إتمامها (تسليم طلب الموقع) أو إلغائها؛ والطلب المنتظر بتاريخ طلبه']];
         // The branch the file covers, as filtered(): the user's own (or the one chosen in the top bar), else the one asked for.
         $branch = app(BranchContext::class)->id($request->user()) ?? (is_numeric($request->query('branch')) ? (int) $request->query('branch') : null);
         if ($branch && ($name = Branch::whereKey($branch)->value('name'))) {
@@ -250,7 +261,9 @@ class SalesController extends Controller
             'buyer' => $s->buyerName(),
             'phone' => $s->customer_phone ?? ($s->customer instanceof Member ? $s->customer->phone : null),
             'member_id' => $s->customer instanceof Member ? $s->customer->id : null,
-            'at' => $s->created_at->format('Y-m-d H:i'),
+            // The date it is filed under (Sale::DATED_AT), and the day it was placed or rung up when that differs.
+            'at' => $s->datedAt()->format('Y-m-d H:i'),
+            'ordered_at' => $s->datedAt()->format('Y-m-d H:i') === $s->created_at->format('Y-m-d H:i') ? null : $s->created_at->format('Y-m-d H:i'),
             'cashier' => $s->source === Sale::WEBSITE ? null : $s->cashier?->name,
             // A sale from before sales were tied to branches keeps none, and says so.
             'branch' => $s->relationLoaded('branch') ? ($s->branch?->name ?? 'بلا فرع (قبل ربط المبيعات بالفروع)') : null,
@@ -283,7 +296,7 @@ class SalesController extends Controller
     {
         $user = $request->user();
         $query = self::scopedFor($user);
-        $period->apply($query, 'created_at');
+        $period->apply($query, DB::raw(Sale::DATED_AT));
 
         if ($this->websiteOnly($user)) {
             $query->where('source', Sale::WEBSITE);

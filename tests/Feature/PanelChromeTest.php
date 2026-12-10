@@ -230,10 +230,13 @@ class PanelChromeTest extends TestCase
         $this->asTenant($club, fn () => app(PaymentService::class)->confirm($payment));
         $this->assertSame(0, $this->asTenant($club, fn () => StaffNotification::where('key', 'payment-pending:'.$payment->id)->whereNull('read_at')->count()));
 
-        // A contact-form message: the website is the owner's.
+        // A contact-form message: the owner and the desk who handle the messages (website.messages: reception and the
+        // manager, owner's decision 2026-12-09), not finance.
         $this->post(route('site.contact.send', ['club' => $club->slug]), ['name' => 'زائر', 'phone' => '96890000000', 'message' => 'هل لديكم حصص صباحية؟']);
         $this->assertContains('contact', $kinds($owner));
-        $this->assertNotContains('contact', $kinds($manager));
+        $this->assertContains('contact', $kinds($manager));
+        $this->assertContains('contact', $kinds($reception));
+        $this->assertNotContains('contact', $kinds($finance));
     }
 
     public function test_an_alert_seen_in_the_documents_section_is_read_in_the_bell(): void

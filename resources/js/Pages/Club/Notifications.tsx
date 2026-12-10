@@ -20,7 +20,7 @@ export default function Notifications({ list, unread, kinds, filters }: Props) {
         <ClubLayout title="الإشعارات">
             <PageHeader
                 title="الإشعارات"
-                subtitle="ما يحتاج انتباهك في النادي: المستندات، طلبات الموقع، المدفوعات، العضويات، والتطبيقات التكاملية."
+                subtitle="ما يحتاج انتباهك في النادي: المستندات، طلبات الموقع، المدفوعات، الاشتراكات، والتطبيقات التكاملية."
                 actions={unread > 0 && (
                     <Button variant="outline" icon={<CheckCheck className="size-4" />} onClick={() => router.post(route('club.notifications.read-all'), {}, { preserveScroll: true })}>
                         تعليم الكل كمقروء ({unread})

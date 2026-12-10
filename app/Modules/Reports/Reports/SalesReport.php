@@ -30,7 +30,7 @@ final class SalesReport extends Report
     private const DONE_AT = Sale::COMPLETED_AT;
 
     /** When a voided sale or a cancelled order was voided or cancelled. */
-    private const ENDED_AT = 'coalesce(sales.voided_at, sales.cancelled_at, sales.created_at)';
+    private const ENDED_AT = Sale::ENDED_AT;
 
     private const FIGURES = [
         'total' => ['إجمالي المبيعات', S::MONEY], 'count' => ['عدد العمليات', S::INT], 'average' => ['متوسط العملية', S::MONEY],

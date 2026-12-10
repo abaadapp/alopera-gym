@@ -58,7 +58,7 @@ final class ZkPushCommands
         }
         $number = (int) preg_replace('/\D/', '', (string) $member->member_no);
         if ($number < 1) {
-            throw new BusinessRuleException('device.no_member_number', 'لا يوجد رقم عضوية لهذا المشترك.');
+            throw new BusinessRuleException('device.no_member_number', 'لا يوجد رقم لهذا المشترك.');
         }
 
         return (string) (self::PIN_BASE + $number);

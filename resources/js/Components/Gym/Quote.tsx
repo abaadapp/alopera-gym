@@ -76,7 +76,7 @@ export function QuoteBox({ quote, loading }: { quote: Quote | null; loading: boo
             <dl className="space-y-1.5">
                 <div className="flex justify-between"><dt className="text-muted">سعر الباقة</dt><dd className="num">{money(quote.price, currency)}</dd></div>
                 {Number(quote.signup_fee) > 0 && <div className="flex justify-between"><dt className="text-muted">رسوم التسجيل</dt><dd className="num">{money(quote.signup_fee, currency)}</dd></div>}
-                {Number(quote.credit) > 0 && <div className="flex justify-between text-emerald-700"><dt>رصيد العضوية الحالية</dt><dd className="num">− {money(quote.credit, currency)}</dd></div>}
+                {Number(quote.credit) > 0 && <div className="flex justify-between text-emerald-700"><dt>رصيد الاشتراك الحالي</dt><dd className="num">− {money(quote.credit, currency)}</dd></div>}
                 {Number(quote.discount) > 0 && <div className="flex justify-between text-emerald-700"><dt>الخصم</dt><dd className="num">− {money(quote.discount, currency)}</dd></div>}
                 {Number(quote.tax ?? 0) > 0 ? (
                     <>

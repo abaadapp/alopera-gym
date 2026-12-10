@@ -114,7 +114,7 @@ class PosController extends Controller
         if ((float) ($data['discount'] ?? 0) > 0 && ! $user->can('sales.discount')) {
             throw new BusinessRuleException('pos.discount_permission', 'الخصم يحتاج صلاحية «تطبيق الخصومات عند البيع».', 'discount');
         }
-        abort_if(! empty($data['memberships']) && ! $user->can('memberships.sell'), 403, 'بيع العضويات يحتاج صلاحية «بيع وتجديد العضويات».');
+        abort_if(! empty($data['memberships']) && ! $user->can('memberships.sell'), 403, 'بيع الاشتراكات يحتاج صلاحية «بيع وتجديد الاشتراكات».');
         abort_if(! empty($data['packages']) && ! $user->can('pt.sell'), 403, 'بيع التدريب الشخصي يحتاج صلاحية «بيع باقات التدريب الشخصي».');
         if ($data['payment_method'] === 'paymob' && ! app(OnlinePaymentService::class)->available()) {
             throw new BusinessRuleException('pos.paymob_unavailable', 'الدفع عبر Paymob غير مفعّل في التطبيقات التكاملية.', 'payment_method');
@@ -142,7 +142,7 @@ class PosController extends Controller
         $open = collect($documents)->contains(fn ($d) => ! $d['paid']);
 
         return back()
-            ->with('success', $open ? 'صدرت الفواتير؛ تُفعّل العضوية أو الباقة بعد الدفع عبر الرابط.' : 'تمت عملية البيع بمبلغ '.$total.'.')
+            ->with('success', $open ? 'صدرت الفواتير؛ يُفعَّل الاشتراك أو الباقة بعد الدفع عبر الرابط.' : 'تمت عملية البيع بمبلغ '.$total.'.')
             ->with('sale_id', $sale['id'] ?? null)
             ->with('pos_result', ['documents' => $documents, 'total' => $total, 'method' => $data['payment_method'], 'at' => now()->format('H:i')]);
     }
@@ -208,7 +208,7 @@ class PosController extends Controller
                 'receipt' => $p->receipt_number,
                 'invoice' => $p->invoice?->number,
                 'invoice_id' => $p->invoice_id,
-                'kind' => ['pos' => 'منتجات', 'membership' => 'عضوية', 'pt' => 'تدريب شخصي'][$p->invoice?->type] ?? 'أخرى',
+                'kind' => ['pos' => 'منتجات', 'membership' => 'اشتراك', 'pt' => 'تدريب شخصي'][$p->invoice?->type] ?? 'أخرى',
                 'customer' => $p->invoice?->customer_name,
                 'method' => $p->method,
                 'amount' => $amounts ? $p->amount : null,

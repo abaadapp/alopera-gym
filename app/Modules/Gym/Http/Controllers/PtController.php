@@ -102,8 +102,11 @@ class PtController extends Controller
         ]);
 
         $user = $request->user();
-        // Whoever schedules sessions (pt.sessions, pt.manage) closes any; a trainer or a nutritionist only her own.
+        // Whoever schedules sessions (pt.sessions, pt.manage) closes any; a trainer or a nutritionist only her own, as
+        // done or missed. Cancelling gives the member's paid session back, so it is the desk's or a manager's (owner's
+        // decision, 2026-12-09), even by a hand-made request.
         if (! $user->can('pt.schedule')) {
+            abort_if($data['status'] === PtSession::CANCELLED, 403, 'إلغاء الجلسة من الاستقبال أو الإدارة.');
             abort_unless($user->trainer && $ptSession->trainer_id === $user->trainer->id, 403);
         }
 

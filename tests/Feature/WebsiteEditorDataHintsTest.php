@@ -31,7 +31,7 @@ class WebsiteEditorDataHintsTest extends TestCase
     {
         $reasons = $this->reasons($this->club());
 
-        $this->assertSame('لا توجد باقات عضوية في النظام بعد: أضفها من «الباقات والأسعار».', $reasons['plans']);
+        $this->assertSame('لا توجد باقات اشتراك في النظام بعد: أضفها من «الباقات والأسعار».', $reasons['plans']);
         $this->assertSame('لا توجد برامج في النظام بعد: أضفها من «البرامج».', $reasons['programs']);
         $this->assertSame('لا توجد مدربات في النظام بعد: أضفها من «فريق التدريب».', $reasons['trainers']);
         $this->assertStringContainsString('أضفها من «الأخبار والعروض»', $reasons['posts']);
@@ -49,7 +49,7 @@ class WebsiteEditorDataHintsTest extends TestCase
 
         $reasons = $this->reasons($club);
 
-        $this->assertSame('باقات عضوية في النظام: 3، ولا يظهر أيٌّ منها في الموقع — 2 غير مفعّل فيها «تظهر في الموقع»، و1 غير مفعّل فيها «نشطة للبيع». فعّلها من «الباقات والأسعار».', $reasons['plans']);
+        $this->assertSame('باقات اشتراك في النظام: 3، ولا يظهر أيٌّ منها في الموقع — 2 غير مفعّل فيها «تظهر في الموقع»، و1 غير مفعّل فيها «نشطة للبيع». فعّلها من «الباقات والأسعار».', $reasons['plans']);
         $this->assertSame($reasons['plans'], $reasons['join'], 'the join section waits for the same plans');
         $this->assertStringContainsString('برامج في النظام: 1', $reasons['programs']);
         $this->assertStringContainsString('«يظهر في الموقع»', $reasons['programs']);

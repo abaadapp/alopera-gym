@@ -81,7 +81,7 @@ export default function SaleShow({ sale, can, printOrders = false, printer = nul
             <PageHeader
                 back={<BackLink href={route('club.invoices.index', { category: 'products' })}>المبيعات</BackLink>}
                 title={<span className="flex flex-wrap items-center gap-2">{order ? 'طلب' : 'عملية بيع'} <span className="num">{sale.number}</span> <StateBadge sale={sale} /></span>}
-                subtitle={<span className="num">{sale.at}</span>}
+                subtitle={<span className="num">{sale.ordered_at ?? sale.at}</span>}
                 actions={<>
                     {can.print && <Button variant="outline" loading={receipt.busy} onClick={() => void receipt.print(job, 'reprint')} icon={<Printer />}>طباعة الإيصال</Button>}
                     {open && can.orders && sale.fulfillment === 'new' && <Button variant="outline" onClick={() => advance('preparing')}>بدء التجهيز</Button>}
@@ -195,7 +195,7 @@ export default function SaleShow({ sale, can, printOrders = false, printer = nul
                             {sale.branch && <Row label="الفرع" value={sale.branch} />}
                             {sale.device && <Row label="الجهاز" value={sale.device} />}
                             {sale.cashier && <Row label="الموظف" value={sale.cashier} />}
-                            <Row label="التاريخ" value={<span className="num" dir="ltr">{sale.at}</span>} />
+                            <Row label="التاريخ" value={<span className="num" dir="ltr">{sale.ordered_at ?? sale.at}</span>} />
                             {sale.delivered_at && <Row label="سُلّم" value={<span><span className="num" dir="ltr">{sale.delivered_at}</span>{sale.delivered_by && ` · ${sale.delivered_by}`}</span>} />}
                             {(sale.voided_at || sale.cancelled_at) && <Row label="أُلغي" value={<span className="num" dir="ltr">{sale.voided_at ?? sale.cancelled_at}</span>} />}
                         </dl>

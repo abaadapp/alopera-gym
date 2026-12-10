@@ -66,7 +66,7 @@ export function BranchesBody({ data, canFinancial }: { data: Branches; canFinanc
     const rows = data.branches;
     const metrics: { key: string; label: string; money?: boolean }[] = [
         { key: 'new_members', label: 'مشتركين جدد' },
-        { key: 'memberships_sold', label: 'عضويات مفعّلة' },
+        { key: 'memberships_sold', label: 'اشتراكات مفعّلة' },
         { key: 'checkins', label: 'مرات الدخول' },
         { key: 'sessions', label: 'الحصص' },
         ...(canFinancial ? [{ key: 'revenue', label: 'صافي التحصيل', money: true }, { key: 'expenses', label: 'المصروفات التشغيلية', money: true }] : []),
@@ -76,7 +76,7 @@ export function BranchesBody({ data, canFinancial }: { data: Branches; canFinanc
 
     return (
         <div className="grid gap-4 lg:grid-cols-3">
-            <TableCard className="lg:col-span-2" title="الفروع" subtitle="السجلات التي بلا فرع تُحسب على الفرع الرئيسي" empty="لا فروع" head={['الفرع', 'العضويات النشطة الآن', ...metrics.map((x) => x.label)]}>
+            <TableCard className="lg:col-span-2" title="الفروع" subtitle="السجلات التي بلا فرع تُحسب على الفرع الرئيسي" empty="لا فروع" head={['الفرع', 'الاشتراكات النشطة الآن', ...metrics.map((x) => x.label)]}>
                 {rows.map((b) => (
                     <tr key={b.id}>
                         <td className="font-medium">

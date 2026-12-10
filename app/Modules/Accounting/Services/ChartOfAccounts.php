@@ -29,7 +29,7 @@ final class ChartOfAccounts
         'owner_equity' => ['3101', 'رأس المال وجاري المالك', 'equity', 'credit', 'equity', false, null],
         'opening_equity' => ['3102', 'الأرصدة الافتتاحية', 'equity', 'credit', 'equity', false, null],
         'revenues' => ['4', 'الإيرادات', 'revenue', 'credit', null, true, null],
-        'revenue_membership' => ['4101', 'إيرادات العضويات', 'revenue', 'credit', 'revenues', false, null],
+        'revenue_membership' => ['4101', 'إيرادات الاشتراكات', 'revenue', 'credit', 'revenues', false, null],
         'revenue_pt' => ['4102', 'إيرادات التدريب الشخصي', 'revenue', 'credit', 'revenues', false, null],
         'revenue_other' => ['4103', 'إيرادات أخرى', 'revenue', 'credit', 'revenues', false, null],
         'sales_returns' => ['4901', 'المردودات والخصومات المسموح بها', 'revenue', 'debit', 'revenues', false, null],

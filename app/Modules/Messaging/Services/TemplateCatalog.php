@@ -111,13 +111,13 @@ final class TemplateCatalog
             'body' => 'تم تجديد اشتراكك يا {{1}} في باقة {{2}} حتى {{3}}. شكرًا لثقتك بنا.',
         ],
         'membership_expiring' => [
-            'label' => 'تذكير قبل انتهاء العضوية',
+            'label' => 'تذكير قبل انتهاء الاشتراك',
             'category' => 'utility',
             'variables' => ['member_name', 'plan_name', 'ends_on', 'days_left', 'renew_link'],
             'body' => 'تذكير يا {{1}}: اشتراكك في {{2}} ينتهي بتاريخ {{3}} (بعد {{4}} يوم). للتجديد: {{5}}',
         ],
         'membership_expires_today' => [
-            'label' => 'تنبيه يوم انتهاء العضوية',
+            'label' => 'تنبيه يوم انتهاء الاشتراك',
             'category' => 'utility',
             'variables' => ['member_name', 'plan_name', 'ends_on', 'renew_link'],
             'body' => "تذكير يا {{1}}: اليوم آخر يوم في اشتراكك في {{2}} ({{3}}). لتجديد اشتراكك: {{4}}\nشكرًا لك.",
@@ -126,7 +126,7 @@ final class TemplateCatalog
             'previous_bodies' => ['تذكير يا {{1}}: اليوم آخر يوم في اشتراكك في {{2}} ({{3}}). جدد اشتراكك من هنا: {{4}}'],
         ],
         'membership_expired' => [
-            'label' => 'انتهاء العضوية',
+            'label' => 'انتهاء الاشتراك',
             'category' => 'utility',
             'variables' => ['member_name', 'renew_link'],
             'body' => "انتهى اشتراكك يا {{1}}، واشتقنا لك! يمكنك تجديد اشتراكك من الرابط: {{2}}\nنسعد بعودتك.",
@@ -135,7 +135,7 @@ final class TemplateCatalog
             'previous_bodies' => ['انتهى اشتراكك يا {{1}}. اشتقنا لك! جدد اشتراكك من هنا: {{2}}'],
         ],
         'membership_followup' => [
-            'label' => 'متابعة بعد انتهاء العضوية',
+            'label' => 'متابعة بعد انتهاء الاشتراك',
             'category' => 'marketing',
             'variables' => ['member_name', 'club_name', 'renew_link'],
             'body' => "اشتقنا لك يا {{1}} في {{2}}. عُد إلى تمارينك وجدد اشتراكك من هنا: {{3}}\nبانتظارك!",

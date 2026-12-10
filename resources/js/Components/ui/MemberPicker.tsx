@@ -20,7 +20,7 @@ export interface MemberHit {
  * customer picker: a 10px-rounded white list with a soft shadow, scrolling past 256px; it closes when the field loses
  * the focus or with Escape, and opens again on coming back to it, clicking it or typing.
  */
-export default function MemberPicker({ onSelect, autoFocus, placeholder = 'ابحث بالاسم أو الهاتف أو رقم العضوية…', url }: { onSelect: (m: MemberHit) => void; autoFocus?: boolean; placeholder?: string; url?: string }) {
+export default function MemberPicker({ onSelect, autoFocus, placeholder = 'ابحث بالاسم أو الهاتف أو رقم المشترك…', url }: { onSelect: (m: MemberHit) => void; autoFocus?: boolean; placeholder?: string; url?: string }) {
     const [q, setQ] = useState('');
     const [hits, setHits] = useState<MemberHit[]>([]);
     const [loading, setLoading] = useState(false);
@@ -77,7 +77,7 @@ export default function MemberPicker({ onSelect, autoFocus, placeholder = 'اب�
                     {loading && hits.length === 0 && <p className="p-3 text-[12px] text-[#9ca3af]">جارٍ البحث…</p>}
                     {!loading && hits.length === 0 && searched === q && <p className="p-3 text-[12px] text-[#9ca3af]">لا توجد نتائج لـ «{q}».</p>}
                     {hits.map((m) => {
-                        const [statusLabel, tone] = m.membership ? label(membershipStatus, m.membership.status) : ['بدون عضوية', 'gray' as const];
+                        const [statusLabel, tone] = m.membership ? label(membershipStatus, m.membership.status) : ['بدون اشتراك', 'gray' as const];
                         return (
                             <button
                                 key={m.id}

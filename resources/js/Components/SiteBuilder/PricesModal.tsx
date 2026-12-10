@@ -11,8 +11,8 @@ export type PriceRow = { id: number; name: string; price: string; is_public: boo
 export default function PricesModal({ open, onClose, prices }: { open: boolean; onClose: () => void; prices: { plans: PriceRow[]; packages: PriceRow[] } }) {
     return (
         <Modal open={open} onClose={onClose} title="الأسعار والباقات" footer={<Button variant="outline" onClick={onClose}>إغلاق</Button>}>
-            <p className="mb-4 rounded-xl bg-[#f2f2f0] p-3 text-[13px]">التغيير هنا يظهر في الموقع فورًا دون «نشر». الاشتراكات المباعة سابقًا تحتفظ بأسعارها. للتفاصيل الأخرى (المدة، المزايا، الحصص) افتحي «العضويات والباقات».</p>
-            <Group title="باقات العضوية" rows={prices.plans} />
+            <p className="mb-4 rounded-xl bg-[#f2f2f0] p-3 text-[13px]">التغيير هنا يظهر في الموقع فورًا دون «نشر». الاشتراكات المباعة سابقًا تحتفظ بأسعارها. للتفاصيل الأخرى (المدة، المزايا، الحصص) افتحي «الاشتراكات والباقات».</p>
+            <Group title="باقات الاشتراك" rows={prices.plans} />
             {prices.packages.length > 0 && <Group title="التدريب الشخصي والتغذية" rows={prices.packages} />}
         </Modal>
     );

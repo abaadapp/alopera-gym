@@ -11,7 +11,7 @@ import { useCan, useCurrency } from '@/hooks/useShared';
 import { cn } from '@/lib/cn';
 import { date, dayCount, money } from '@/lib/format';
 import { invoiceStatus, invoiceType, label, paymentMethod, paymentStatus, refundStatus } from '@/lib/labels';
-import { activatedBy, defaultRefundMethod, voidNote } from '@/lib/invoice-words';
+import { activatedBy, defaultRefundMethod, pendingTransferWarning, voidNote, type PendingTransfer } from '@/lib/invoice-words';
 import { INVOICE_STATES } from './Index';
 import PrintButton, { PrintLink } from '@/Components/Printing/PrintButton';
 import PaymentReviews, { type PaymentReviewRow } from '@/Components/PaymentReviews';
@@ -106,6 +106,8 @@ interface Invoice {
     allocations: { id: number; amount: string; from: string | null; date: string }[];
     credit_notes: CreditNoteRow[];
     pay_link: string | null;
+    /** A bank transfer still waiting for approval: the payment dialog warns before cash or a card is taken. */
+    pending_transfer: PendingTransfer | null;
     public_link: string;
 }
 
@@ -312,7 +314,7 @@ export default function InvoiceShow({ invoice, intents, paymentReviews = [], onl
                                                     </>
                                                 ) : (
                                                     <>
-                                                        <ConfirmAction url={route('club.payments.confirm', p.id)} title="تأكيد التحويل" message={`تأكد من وصول المبلغ في كشف الحساب. سيُطبَّق على الفاتورة${activatedBy(invoice.categories) ? ` وتُفعَّل ${activatedBy(invoice.categories)} إن اكتمل السداد` : ''}.`} confirmLabel="تأكيد الاستلام" tone="primary" variant="success" icon={<Check />}>تأكيد</ConfirmAction>
+                                                        <ConfirmAction url={route('club.payments.confirm', p.id)} title="تأكيد التحويل" message={`تأكد من وصول المبلغ في كشف الحساب. سيُطبَّق على الفاتورة${activatedBy(invoice.categories) ? ` ويتم تفعيل ${activatedBy(invoice.categories)} إن اكتمل السداد` : ''}.`} confirmLabel="تأكيد الاستلام" tone="primary" variant="success" icon={<Check />}>تأكيد</ConfirmAction>
                                                         <ConfirmAction url={route('club.payments.reject', p.id)} title="رفض التحويل" reason="سبب الرفض" confirmLabel="رفض" icon={<X />}>رفض</ConfirmAction>
                                                     </>
                                                 ))}
@@ -323,7 +325,7 @@ export default function InvoiceShow({ invoice, intents, paymentReviews = [], onl
                                                     </>
                                                 )}
                                                 {cancellable && (
-                                                    <ConfirmAction url={route('club.payments.cancel', p.id)} title="إلغاء الدفعة" message="للدفعة المسجّلة بالخطأ فقط (طريقة أو فاتورة خاطئة). لا تُحذف: تبقى ظاهرة ملغاة، ويُعكس قيدها بتاريخ اليوم، وتعود الفاتورة مستحقة بمبلغها. العضوية أو الباقة لا تتغير." reason="سبب الإلغاء" confirmLabel="إلغاء الدفعة" variant="ghost" icon={<Ban />}>إلغاء الدفعة</ConfirmAction>
+                                                    <ConfirmAction url={route('club.payments.cancel', p.id)} title="إلغاء الدفعة" message="للدفعة المسجّلة بالخطأ فقط (طريقة أو فاتورة خاطئة). لا تُحذف: تبقى ظاهرة ملغاة، ويُعكس قيدها بتاريخ اليوم، وتعود الفاتورة مستحقة بمبلغها. الاشتراك أو الباقة لا يتغيّران." reason="سبب الإلغاء" confirmLabel="إلغاء الدفعة" variant="ghost" icon={<Ban />}>إلغاء الدفعة</ConfirmAction>
                                                 )}
                                             </div>
                                         )}
@@ -494,6 +496,7 @@ function RecordPaymentModal({ open, onClose, invoice, currency, accounts }: { op
         account_id: '',
     });
     const suiting = accounts.filter((a) => METHOD_KINDS[form.data.method]?.includes(a.kind));
+    const warning = pendingTransferWarning(invoice.pending_transfer, form.data.method, currency);
 
     // The balance shrinks after each payment; reopening the modal must offer what is left now.
     useEffect(() => {
@@ -538,6 +541,7 @@ function RecordPaymentModal({ open, onClose, invoice, currency, accounts }: { op
                     ))}
                 </div>
                 {form.errors.method && <p className="text-xs text-red-600">{form.errors.method}</p>}
+                {warning && <Notice tone="amber" icon={<AlertTriangle />}>{warning}</Notice>}
                 <Field label="المبلغ" error={form.errors.amount} required>
                     <Input type="number" step="0.001" min="0.001" max={invoice.balance} dir="ltr" value={form.data.amount} onChange={(e) => form.setData('amount', e.target.value)} required />
                 </Field>
@@ -548,7 +552,7 @@ function RecordPaymentModal({ open, onClose, invoice, currency, accounts }: { op
                 )}
                 {form.data.method === 'bank_transfer' && (
                     <>
-                        <div className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">التحويل يُسجَّل «بانتظار التأكيد»{activatedBy(invoice.categories) ? ` ولا تُفعَّل ${activatedBy(invoice.categories)} حتى تؤكده المالية` : ' ولا يُحتسب حتى تؤكده المالية'}.</div>
+                        <div className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">التحويل يُسجَّل «بانتظار التأكيد»{activatedBy(invoice.categories) ? ` ولا يتم تفعيل ${activatedBy(invoice.categories)} حتى تؤكده المالية` : ' ولا يُحتسب حتى تؤكده المالية'}.</div>
                         <Field label="رقم مرجع التحويل" error={form.errors.reference}>
                             <Input dir="ltr" value={form.data.reference} onChange={(e) => form.setData('reference', e.target.value)} />
                         </Field>
@@ -674,7 +678,7 @@ function CreditNoteModal({ open, onClose, invoice, currency, canRefund, gateway 
                         {!form.data.refund_now && <p className="text-xs text-muted">يمكن رد المبلغ لاحقًا من قائمة الإشعارات الدائنة.</p>}
                     </div>
                 )}
-                {activatedBy(invoice.categories) && <p className="text-xs text-muted">الإشعار لا يلغي {activatedBy(invoice.categories)} تلقائيًا. ألغِها من ملف المشتركة إذا لزم.</p>}
+                {activatedBy(invoice.categories) && <p className="text-xs text-muted">الإشعار لا يلغي {activatedBy(invoice.categories)} تلقائيًا. يُلغى من ملف المشتركة إذا لزم.</p>}
             </form>
         </Modal>
     );
@@ -756,7 +760,7 @@ function CreditApplyModal({ payment, targets, onClose, currency }: { payment: Pa
         <Modal open onClose={onClose} title="تخصيص الرصيد لفاتورة" size="compact"
             footer={<><Button variant="outline" onClick={onClose}>إلغاء</Button><Button type="submit" form="credit-apply" loading={form.processing}>تخصيص</Button></>}>
             <form id="credit-apply" onSubmit={submit} className="space-y-4">
-                <p className="text-sm text-muted">الرصيد المتاح: <span className="num font-medium text-ink">{money(payment.credit_left, currency)}</span>. تُسدَّد به فاتورة للعميل نفسه كأي دفعة، وتُفعَّل عضويتها إن اكتمل سدادها.</p>
+                <p className="text-sm text-muted">الرصيد المتاح: <span className="num font-medium text-ink">{money(payment.credit_left, currency)}</span>. تُسدَّد به فاتورة للعميل نفسه كأي دفعة، ويُفعَّل اشتراكها إن اكتمل سدادها.</p>
                 <Field label="الفاتورة" error={form.errors.invoice_id} required>
                     <Select value={form.data.invoice_id} onChange={(e) => {
                         const t = targets.find((x) => String(x.id) === e.target.value);

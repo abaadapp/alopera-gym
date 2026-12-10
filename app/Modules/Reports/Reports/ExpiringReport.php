@@ -10,7 +10,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
 /**
- * العضويات قريبة الانتهاء, as they stand today: active memberships ending within the next days chosen, and whether
+ * الاشتراكات قريبة الانتهاء, as they stand today: active memberships ending within the next days chosen, and whether
  * the member already has the next one waiting. Renewing stays on the member's page.
  */
 final class ExpiringReport extends Report
@@ -42,8 +42,8 @@ final class ExpiringReport extends Report
             'empty' => $rows->isEmpty(),
             'filters' => [['تنتهي خلال', $this->days($f).' يومًا من اليوم']],
             'sheets' => [
-                new S('العضويات قريبة الانتهاء', [['رقم العضوية', S::TEXT], ['المشترك', S::TEXT], ['الهاتف', S::TEXT], ['الباقة', S::TEXT], ['تاريخ الانتهاء', S::TEXT], ['الأيام المتبقية', S::INT], ['التجديد', S::TEXT]],
-                    $rows->map(fn ($r) => [$r['member_no'], $r['member'], $r['phone'], $r['plan'], $r['ends_on'], $r['days_left'], $r['renewed'] ? 'له عضوية تالية' : 'لم يُجدَّد'])->all()),
+                new S('الاشتراكات قريبة الانتهاء', [['رقم المشترك', S::TEXT], ['المشترك', S::TEXT], ['الهاتف', S::TEXT], ['الباقة', S::TEXT], ['تاريخ الانتهاء', S::TEXT], ['الأيام المتبقية', S::INT], ['التجديد', S::TEXT]],
+                    $rows->map(fn ($r) => [$r['member_no'], $r['member'], $r['phone'], $r['plan'], $r['ends_on'], $r['days_left'], $r['renewed'] ? 'له اشتراك تالٍ' : 'لم يُجدَّد'])->all()),
             ],
         ];
     }

@@ -19,7 +19,7 @@ const SECTIONS: { title: string; items: Entry[] }[] = [
         // Paymob, WhatsApp and the access devices are set up in their own section, «التطبيقات التكاملية».
         title: 'الإشعارات',
         items: [
-            { title: 'الإشعارات', description: 'تذكيرات انتهاء العضوية والمتابعة وإشعارات الحصص', route: 'club.settings.notifications', permission: 'settings.manage', icon: BellRing },
+            { title: 'الإشعارات', description: 'تذكيرات انتهاء الاشتراك والمتابعة وإشعارات الحصص', route: 'club.settings.notifications', permission: 'settings.manage', icon: BellRing },
             { title: 'رسائل الواتساب', description: 'كل رسالة يرسلها النظام: هدفها ومتى تُرسل ونصها، وتعديله وإرساله إلى Meta للموافقة', route: 'club.settings.whatsapp-messages', permission: 'whatsapp.manage_templates', icon: MessageCircle },
         ],
     },

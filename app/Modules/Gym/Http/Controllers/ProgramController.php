@@ -75,6 +75,11 @@ class ProgramController extends Controller
      * («هذا البرنامج موقوف») with the members still booked. Those classes are cancelled first (which gives the members
      * their credit back and tells them), or the program is paused instead: a pause keeps its bookings (#140). Under a
      * lock on the program, which a booking reads under a share lock, so none slips in between the check and the delete.
+     *
+     * Its classes ahead that nobody booked are cancelled with it, in the same transaction (owner's decision, 2026-12-09):
+     * nobody is told, as nobody is booked; its past classes stay for the records. Its weekly slots are all stopped
+     * already (an active one refuses the delete), the timetable's run makes no class for a deleted program, and a slot
+     * cannot be saved again for one (ScheduleController).
      */
     public function destroy(Program $program): RedirectResponse
     {
@@ -82,23 +87,25 @@ class ProgramController extends Controller
             return back()->with('error', 'البرنامج مستخدم في الجدول الأسبوعي. أوقف حصصه أولًا.');
         }
 
-        $booked = DB::transaction(function () use ($program) {
+        [$booked, $cancelled] = DB::transaction(function () use ($program) {
             Program::whereKey($program->id)->lockForUpdate()->first();
-            $booked = ClassSession::where('program_id', $program->id)->where('status', ClassSession::SCHEDULED)->where('starts_at', '>', now())
-                ->whereHas('bookings', fn ($b) => $b->where('status', Booking::BOOKED))->count();
-            if ($booked === 0) {
-                $program->update(['is_active' => false]);
-                $program->delete();
+            $ahead = fn () => ClassSession::where('program_id', $program->id)->where('status', ClassSession::SCHEDULED)->where('starts_at', '>', now());
+            $booked = $ahead()->whereHas('bookings', fn ($b) => $b->where('status', Booking::BOOKED))->count();
+            if ($booked > 0) {
+                return [$booked, 0];
             }
+            $cancelled = $ahead()->update(['status' => ClassSession::CANCELLED, 'cancel_reason' => 'حُذف البرنامج']);
+            $program->update(['is_active' => false]);
+            $program->delete();
 
-            return $booked;
+            return [0, $cancelled];
         });
 
         return $booked > 0
             ? back()->with('error', 'لهذا البرنامج حصص قادمة فيها حجوزات ('.match (true) {
                 $booked === 1 => 'حصة واحدة', $booked === 2 => 'حصتان', $booked <= 10 => $booked.' حصص', default => $booked.' حصة',
             }.'). ألغي هذه الحصص أولًا، أو أوقفي البرنامج بدل حذفه فتبقى حجوزاته.')
-            : back()->with('success', 'تم حذف البرنامج.');
+            : back()->with('success', $cancelled > 0 ? 'تم حذف البرنامج، وأُلغيت حصصه القادمة التي لم يحجزها أحد.' : 'تم حذف البرنامج.');
     }
 
     private function slug(string $name): string

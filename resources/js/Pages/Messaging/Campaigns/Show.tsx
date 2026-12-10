@@ -29,9 +29,9 @@ interface Props {
 
 const SEGMENT_LABELS: Record<string, string> = {
     all: 'كل الموافقين على التسويق',
-    active: 'العضويات النشطة',
-    expiring: 'تنتهي عضويته خلال',
-    expired: 'انتهت عضويته خلال آخر',
+    active: 'الاشتراكات النشطة',
+    expiring: 'ينتهي اشتراكه خلال',
+    expired: 'انتهى اشتراكه خلال آخر',
     inactive: 'لم يزر النادي منذ',
     new: 'انضم خلال آخر',
 };

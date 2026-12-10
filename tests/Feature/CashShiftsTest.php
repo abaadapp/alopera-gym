@@ -103,7 +103,8 @@ class CashShiftsTest extends TestCase
         $this->actingAs($this->staff($club, 'finance'))->get(route('club.cash-shifts.index'))->assertOk();
         $open($this->staff($club, 'finance'))->assertForbidden();
         $this->actingAs($this->staff($club, 'manager'))->get(route('club.cash-shifts.index'))->assertForbidden();
-        $open($this->staff($club, 'reception'))->assertForbidden();
+        // Reception and the cashier open their own shift (cash_shifts.own, 2026-12-09: OwnCashShiftTest); the trainer holds no drawer.
+        $open($this->staff($club, 'trainer'))->assertForbidden();
         $this->asTenant($club, fn () => Role::create(['name' => 'مراجعة الصندوق', 'key' => 'drawer_view', 'permissions' => ['cash_shifts.view']]));
         $viewer = $this->staff($club, 'drawer_view');
         $this->actingAs($viewer)->get(route('club.cash-shifts.index'))->assertOk();

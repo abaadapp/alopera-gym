@@ -39,7 +39,7 @@ export default function Login({ site, seo }: { site: SiteInfo; seo: { title: str
 
                         <div className="mt-6 space-y-2 border-t border-line pt-5 text-center text-sm text-muted">
                             {site.signup_enabled && (
-                                <p>{t('جديد في النادي؟')} <Link href={route('site.join')} className="font-medium text-brand">{t('اشترك الآن')}</Link></p>
+                                <p>{t('جديد في النادي؟')} <Link href={route('site.join')} className="font-medium text-brand">{t('اشتركي الآن')}</Link></p>
                             )}
                             <p className="text-xs">{t('عضوة مسجّلة في الاستقبال ولم تُفعّلي الدخول بعد؟ اطلبي من الاستقبال تفعيل حساب البوابة.')}</p>
                         </div>

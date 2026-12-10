@@ -81,7 +81,7 @@ class MembershipFreezeDatesTest extends TestCase
         $m = $this->activeMembership($club, $this->member($club), $this->plan($club, ['max_freeze_days' => 7, 'max_freezes' => 2]));
 
         $this->actingAs($this->owner($club))->post(route('club.memberships.freeze', $m), [])
-            ->assertSessionHas('success', fn (string $text) => str_contains($text, 'تُستأنف تلقائيًا في '.today()->addDays(7)->toDateString()) && ! str_contains($text, 'يدويًا'));
+            ->assertSessionHas('success', fn (string $text) => str_contains($text, 'يُستأنف تلقائيًا في '.today()->addDays(7)->toDateString()) && ! str_contains($text, 'يدويًا'));
         $this->asTenant($club, fn () => $this->assertSame(today()->addDays(7)->toDateString(), MembershipFreeze::sole()->planned_end_on->toDateString()));
 
         $open = $this->activeMembership($club, $this->member($club), $this->plan($club, ['max_freeze_days' => 0, 'max_freezes' => 0]));

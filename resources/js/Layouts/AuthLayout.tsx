@@ -27,7 +27,7 @@ function Showcase() {
             </div>
             <div className="max-w-[380px] text-center">
                 <h2 className="text-[20px] leading-tight font-bold text-[#111]">إدارة النادي في مكان واحد</h2>
-                <p className="mt-2 text-[14px] leading-relaxed text-[#6b7280]">العضويات والحصص والحضور والمبيعات والفواتير والتقارير، لصاحب النادي والموظفين بصلاحياتهم.</p>
+                <p className="mt-2 text-[14px] leading-relaxed text-[#6b7280]">الاشتراكات والحصص والحضور والمبيعات والفواتير والتقارير، لصاحب النادي والموظفين بصلاحياتهم.</p>
             </div>
         </aside>
     );

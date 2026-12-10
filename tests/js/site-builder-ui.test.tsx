@@ -25,7 +25,7 @@ const gallery: SectionTypeSchema = {
     ],
     defaults: { title: '', items: [] },
 };
-const plans: SectionTypeSchema = { type: 'plans', label: 'الباقات', description: '', group: 'system', source: 'من «باقات العضوية» في النظام.', tone: 'white', fields: [{ key: 'title', type: 'text', label: 'العنوان', max: 120 }], defaults: { title: '' } };
+const plans: SectionTypeSchema = { type: 'plans', label: 'الباقات', description: '', group: 'system', source: 'من «باقات الاشتراك» في النظام.', tone: 'white', fields: [{ key: 'title', type: 'text', label: 'العنوان', max: 120 }], defaults: { title: '' } };
 
 function context(over: Partial<BuilderContextValue> = {}): BuilderContextValue {
     return {
@@ -69,7 +69,7 @@ describe('the sections list', () => {
 
     it('says which shown section waits for data in the system, and why', () => {
         const shown: SectionDoc[] = [{ ...sections[1], visible: true }];
-        const why = 'لا توجد باقات عضوية منشورة بعد.';
+        const why = 'لا توجد باقات اشتراك منشورة بعد.';
         render(
             <BuilderContext.Provider value={context({ sections: shown, waiting: { 'plans-b': why } })}>
                 <SectionList sections={shown} selected="plans-b" onSelect={() => {}} onMove={() => {}} onToggle={() => {}} onDuplicate={() => {}} onDelete={() => {}} onAdd={() => {}} />
@@ -109,7 +109,7 @@ describe('a section form', () => {
 
     it('says where a system section takes its data from', () => {
         render(<Editor start={sections[1]} />);
-        expect(screen.getByText(/من «باقات العضوية» في النظام/)).toBeTruthy();
+        expect(screen.getByText(/من «باقات الاشتراك» في النظام/)).toBeTruthy();
     });
 });
 

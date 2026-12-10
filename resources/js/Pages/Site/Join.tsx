@@ -275,7 +275,7 @@ export default function Join({ site, seo, plans, selected, onlinePayments, payAt
                                 </FieldRow>
                             </div>
                             <p className="m-0 text-center text-sm text-[#5E5648]">
-                                {t('لديك حساب؟')} <Link href={route('portal.login')} className="font-semibold text-[var(--site-accent)] underline underline-offset-4">{t('سجّل الدخول')}</Link>
+                                {t('لديك حساب؟')} <Link href={route('portal.login')} className="font-semibold text-[var(--site-accent)] underline underline-offset-4">{t('سجّلي الدخول')}</Link>
                             </p>
                         </section>
                     )}
