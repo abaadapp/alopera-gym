@@ -86,10 +86,10 @@ class ImageLimitsAndOlderImagesTest extends TestCase
         config(['gym.max_image_kb' => (int) floor(strlen($bytes) / 1024) - 1]);
         $form = fn () => ['full_name' => 'Noor', 'phone' => '96891112233', 'photo' => UploadedFile::fake()->createWithContent('p.png', $bytes)];
 
-        $this->actingAs($this->owner($club))->post(route('club.members.store'), $form())->assertSessionHasErrors('photo');
+        $this->actingAs($this->owner($club))->post(route('club.members.store'), $this->healthForm() + $form())->assertSessionHasErrors('photo');
 
         config(['gym.max_image_kb' => 25_600]);
-        $this->post(route('club.members.store'), $form())->assertSessionHasNoErrors();
+        $this->post(route('club.members.store'), $this->healthForm() + $form())->assertSessionHasNoErrors();
     }
 
     public function test_a_file_the_server_would_not_take_is_named_as_too_large(): void
@@ -100,7 +100,7 @@ class ImageLimitsAndOlderImagesTest extends TestCase
         $tooBig = new UploadedFile($tmp, 'IMG_0001.jpg', 'image/jpeg', UPLOAD_ERR_INI_SIZE, true);
 
         $this->actingAs($this->owner($club))
-            ->post(route('club.members.store'), ['full_name' => 'Noor', 'phone' => '96891112233', 'photo' => $tooBig])
+            ->post(route('club.members.store'), $this->healthForm() + ['full_name' => 'Noor', 'phone' => '96891112233', 'photo' => $tooBig])
             ->assertSessionHasErrors('photo');
         $this->assertStringContainsString('أكبر مما يقبله الخادم', session('errors')->first('photo'));
         $this->assertSame(0, $this->asTenant($club, fn () => Member::count()));

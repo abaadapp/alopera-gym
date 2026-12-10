@@ -9,10 +9,12 @@ use App\Http\Controllers\Controller;
 use App\Modules\Finance\Models\Invoice;
 use App\Modules\Finance\Models\Payment;
 use App\Modules\Gym\Models\GiftMembership;
+use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Models\MembershipCheckout;
 use App\Modules\Gym\Models\PtSubscription;
 use App\Modules\Gym\Services\MembershipCheckouts;
+use App\Modules\Gym\Support\HealthQuestions;
 use App\Modules\Inventory\Models\Sale;
 use App\Modules\Messaging\Services\MemberNotifier;
 use App\Modules\Payments\Models\PaymentIntent;
@@ -24,6 +26,7 @@ use App\Modules\Website\Http\RendersSite;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
@@ -147,7 +150,7 @@ class PayController extends Controller
      */
     public function checkout(string $token): Response|RedirectResponse
     {
-        $checkout = MembershipCheckout::with(['plan', 'member:id,full_name', 'invoice.items'])->where('token', $token)->firstOrFail();
+        $checkout = MembershipCheckout::with(['plan', 'member:id,full_name,health_answers', 'invoice.items'])->where('token', $token)->firstOrFail();
         // The chat's page left for another by a discount code (applyCoupon): its button opens the page that replaced it.
         if ($checkout->status === MembershipCheckout::ABANDONED && $checkout->channel === 'whatsapp') {
             $next = MembershipCheckout::where('member_id', $checkout->member_id)->where('membership_plan_id', $checkout->membership_plan_id)
@@ -172,7 +175,42 @@ class PayController extends Controller
             // The WhatsApp assistant's page takes a discount code; reception's link keeps the price reception set.
             'coupon' => $checkout->status === MembershipCheckout::OPEN && $checkout->channel === 'whatsapp'
                 ? ['url' => route('site.checkout.coupon', ['token' => $token]), 'applied' => $checkout->coupon_code] : null,
+            // Her health answers before paying (owner's decision, 2026-12-10): the questions only — nothing she or
+            // the club answered before is shown on a page opened by its address alone.
+            'health' => [
+                'needed' => $checkout->needsHealth($checkout->member),
+                'questions' => HealthQuestions::forFrontend(),
+                'url' => route('site.checkout.health', ['token' => $token]),
+            ],
         ], __('الدفع'));
+    }
+
+    /**
+     * Her health answers from the payment link's page, then on to Paymob (owner's decision, 2026-12-10): every question,
+     * her acknowledgment that they are true, kept on her file as answered by her (source «link»). Nothing is sold here:
+     * the membership is sold and activated only once Paymob confirms the money (MembershipCheckouts, ActivatePaidItems).
+     * A page that can no longer be paid (paid, withdrawn) takes nothing.
+     */
+    public function saveHealth(string $token, Request $request, OnlinePaymentService $online): HttpResponse
+    {
+        $checkout = MembershipCheckout::where('token', $token)->firstOrFail();
+        $back = redirect()->route('site.checkout.show', ['token' => $token]);
+        if ($checkout->status !== MembershipCheckout::OPEN || ! $checkout->invoice || ! $checkout->member) {
+            return $back;
+        }
+        $data = $request->validate(HealthQuestions::rules(required: true, acknowledged: true), HealthQuestions::messages());
+
+        DB::transaction(function () use ($checkout, $data) {
+            $member = Member::whereKey($checkout->member_id)->lockForUpdate()->firstOrFail();
+            HealthQuestions::record($member, $data['health'], 'link', $data['health_notes'] ?? null, appendNotes: true);
+            $checkout->forceFill(['health_confirmed_at' => now()])->save();
+        });
+
+        try {
+            return Inertia::location($online->start($checkout->invoice, 'whatsapp')->checkout_url);
+        } catch (BusinessRuleException $e) {
+            return $back->with('error', $e->getMessage());
+        }
     }
 
     /**
@@ -198,8 +236,9 @@ class PayController extends Controller
 
     public function startCheckout(string $token, OnlinePaymentService $online): HttpResponse
     {
-        $checkout = MembershipCheckout::where('token', $token)->firstOrFail();
-        if ($checkout->status !== MembershipCheckout::OPEN || ! $checkout->invoice) {
+        $checkout = MembershipCheckout::with('member:id,health_answers')->where('token', $token)->firstOrFail();
+        // Not before her health answers, when her page asks them (saveHealth continues to Paymob itself).
+        if ($checkout->status !== MembershipCheckout::OPEN || ! $checkout->invoice || $checkout->needsHealth($checkout->member)) {
             return redirect()->route('site.checkout.show', ['token' => $token]);
         }
 

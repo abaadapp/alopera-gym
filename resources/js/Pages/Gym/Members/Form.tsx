@@ -2,10 +2,12 @@ import { useForm } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
 import { Camera, Check, HeartPulse, MessageCircle, StickyNote, Tags, UserRound } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
+import HealthQuestionnaire from '@/Components/HealthQuestionnaire';
 import { BackLink, Button, Card, Field, FormSection, Input, PageHeader, Select, Textarea, Toggle } from '@/Components/ui';
 import type { Option } from '@/types';
 import { useBranchDefault, useShared } from '@/hooks/useShared';
 import { IMAGE_ACCEPT, imagesReady, keptHint, localPreview, optimizeSpec, pickImage, withTickets } from '@/lib/image-prep';
+import { anyAnswered, healthAnswers, healthErrors, healthPayload, type HealthQuestion } from '@/lib/health';
 
 interface MemberData {
     id: number;
@@ -30,6 +32,8 @@ interface MemberData {
     branch_id: number | null;
     date_of_birth: string | null;
     health_notes: string | null;
+    /** Her health answers, as saved (HealthQuestions). */
+    health?: Record<string, { answer: string; detail: string | null }> | null;
     photo_url: string | null;
     photo_download_url?: string | null;
     photo_has_original?: boolean;
@@ -45,9 +49,12 @@ export const SOURCES: Record<string, string> = {
     other: 'أخرى',
 };
 
-export default function MemberForm({ member, branches }: { member: MemberData | null; branches: Option[] }) {
+export default function MemberForm({ member, branches, healthQuestions }: { member: MemberData | null; branches: Option[]; healthQuestions: HealthQuestion[] }) {
     const editing = member !== null;
     const [preview, setPreview] = useState<string | null>(member?.photo_url ?? null);
+    // Answered by the staff on her behalf: every question for a new member; an edit sends them only once answered.
+    const [health, setHealth] = useState(() => healthAnswers(healthQuestions, member?.health));
+    const [healthLocal, setHealthLocal] = useState<Record<string, string>>({});
 
     const branchDefault = useBranchDefault();
     const form = useForm({
@@ -80,9 +87,16 @@ export default function MemberForm({ member, branches }: { member: MemberData | 
     const { media } = useShared();
     const submit = async (e: FormEvent) => {
         e.preventDefault();
+        // Every health question answered (a new member, or an edit that touched them): said under each one first.
+        const missing = !editing || anyAnswered(health) ? healthErrors(healthQuestions, health) : {};
+        setHealthLocal(missing);
+        if (Object.keys(missing).length > 0) {
+            requestAnimationFrame(() => document.getElementById('health-questions')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+            return;
+        }
         await imagesReady(); // a light copy still being made is sent, not the heavy file
         const url = editing ? route('club.members.update', member.id) : route('club.members.store');
-        form.transform((d) => withTickets(d, ['photo']));
+        form.transform((d) => withTickets(anyAnswered(health) ? { ...d, health: healthPayload(health) } : d, ['photo']));
         form.post(url, {
             forceFormData: true,
             // Keep the position only when the form comes back with errors (not on the redirect to the profile).
@@ -92,7 +106,7 @@ export default function MemberForm({ member, branches }: { member: MemberData | 
         });
     };
 
-    const err = form.errors as Record<string, string | undefined>;
+    const err = { ...healthLocal, ...(form.errors as Record<string, string | undefined>) };
 
     return (
         <ClubLayout title={editing ? 'تعديل بيانات مشترك' : 'مشترك جديد'}>
@@ -161,16 +175,26 @@ export default function MemberForm({ member, branches }: { member: MemberData | 
                     </div>
                 </FormSection>
 
-                <FormSection icon={HeartPulse} title="الطوارئ والصحة" hint="الملاحظات الصحية تُحفظ مشفّرة">
+                <div id="health-questions" className="scroll-mt-24">
+                    <FormSection icon={HeartPulse} title="الأسئلة الصحية" hint={editing ? 'تُحفظ مشفّرة. غيّريها إن تغيّر شيء، أو اتركيها كما هي.' : 'اسألي المشتركة وأجيبي عنها: كل سؤال مطلوب. تُحفظ مشفّرة.'}>
+                        <HealthQuestionnaire
+                            questions={healthQuestions}
+                            answers={health}
+                            onChange={(a) => { setHealth(a); setHealthLocal({}); }}
+                            errors={err}
+                            notes={form.data.health_notes}
+                            onNotes={(v) => form.setData('health_notes', v)}
+                        />
+                    </FormSection>
+                </div>
+
+                <FormSection icon={HeartPulse} title="الطوارئ والأهداف" hint="من نتصل به عند الحاجة، وما تريد المشتركة الوصول إليه">
                     <div className="grid gap-4 sm:grid-cols-2">
                         <Field label="اسم جهة اتصال الطوارئ" error={err.emergency_contact_name}>
                             <Input value={form.data.emergency_contact_name} onChange={(e) => form.setData('emergency_contact_name', e.target.value)} />
                         </Field>
                         <Field label="هاتف الطوارئ" error={err.emergency_contact_phone}>
                             <Input dir="ltr" inputMode="tel" value={form.data.emergency_contact_phone} onChange={(e) => form.setData('emergency_contact_phone', e.target.value)} />
-                        </Field>
-                        <Field label="ملاحظات صحية" error={err.health_notes} className="sm:col-span-2">
-                            <Textarea rows={3} value={form.data.health_notes} onChange={(e) => form.setData('health_notes', e.target.value)} placeholder="إصابات، أمراض مزمنة، حساسية…" />
                         </Field>
                         <Field label="الأهداف" error={err.goals} className="sm:col-span-2">
                             <Textarea rows={2} value={form.data.goals} onChange={(e) => form.setData('goals', e.target.value)} placeholder="إنقاص الوزن، لياقة عامة، تقوية…" />

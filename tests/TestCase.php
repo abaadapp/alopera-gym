@@ -40,6 +40,22 @@ abstract class TestCase extends BaseTestCase
         return $this;
     }
 
+    /**
+     * The health questionnaire as a form sends it (App\Modules\Gym\Support\HealthQuestions): every question answered,
+     * «نعم» with a short detail; with the member's own acknowledgment for the website's and the link's forms.
+     *
+     * @return array<string, mixed>
+     */
+    protected function healthForm(string $answer = 'no', bool $ack = false): array
+    {
+        $health = [];
+        foreach (['chronic', 'injury', 'pregnancy', 'medication', 'doctor'] as $key) {
+            $health[$key] = ['answer' => $answer, 'detail' => $answer === 'yes' ? 'تفاصيل '.$key : null];
+        }
+
+        return ['health' => $health] + ($ack ? ['health_ack' => true] : []);
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

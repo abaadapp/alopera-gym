@@ -44,7 +44,7 @@ class SiteAndPortalTest extends TestCase
         $this->post(route('site.join.store', ['club' => $club->slug]), [
             'membership_plan_id' => $plan->id, 'full_name' => 'نورة الكندية', 'phone' => '9123 4567',
             'password' => 'secret-pass', 'password_confirmation' => 'secret-pass', 'accept_terms' => true, 'pay_now' => false,
-        ])->assertRedirect(route('portal.dashboard', ['club' => $club->slug]));
+        ] + $this->healthForm('no', true))->assertRedirect(route('portal.dashboard', ['club' => $club->slug]));
 
         $this->asTenant($club, function () {
             $member = Member::where('phone', '96891234567')->firstOrFail();
@@ -64,7 +64,7 @@ class SiteAndPortalTest extends TestCase
         $club = $this->club();
         $plan = $this->plan($club);
         $this->member($club, ['phone' => '96891234567']);
-        $data = ['membership_plan_id' => $plan->id, 'full_name' => 'X', 'phone' => '91234567', 'password' => 'secret-pass', 'password_confirmation' => 'secret-pass', 'accept_terms' => true];
+        $data = ['membership_plan_id' => $plan->id, 'full_name' => 'X', 'phone' => '91234567', 'password' => 'secret-pass', 'password_confirmation' => 'secret-pass', 'accept_terms' => true] + $this->healthForm('no', true);
 
         $this->post(route('site.join.store', ['club' => $club->slug]), $data)->assertSessionHasErrors('phone');
         $this->post(route('site.join.store', ['club' => $club->slug]), ['website' => 'spam', 'phone' => '92222222'] + $data)->assertSessionHasErrors('website');

@@ -63,7 +63,7 @@ class MembershipCheckoutTest extends TestCase
         return $this->post(route('site.join.store', ['club' => $club->slug]), $overrides + [
             'membership_plan_id' => $planId, 'full_name' => 'نورة الكندية', 'phone' => '9123 4567',
             'password' => 'secret-pass', 'password_confirmation' => 'secret-pass', 'accept_terms' => true, 'pay_now' => true,
-        ]);
+        ] + $this->healthForm('no', true));
     }
 
     /** @param array<string, mixed> $overrides */
@@ -243,7 +243,8 @@ class MembershipCheckoutTest extends TestCase
     /** A member renewing from WhatsApp: her checkout's own payment page (MembershipCheckouts, channel whatsapp). */
     private function whatsappCheckout(Tenant $club, MembershipPlan $plan, string $channel = 'whatsapp'): MembershipCheckout
     {
-        $member = $this->member($club, ['phone' => '96891110000']);
+        // She answered the health questions before: her page takes her straight to paying.
+        $member = $this->member($club, ['phone' => '96891110000', 'health_answers' => ['chronic' => ['answer' => 'no', 'detail' => null]]]);
         $this->activeMembership($club, $member, $plan);
 
         return $this->asTenant($club, fn () => app(MembershipCheckouts::class)->open($member, $plan, Membership::KIND_RENEWAL, $channel));

@@ -86,7 +86,7 @@ class WhatsAppJoinTest extends TestCase
         return $this->post(route('site.join.store', ['club' => $club->slug]), $overrides + [
             'membership_plan_id' => $plan->id, 'full_name' => 'سارة الهنائية', 'phone' => '9123 4567',
             'password' => 'secret-pass', 'password_confirmation' => 'secret-pass', 'accept_terms' => true, 'pay_now' => true,
-        ]);
+        ] + $this->healthForm('no', true));
     }
 
     public function test_the_link_opens_join_with_the_plan_chosen_and_her_number(): void

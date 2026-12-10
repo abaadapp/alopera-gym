@@ -59,7 +59,7 @@ class ImageFlowsTest extends TestCase
         $club = $this->club();
 
         $this->actingAs($this->owner($club))
-            ->post(route('club.members.store'), ['full_name' => 'Noor', 'phone' => '96891112233', 'photo' => $this->disguised()])
+            ->post(route('club.members.store'), $this->healthForm() + ['full_name' => 'Noor', 'phone' => '96891112233', 'photo' => $this->disguised()])
             ->assertSessionHasErrors('photo');
 
         $this->assertSame(0, $this->asTenant($club, fn () => Member::count()));
@@ -71,7 +71,7 @@ class ImageFlowsTest extends TestCase
         $club = $this->club();
         $owner = $this->owner($club);
 
-        $this->actingAs($owner)->post(route('club.members.store'), ['full_name' => 'Noor', 'phone' => '96891112233', 'photo' => $this->jpeg()])
+        $this->actingAs($owner)->post(route('club.members.store'), $this->healthForm() + ['full_name' => 'Noor', 'phone' => '96891112233', 'photo' => $this->jpeg()])
             ->assertSessionHasNoErrors();
         $member = $this->asTenant($club, fn () => Member::firstOrFail());
         $first = $member->photo_path;
@@ -176,7 +176,7 @@ class ImageFlowsTest extends TestCase
         $owner = $this->owner($club);
         $photo = UploadedFile::fake()->image('face.png', 320, 240);
         $bytes = (string) file_get_contents($photo->getRealPath());
-        $this->actingAs($owner)->post(route('club.members.store'), ['full_name' => 'Noor', 'phone' => '96891112233', 'photo' => $photo])->assertSessionHasNoErrors();
+        $this->actingAs($owner)->post(route('club.members.store'), $this->healthForm() + ['full_name' => 'Noor', 'phone' => '96891112233', 'photo' => $photo])->assertSessionHasNoErrors();
         $member = $this->asTenant($club, fn () => Member::firstOrFail());
 
         $response = $this->get(route('club.members.photo', $member))->assertOk();

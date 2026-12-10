@@ -151,7 +151,7 @@ class SpacesLiveTest extends TestCase
             $incoming = ltrim((string) parse_url($signed['url'], PHP_URL_PATH), '/');
             $this->sent = [];
             $started = microtime(true);
-            $this->post(route('club.members.store'), ['full_name' => 'Noor '.$name, 'phone' => '9689'.random_int(1000000, 9999999), 'photo_direct' => $ticket, 'photo_preview' => $this->preview($w, $h)])
+            $this->post(route('club.members.store'), $this->healthForm() + ['full_name' => 'Noor '.$name, 'phone' => '9689'.random_int(1000000, 9999999), 'photo_direct' => $ticket, 'photo_preview' => $this->preview($w, $h)])
                 ->assertSessionHasNoErrors();
             $seconds = microtime(true) - $started;
             $bySave = $this->sent;
@@ -182,9 +182,9 @@ class SpacesLiveTest extends TestCase
         $form = fn (string $t) => ['full_name' => 'Noor', 'phone' => '96891112233', 'photo_direct' => $t, 'photo_preview' => $this->preview(800, 600)];
 
         // B cannot use A's upload, nor download A's original, nor get a signed address for it.
-        $this->actingAs($this->owner($b))->post(route('club.members.store'), $form($ticket))->assertSessionHasErrors('photo');
+        $this->actingAs($this->owner($b))->post(route('club.members.store'), $this->healthForm() + $form($ticket))->assertSessionHasErrors('photo');
         $this->assertSame(0, $this->asTenant($b, fn () => Member::count()));
-        $this->actingAs($ownerA)->post(route('club.members.store'), $form($ticket))->assertSessionHasNoErrors();
+        $this->actingAs($ownerA)->post(route('club.members.store'), $this->healthForm() + $form($ticket))->assertSessionHasNoErrors();
         [, $key] = $this->latestPhoto($a);
         $this->assertStringStartsWith('tenants/'.$a->id.'/originals/members/v2r-', $key);
         $memberA = $this->asTenant($a, fn () => Member::firstOrFail());
@@ -207,7 +207,7 @@ class SpacesLiveTest extends TestCase
         $club = $this->club();
         $this->actingAs($this->owner($club));
         $first = $this->jpeg(900, 600);
-        $this->post(route('club.members.store'), ['full_name' => 'Noor', 'phone' => '96891112233', 'photo_direct' => $this->browserPuts($first, 'a.jpg', 'image/jpeg')[0], 'photo_preview' => $this->preview(900, 600)])
+        $this->post(route('club.members.store'), $this->healthForm() + ['full_name' => 'Noor', 'phone' => '96891112233', 'photo_direct' => $this->browserPuts($first, 'a.jpg', 'image/jpeg')[0], 'photo_preview' => $this->preview(900, 600)])
             ->assertSessionHasNoErrors();
         [$oldPath, $oldKey] = $this->latestPhoto($club);
         $version = Http::head(Bucket::main()->url('HEAD', $oldKey))->header('x-amz-version-id');
@@ -235,7 +235,7 @@ class SpacesLiveTest extends TestCase
     {
         $club = $this->club();
         $this->actingAs($this->owner($club));
-        $this->post(route('club.members.store'), ['full_name' => 'Noor', 'phone' => '96891112233', 'photo_direct' => $this->browserPuts($this->jpeg(800, 600), 'a.jpg', 'image/jpeg')[0], 'photo_preview' => $this->preview(800, 600)])
+        $this->post(route('club.members.store'), $this->healthForm() + ['full_name' => 'Noor', 'phone' => '96891112233', 'photo_direct' => $this->browserPuts($this->jpeg(800, 600), 'a.jpg', 'image/jpeg')[0], 'photo_preview' => $this->preview(800, 600)])
             ->assertSessionHasNoErrors();
         [$oldPath, $oldKey] = $this->latestPhoto($club);
         $member = $this->asTenant($club, fn () => Member::firstOrFail());
@@ -266,7 +266,7 @@ class SpacesLiveTest extends TestCase
         config(['media.originals' => 'local']);
         $local = UploadedFile::fake()->image('local.jpg', 640, 480);
         $localBytes = (string) file_get_contents($local->getRealPath());
-        $this->post(route('club.members.store'), ['full_name' => 'Local', 'phone' => '96891112233', 'photo' => $local])->assertSessionHasNoErrors();
+        $this->post(route('club.members.store'), $this->healthForm() + ['full_name' => 'Local', 'phone' => '96891112233', 'photo' => $local])->assertSessionHasNoErrors();
         [$localPath, $localKey] = $this->latestPhoto($club);
         $this->assertStringContainsString('/v2-', $localPath);
         $legacyPath = 'tenants/'.$club->id.'/members/old-photo.jpg';
@@ -301,7 +301,7 @@ class SpacesLiveTest extends TestCase
         $kept = [];
         foreach ([[$a, 'IMG_A.JPG', 'image/jpeg', $this->jpeg(1600, 1200), [1600, 1200]], [$a, 'IMG_A.HEIC', 'image/heic', $this->heic(), [96, 64]], [$b, 'IMG_B.JPG', 'image/jpeg', $this->jpeg(1000, 1000), [1000, 1000]]] as [$club, $name, $type, $bytes, [$w, $h]]) {
             $this->actingAs($this->owner($club));
-            $this->post(route('club.members.store'), ['full_name' => $name, 'phone' => '9689'.random_int(1000000, 9999999), 'photo_direct' => $this->browserPuts($bytes, $name, $type)[0], 'photo_preview' => $this->preview($w, $h)])
+            $this->post(route('club.members.store'), $this->healthForm() + ['full_name' => $name, 'phone' => '9689'.random_int(1000000, 9999999), 'photo_direct' => $this->browserPuts($bytes, $name, $type)[0], 'photo_preview' => $this->preview($w, $h)])
                 ->assertSessionHasNoErrors();
             $kept[$this->latestPhoto($club)[1]] = $bytes;
         }
