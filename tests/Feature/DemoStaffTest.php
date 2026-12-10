@@ -276,6 +276,53 @@ class DemoStaffTest extends TestCase
         $this->assertTrue(Hash::check('12345678', $owner->fresh()->password));
     }
 
+    /**
+     * The owner's decision (2026-12-10): the staff tried the demo; each one with no account in the gym now gets one there
+     * with the same email and password she has in the demo, and the demo account moves to the demo's own domain.
+     */
+    public function test_the_demo_logins_move_to_the_gym_for_staff_with_no_account_there(): void
+    {
+        [$gym, $files] = $this->gymWithStaff();
+        $demo = $this->buildDemo();
+        Artisan::call('gym:demo-staff', ['--password' => '12345678', '--email' => ['سعاد=suad@gmail.com']]);
+        $hind = User::where('tenant_id', $gym->id)->where('email', 'hind.r@aloperagym.om')->sole();
+        $gymUsers = User::where('tenant_id', $gym->id)->count();
+
+        // A dry run shows what would be done and changes nothing.
+        $this->assertSame(0, Artisan::call('gym:demo-logins-to-gym', ['--dry-run' => true]));
+        $this->assertStringContainsString('suad@gmail.com', Artisan::output());
+        $this->assertSame($gymUsers, User::where('tenant_id', $gym->id)->count());
+
+        $code = Artisan::call('gym:demo-logins-to-gym');
+        $output = Artisan::output();
+        $this->assertSame(0, $code, $output);
+
+        // سعاد: a gym account with her demo email, role and password, linked to her gym file.
+        $suad = User::where('email', 'suad@gmail.com')->sole();
+        $this->assertSame($gym->id, $suad->tenant_id);
+        $this->assertSame('reception', $this->asTenant($gym, fn () => $suad->role->key));
+        $this->assertTrue(Hash::check('12345678', $suad->password));
+        $this->assertSame($suad->id, $this->asTenant($gym, fn () => Employee::findOrFail($files['سعاد']->id)->user_id));
+        // Her demo account keeps its password on the demo's domain.
+        $demoSuad = User::where('tenant_id', $demo->id)->where('name', 'سعاد')->sole();
+        $this->assertSame('suad@demo.aloperagym.om', $demoSuad->email);
+        $this->assertTrue(Hash::check('12345678', $demoSuad->password));
+
+        // Those with an account in the gym already, a file with no account, and the ended: untouched.
+        $this->assertSame($gymUsers + 1, User::where('tenant_id', $gym->id)->count());
+        $this->assertSame('hind.r@aloperagym.om', $hind->fresh()->email);
+        $this->assertNull($this->asTenant($gym, fn () => Employee::findOrFail($files['صفية']->id)->user_id));
+
+        // She signs in to the gym with the same email and password.
+        $this->post(route('login'), ['email' => 'suad@gmail.com', 'password' => '12345678'])->assertRedirect();
+        $this->assertAuthenticatedAs($suad);
+        $this->post(route('logout'));
+
+        // Run again: nothing more to move.
+        $this->assertSame(0, Artisan::call('gym:demo-logins-to-gym'));
+        $this->assertSame($gymUsers + 1, User::where('tenant_id', $gym->id)->count());
+    }
+
     public function test_it_refuses_without_a_demo_club(): void
     {
         $this->gymWithStaff();
