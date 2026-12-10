@@ -21,7 +21,7 @@ export const giftStatus: Record<string, [string, Tone]> = {
     refunded: ['أُلغيت بإشعار دائن', 'violet'],
 };
 
-export const membershipKind: Record<string, string> = { new: 'جديد', renewal: 'تجديد', upgrade: 'تغيير باقة' };
+export const membershipKind: Record<string, string> = { new: 'جديد', renewal: 'تجديد', upgrade: 'انتقال لباقة أعلى' };
 
 export const invoiceStatus: Record<string, [string, Tone]> = {
     draft: ['مسودة', 'gray'],

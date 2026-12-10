@@ -21,12 +21,14 @@ use App\Modules\Gym\Models\AccessCredential;
 use App\Modules\Gym\Models\Booking;
 use App\Modules\Gym\Models\CheckIn;
 use App\Modules\Gym\Models\Coupon;
+use App\Modules\Gym\Models\GiftMembership;
 use App\Modules\Gym\Models\LoyaltyEntry;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Models\MembershipCheckout;
 use App\Modules\Gym\Models\MembershipEvent;
 use App\Modules\Gym\Models\MembershipPlan;
+use App\Modules\Gym\Models\MembershipRequest;
 use App\Modules\Gym\Models\PtPackage;
 use App\Modules\Gym\Models\PtSubscription;
 use App\Modules\Gym\Models\Trainer;
@@ -202,8 +204,19 @@ class MemberController extends Controller
         // A membership she was sent to pay from afar, not paid yet: not a sale (nothing is owed), just the link to send.
         $link = $money ? MembershipCheckout::with(['plan:id,name', 'invoice'])->where('member_id', $member->id)->where('status', MembershipCheckout::OPEN)->latest('id')->first() : null;
 
+        // Subscription operations (2026-12-10): which memberships she has used (no new start date for those), the plans
+        // above each one, and the requests still open on her memberships.
+        $used = CheckIn::whereIn('membership_id', $memberships->pluck('id'))->where('result', 'allowed')->distinct()->pluck('membership_id')->all();
+        $activePlans = MembershipPlan::active()->get(['id', 'price']);
+        $gifts = GiftMembership::whereIn('membership_id', $memberships->pluck('id'))->pluck('price', 'membership_id');
+        $higher = fn (Membership $m) => $activePlans->filter(fn ($p) => Money::cmp($p->price, $gifts[$m->id] ?? $m->price) > 0)->pluck('id')->values();
+        $live = fn (Membership $m) => in_array($m->status, [Membership::ACTIVE, Membership::SCHEDULED], true) && ! $m->freezes->contains(fn ($f) => $f->ended_on === null);
+
         return Inertia::render('Gym/Members/Show', [
             'seesMoney' => $money,
+            'membershipRequests' => MembershipRequest::with(['member:id,full_name,member_no', 'membership:id,plan_snapshot', 'requester:id,name', 'requester.employee:id,user_id,name', 'decider:id,name', 'decider.employee:id,user_id,name'])
+                ->where('member_id', $member->id)->whereIn('status', [MembershipRequest::PENDING, MembershipRequest::APPROVED])->oldest()->get()
+                ->map(fn (MembershipRequest $r) => MembershipRequestController::row($r, $user))->values(),
             'paymentLink' => $link && $link->invoice ? [
                 'id' => $link->id,
                 'channel' => $link->channel,
@@ -227,6 +240,9 @@ class MemberController extends Controller
                 'balance' => Money::normalize(Invoice::where('billable_type', 'member')->where('billable_id', $member->id)->open()->get()->sum(fn ($i) => (float) $i->balance())),
             ] : []),
             'memberships' => $memberships->load('freezes.creator:id,name')->map(fn ($m) => GymPresenter::membership($m, $money) + ['invoice_reachable' => $branches->allows($user, $m->branch_id ? (int) $m->branch_id : null),
+                'waiting' => $m->isWaiting(),
+                'can_change_start' => $live($m) && ! in_array($m->id, $used, true),
+                'upgrade_plan_ids' => $live($m) ? $higher($m) : [],
                 // Every freeze: when, how long, why and who — one set for a later day shows as scheduled.
                 'freezes' => $m->freezes->sortByDesc('id')->values()->map(fn ($f) => [
                     'id' => $f->id, 'starts_on' => $f->starts_on->toDateString(), 'planned_end_on' => $f->planned_end_on?->toDateString(), 'ended_on' => $f->ended_on?->toDateString(),

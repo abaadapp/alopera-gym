@@ -25,7 +25,7 @@ class MembershipRequestController extends Controller
     {
         $user = $request->user();
         $decides = $user->can('memberships.upgrade') || $user->can('memberships.start_date');
-        $base = fn () => MembershipRequest::with(['member:id,full_name,member_no', 'membership:id,plan_snapshot,starts_on,ends_on', 'requester:id,name', 'decider:id,name'])
+        $base = fn () => MembershipRequest::with(['member:id,full_name,member_no', 'membership:id,plan_snapshot,starts_on,ends_on', 'requester:id,name', 'requester.employee:id,user_id,name', 'decider:id,name', 'decider.employee:id,user_id,name'])
             ->when(! $decides, fn ($q) => $q->where('requested_by', $user->id));
         $rows = fn ($q) => $q->get()->map(fn (MembershipRequest $r) => self::row($r, $user))->values();
 
@@ -95,7 +95,7 @@ class MembershipRequestController extends Controller
         return [
             'id' => $r->id, 'type' => $r->type, 'type_label' => MembershipRequest::TYPES[$r->type] ?? $r->type,
             'status' => $r->status, 'status_label' => MembershipRequest::STATUSES[$r->status] ?? $r->status,
-            'member' => $r->member?->full_name, 'member_id' => $r->member_id, 'member_no' => $r->member?->member_no,
+            'member' => $r->member?->full_name, 'member_id' => $r->member_id, 'membership_id' => $r->membership_id, 'member_no' => $r->member?->member_no,
             'plan_from' => $r->membership?->plan_snapshot['name'] ?? null,
             'plan_to' => $r->type === MembershipRequest::UPGRADE ? $r->plan()?->name : null,
             'starts_on' => $r->data['starts_on'] ?? null, 'difference' => $r->difference, 'reason' => $r->reason,

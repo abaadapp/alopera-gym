@@ -49,6 +49,8 @@ export const NAV: NavGroup[] = [
                     { label: 'هدايا الاشتراكات', route: 'club.gifts.index', permission: 'gifts.view', match: 'club.gifts.*' },
                     { label: 'الباقات والأسعار', route: 'club.plans.index', permission: ['plans.view', 'plans.manage'], match: 'club.plans.*' },
                     { label: 'الخصومات والعروض', route: 'club.coupons.index', permission: 'plans.manage', match: 'club.coupons.*' },
+                    // Approval requests on memberships (2026-12-10): who decides them, and who sends them (her own).
+                    { label: 'طلبات الموافقة', route: 'club.membership-requests.index', permission: ['memberships.upgrade', 'memberships.start_date', 'memberships.sell'] },
                 ],
             },
             {

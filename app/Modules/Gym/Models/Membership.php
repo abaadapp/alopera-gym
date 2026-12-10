@@ -52,7 +52,7 @@ class Membership extends Model
         self::FROZEN => 'مجمّدة', self::EXPIRED => 'منتهية', self::CANCELLED => 'ملغاة',
     ];
 
-    public const KIND_LABELS = [self::KIND_NEW => 'جديد', self::KIND_RENEWAL => 'تجديد', self::KIND_UPGRADE => 'تغيير باقة'];
+    public const KIND_LABELS = [self::KIND_NEW => 'جديد', self::KIND_RENEWAL => 'تجديد', self::KIND_UPGRADE => 'انتقال لباقة أعلى'];
 
     protected $table = 'gym_memberships';
 
