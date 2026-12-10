@@ -317,9 +317,7 @@ final class MetaTemplates
      */
     private function sampleDocument(TenantIntegration $integration): string
     {
-        $mpdf = new Mpdf(['tempDir' => storage_path('framework/cache'), 'mode' => 'utf-8']);
-        $mpdf->WriteHTML('<h1>Invoice</h1><p>Sample invoice — INV-2026-000001 — 25.000 OMR</p>');
-        $bytes = $mpdf->Output('', 'S');
+        $bytes = self::samplePdf();
 
         $appId = (string) ($this->request(fn () => $this->client($integration)->get($this->root().'/app'))['id'] ?? '');
         if ($appId === '') {
@@ -335,6 +333,15 @@ final class MetaTemplates
         }
 
         return $handle;
+    }
+
+    /** The sample invoice PDF Meta reviews a document-header template with; a trial send (WhatsAppService::queueTrial) carries it too. */
+    public static function samplePdf(): string
+    {
+        $mpdf = new Mpdf(['tempDir' => storage_path('framework/cache'), 'mode' => 'utf-8']);
+        $mpdf->WriteHTML('<h1>Invoice</h1><p>Sample invoice — INV-2026-000001 — 25.000 OMR</p>');
+
+        return (string) $mpdf->Output('', 'S');
     }
 
     private function client(TenantIntegration $integration): PendingRequest

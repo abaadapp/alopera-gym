@@ -2,8 +2,10 @@
 
 namespace App\Modules\Messaging\Services;
 
+use App\Core\Audit\AuditLogger;
 use App\Core\Notifications\StaffAlerts;
 use App\Core\Papers\Papers;
+use App\Core\Support\BusinessRuleException;
 use App\Core\Support\Phone;
 use App\Core\Tenancy\TenantContext;
 use App\Models\TenantIntegration;
@@ -25,6 +27,8 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -311,6 +315,62 @@ final class WhatsAppService
         return $message;
     }
 
+    /** How many trial sends a club may make in an hour (queueTrial). */
+    public const TRIALS_PER_HOUR = 10;
+
+    /**
+     * A trial of an approved template (owner's trial, 2026-12-10: «إرسال تجربة» on «الإعدادات ← رسائل الواتساب»): sent
+     * with the example values Meta reviewed it with (MessageGuide), to a number staff typed — their own, or one whose
+     * owner agreed. A path of its own: no member, no chat, nobody's consent read or changed; marked by its dedupe key
+     * (`test:`), and audited. The invoice-PDF template carries the sample PDF Meta was shown. Queued after the commit
+     * and sent by the worker like any other message, so what it shows is what WhatsApp answered.
+     *
+     * @throws BusinessRuleException when WhatsApp is off, the template not approved, or the hour's trials are used
+     */
+    public function queueTrial(MessageTemplate $template, string $phone): Message
+    {
+        $refusal = match (true) {
+            ! $this->enabled() => 'واتساب غير مفعّل للنادي، فلا يُرسل شيء. فعّليه من «التطبيقات التكاملية ← واتساب».',
+            ! $template->isUsable() || ! TemplateCatalog::isCurrent($template) => 'تُجرَّب الرسالة بعد أن توافق عليها Meta فقط.',
+            RateLimiter::tooManyAttempts($limit = 'whatsapp-trial:'.$template->tenant_id, self::TRIALS_PER_HOUR) => 'وصلتِ إلى حد رسائل التجربة ('.self::TRIALS_PER_HOUR.' في الساعة). حاولي بعد قليل.',
+            default => null,
+        };
+        if ($refusal !== null) {
+            throw new BusinessRuleException('whatsapp.trial', $refusal, 'phone');
+        }
+        RateLimiter::hit($limit, 3600);
+
+        $params = array_map(fn ($name) => MessageGuide::value((string) $name)[1], array_values((array) $template->variables));
+        $message = DB::transaction(function () use ($template, $phone, $params) {
+            $message = Message::create([
+                'direction' => 'outbound',
+                'source' => Message::SOURCE_PLATFORM,
+                'type' => 'template',
+                'to_phone' => Phone::normalize($phone),
+                'template_key' => $template->key,
+                'template_name' => $template->name,
+                'template_params' => $params,
+                'body' => $template->render($params),
+                'status' => Message::QUEUED,
+                'dedupe_key' => 'test:'.Str::uuid(),
+                'sent_by' => Auth::guard('web')->id(),
+            ]);
+            if (TemplateCatalog::header($template->key) === 'document') {
+                $bytes = MetaTemplates::samplePdf();
+                $message->attachments()->create([
+                    'kind' => 'document', 'mime' => 'application/pdf', 'size' => strlen($bytes), 'filename' => 'invoice-sample.pdf',
+                    'path' => $this->media->storeBytes($bytes, 'application/pdf', (int) $message->tenant_id), 'status' => Attachment::STORED,
+                ]);
+            }
+            app(AuditLogger::class)->log('whatsapp.template_test_sent', $template, ['message_id' => $message->id, 'to' => '…'.substr((string) $message->to_phone, -4)]);
+
+            return $message;
+        });
+        self::queueAfterCommit($message);
+
+        return $message;
+    }
+
     /**
      * Free-text reply in a chat; only inside the 24-hour customer-service window (outside it, an approved template).
      * A staff reply marks the chat read; an automatic one (an auto-reply, the opt-out answer) leaves it unread.
@@ -585,12 +645,13 @@ final class WhatsAppService
      */
     private function invoiceDocument(TenantIntegration $integration, Message $message): array|GatewayResult
     {
+        // Its file is kept with it once made (a trial carries the sample PDF from the start: queueTrial).
+        $attachment = $message->attachments()->first();
         $invoice = $message->related_type === 'invoice' ? Invoice::find($message->related_id) : null;
-        if (! $invoice) {
+        if (! $attachment && ! $invoice) {
             return GatewayResult::failed('no_file', 'لا فاتورة مرتبطة بالرسالة لإرفاق ملفها.');
         }
-        $filename = 'invoice-'.preg_replace('/[^A-Za-z0-9-]/', '', (string) $invoice->number).'.pdf';
-        $attachment = $message->attachments()->first();
+        $filename = $attachment?->filename ?: 'invoice-'.preg_replace('/[^A-Za-z0-9-]/', '', (string) $invoice?->number).'.pdf';
         if (! $attachment) {
             try {
                 $bytes = Papers::for('invoice', $invoice)->pdf()->getContent();

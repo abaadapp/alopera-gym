@@ -210,7 +210,7 @@ class IntegrationsTest extends TestCase
         $this->assertSame('error', $status['state']);
         $this->assertStringContainsString('190', $status['detail']);
         $this->actingAs($owner)->get(route('club.integrations.whatsapp'))->assertInertia(fn ($page) => $page
-            ->where('log.0.status', 'failed')->has('features', 4)->where('features.2.templates.0.key', 'class_reminder'));
+            ->where('log.0.status', 'failed')->has('features', 6)->where('features.2.templates.0.key', 'class_reminder')->where('features.3.templates.0.key', 'pt_package_activated'));
     }
 
     public function test_device_state_follows_real_calls_and_simulation_records_nothing(): void

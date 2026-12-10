@@ -180,7 +180,8 @@ class InvoiceNewMemberNoticesTest extends TestCase
         $this->whatsapp($club);
         $c = $this->catalogue($club);
 
-        // Personal training alone, paid on issue: its payment, once — no invoice message.
+        // Personal training alone, paid on issue: its payment, once — no invoice message — and its activation, as a
+        // membership's (pt_package_activated, 2026-12-10).
         $this->issue($owner, $this->form([$this->ptLine($c['pt'])], ['customer_phone' => '93333333', 'new_member' => ['whatsapp_opt_in' => 1, 'send_invoice' => 1]]))->assertSessionHasNoErrors();
         // A membership: no invoice message either; the welcome asked for still goes, and — the customer having
         // consented — the club's own notices of a payment and an activation, as for every member.
@@ -189,7 +190,7 @@ class InvoiceNewMemberNoticesTest extends TestCase
         $this->asTenant($club, function () {
             $pt = Member::where('phone', 'like', '%93333333')->sole();
             $paid = Member::where('phone', 'like', '%94444444')->sole();
-            $this->assertSame(['invoice_paid'], Message::where('member_id', $pt->id)->pluck('template_key')->all());
+            $this->assertSame(['invoice_paid', 'pt_package_activated'], Message::where('member_id', $pt->id)->orderBy('id')->pluck('template_key')->all());
             $this->assertSame(['member_welcome', 'invoice_paid', 'membership_activated'], Message::where('member_id', $paid->id)->orderBy('id')->pluck('template_key')->all());
             $this->assertSame(Membership::ACTIVE, Membership::where('member_id', $paid->id)->sole()->status, 'activation as before: paid in full');
         });

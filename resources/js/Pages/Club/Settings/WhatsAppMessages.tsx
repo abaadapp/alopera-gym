@@ -1,9 +1,10 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { router, useForm } from '@inertiajs/react';
-import { AlertCircle, CheckCircle2, Clock, Pencil, PauseCircle, Plus, RefreshCw, Send, Target, Timer, User, XCircle, Zap } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock, FlaskConical, Pencil, PauseCircle, Plus, RefreshCw, Send, Target, Timer, User, XCircle, Zap } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
-import { Badge, Button, Card, Modal, Notice, PageHeader } from '@/Components/ui';
+import { Badge, Button, Card, Field, Input, Modal, Notice, PageHeader } from '@/Components/ui';
 import { cn } from '@/lib/cn';
+import { trialView, type TrialStatus } from '@/lib/whatsapp-trial';
 
 interface Value { n: number; name: string; label: string; example: string }
 interface Message {
@@ -15,6 +16,7 @@ interface Message {
     category: string;
     body: string;
     status: string;
+    can_try: boolean;
     rejection_reason: string | null;
     submitted_at: string | null;
     automatic_off: boolean;
@@ -31,6 +33,7 @@ interface Props {
     messages: Message[];
     unavailable: string | null;
     syncError: string | null;
+    trial: { id: number; template: number } | null;
 }
 
 const STATUS: Record<string, { label: string; tone: 'green' | 'amber' | 'red' | 'gray'; icon: ReactNode }> = {
@@ -74,9 +77,10 @@ function Preview({ body, values, en }: { body: string; values: Value[]; en: bool
  * for, when and how it goes out, and its text as members receive it. «تعديل النص» opens the text with the members' data
  * as named chips ([اسم العضوة]); saving sends it to Meta, and it is «قيد المراجعة» until Meta approves it.
  */
-export default function WhatsAppMessages({ groups, messages, unavailable, syncError }: Props) {
+export default function WhatsAppMessages({ groups, messages, unavailable, syncError, trial }: Props) {
     const [group, setGroup] = useState<string>('all');
     const [editing, setEditing] = useState<Message | null>(null);
+    const [trying, setTrying] = useState<Message | null>(null);
     const [refreshing, setRefreshing] = useState(false);
 
     const counts = useMemo(() => {
@@ -140,7 +144,7 @@ export default function WhatsAppMessages({ groups, messages, unavailable, syncEr
                         <h2 className="pt-2 text-[15px] font-bold text-ink">{label}</h2>
                         <div className="grid gap-3 xl:grid-cols-2">
                             {messages.filter((m) => m.group === key).map((m) => (
-                                <MessageCard key={m.id} message={m} onEdit={unavailable ? null : () => setEditing(m)} />
+                                <MessageCard key={m.id} message={m} onEdit={unavailable ? null : () => setEditing(m)} onTry={() => setTrying(m)} />
                             ))}
                         </div>
                     </section>
@@ -148,6 +152,7 @@ export default function WhatsAppMessages({ groups, messages, unavailable, syncEr
             </div>
 
             {editing && <Editor message={editing} onClose={() => setEditing(null)} />}
+            {trying && <Trial message={trying} sent={trial?.template === trying.id ? trial.id : null} onClose={() => setTrying(null)} />}
         </ClubLayout>
     );
 }
@@ -162,7 +167,7 @@ function Count({ tone, label, value }: { tone: 'green' | 'amber' | 'red' | 'gray
     );
 }
 
-function MessageCard({ message: m, onEdit }: { message: Message; onEdit: (() => void) | null }) {
+function MessageCard({ message: m, onEdit, onTry }: { message: Message; onEdit: (() => void) | null; onTry: () => void }) {
     const status = STATUS[m.status] ?? STATUS.draft;
     return (
         <Card className="flex flex-col gap-3">
@@ -195,9 +200,13 @@ function MessageCard({ message: m, onEdit }: { message: Message; onEdit: (() => 
             )}
             {m.automatic_off && <Notice tone="gray" icon={<PauseCircle />}>هذه الرسالة موقوفة في «الرسائل التلقائية»، فلا تُرسل حتى لو كانت معتمدة.</Notice>}
 
-            <div className="mt-auto flex justify-end border-t border-line pt-3">
+            <div className="mt-auto flex flex-wrap justify-end gap-2 border-t border-line pt-3">
+                {/* A trial only of what Meta approved: the same text the members will get. */}
+                {m.can_try && <Button variant="outline" size="sm" icon={<FlaskConical />} onClick={onTry}>إرسال تجربة</Button>}
                 {/* Meta does not take a new text for a message it is still reviewing. */}
-                <Button variant="outline" size="sm" icon={<Pencil />} disabled={!onEdit || m.status === 'pending'} title={m.status === 'pending' ? 'انتظري رد Meta على التعديل السابق' : undefined} onClick={() => onEdit?.()}>تعديل النص</Button>
+                <Button variant="outline" size="sm" icon={m.status === 'draft' ? <Send /> : <Pencil />} disabled={!onEdit || m.status === 'pending'} title={m.status === 'pending' ? 'انتظري رد Meta على التعديل السابق' : undefined} onClick={() => onEdit?.()}>
+                    {m.status === 'draft' ? 'مراجعة وإرسال إلى Meta' : 'تعديل النص'}
+                </Button>
             </div>
         </Card>
     );
@@ -230,7 +239,8 @@ function Editor({ message: m, onClose }: { message: Message; onClose: () => void
             : edgeValue
               ? 'لا تقبل Meta أن تبدأ الرسالة أو تنتهي ببيان: أضيفي كلمة قبله أو بعده.'
               : null;
-    const unchanged = body === m.body;
+    // A draft never sent to Meta may go as it is; a text Meta has already is sent again only when changed.
+    const unchanged = body === m.body && m.status !== 'draft';
 
     const insert = (v: Value) => {
         const el = area.current;
@@ -308,6 +318,70 @@ function Editor({ message: m, onClose }: { message: Message; onClose: () => void
                 <Notice tone="amber" icon={<Clock />}>
                     بعد الحفظ تُرسل الرسالة إلى Meta وتصير «قيد المراجعة» (عادةً من دقائق إلى 24 ساعة). خلال المراجعة لا تُرسل هذه الرسالة لأحد، وتعود تلقائيًا فور الموافقة. تسمح Meta بتعديل الرسالة المعتمدة مرة كل 24 ساعة.
                 </Notice>
+            </div>
+        </Modal>
+    );
+}
+
+/**
+ * «إرسال تجربة»: the approved message, with the example values shown on its card, to a mobile number she types — her
+ * own, or one whose owner agreed. Followed here until WhatsApp answers (sent, delivered, read, or failed with the reason).
+ */
+function Trial({ message: m, sent, onClose }: { message: Message; sent: number | null; onClose: () => void }) {
+    const form = useForm({ phone: '' });
+    const [status, setStatus] = useState<TrialStatus | null>(null);
+    const view = trialView(status);
+
+    useEffect(() => {
+        if (sent === null) return;
+        setStatus(null);
+        let stop = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const ask = async () => {
+            try {
+                const res = await fetch(route('club.settings.whatsapp-messages.test-status', { message: sent }), { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+                if (res.ok) {
+                    const next = (await res.json()) as TrialStatus;
+                    if (stop) return;
+                    setStatus(next);
+                    if (trialView(next).done) return;
+                }
+            } catch {
+                // a moment offline: asked again below
+            }
+            if (!stop) timer = setTimeout(ask, 2500);
+        };
+        ask();
+        return () => {
+            stop = true;
+            clearTimeout(timer);
+        };
+    }, [sent]);
+
+    const send = () => form.post(route('club.settings.whatsapp-messages.test', { template: m.id }), { preserveScroll: true, preserveState: true });
+
+    return (
+        <Modal
+            open
+            onClose={onClose}
+            title={`إرسال تجربة: ${m.title}`}
+            description="تُرسل الرسالة المعتمدة بالبيانات التجريبية الظاهرة أدناه إلى رقم جوال تكتبينه. لا تُسجَّل لأي مشتركة ولا تغيّر موافقة أحد."
+            footer={
+                <>
+                    <Button variant="outline" onClick={onClose}>إغلاق</Button>
+                    <Button icon={<Send />} loading={form.processing} disabled={form.data.phone.trim() === ''} onClick={send}>إرسال التجربة</Button>
+                </>
+            }
+        >
+            <div className="space-y-4 pb-2">
+                <div className="rounded-[14px] bg-[#efeae2] p-3">
+                    <Preview body={m.body} values={m.values} en={m.language === 'en'} />
+                </div>
+                {m.key === 'invoice_paid' && <Notice tone="gray" icon={<AlertCircle />}>تُرفق بها فاتورة PDF تجريبية، وهي الملف نفسه الذي رأته Meta عند المراجعة.</Notice>}
+                <Field label="رقم الجوال (واتساب)" error={form.errors.phone} hint="رقمكِ أو رقم وافق صاحبه على استلام التجربة. حتى 10 رسائل تجربة في الساعة.">
+                    <Input type="tel" dir="ltr" value={form.data.phone} onChange={(e) => form.setData('phone', e.target.value)} placeholder="9XXXXXXX" autoComplete="tel" />
+                </Field>
+                {sent !== null && <Notice tone={view.tone} icon={view.tone === 'green' ? <CheckCircle2 /> : view.tone === 'red' ? <XCircle /> : <Clock />}>{view.label}</Notice>}
             </div>
         </Modal>
     );

@@ -7,6 +7,8 @@ use App\Core\Support\BusinessRuleException;
 use App\Core\Tenancy\BranchContext;
 use App\Modules\Finance\Models\Invoice;
 use App\Modules\Finance\Services\InvoiceService;
+use App\Modules\Gym\Events\PtSessionBooked;
+use App\Modules\Gym\Events\PtSessionCancelled;
 use App\Modules\Gym\Events\PtSubscriptionActivated;
 use App\Modules\Gym\Models\ClassSession;
 use App\Modules\Gym\Models\GiftMembership;
@@ -214,7 +216,7 @@ final class PtService
             $this->assertTrainerFree($trainerId, $startsAt, $endsAt, nutrition: $nutrition);
             $this->assertMemberFree($subscription->member_id, $startsAt, $endsAt, $nutrition);
 
-            return PtSession::create([
+            $session = PtSession::create([
                 // Where the package was sold (its invoice's branch), else where it is booked.
                 'branch_id' => Invoice::whereKey($subscription->invoice_id)->value('branch_id') ?? app(BranchContext::class)->assign(),
                 'pt_subscription_id' => $subscription->id,
@@ -225,6 +227,9 @@ final class PtService
                 'status' => PtSession::SCHEDULED,
                 'notes' => $notes,
             ]);
+            PtSessionBooked::dispatch($session);
+
+            return $session;
         });
     }
 
@@ -307,7 +312,9 @@ final class PtService
                 ]);
             }
 
-            if ($status !== PtSession::CANCELLED) {
+            if ($status === PtSession::CANCELLED) {
+                PtSessionCancelled::dispatch($session);
+            } else {
                 $subscription = PtSubscription::whereKey($session->pt_subscription_id)->lockForUpdate()->firstOrFail();
                 $used = $subscription->sessions_used + 1;
                 $subscription->forceFill([

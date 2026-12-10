@@ -50,6 +50,8 @@ Route::middleware('can:whatsapp.manage_templates')->group(function () {
     // «الإعدادات ← رسائل الواتساب»: every message, what it is for and when it goes, its text edited and sent to Meta.
     Route::get('/settings/whatsapp-messages', [WhatsAppMessagesController::class, 'index'])->name('settings.whatsapp-messages');
     Route::put('/settings/whatsapp-messages/{template}', [WhatsAppMessagesController::class, 'update'])->middleware('throttle:20,1')->name('settings.whatsapp-messages.update');
+    Route::post('/settings/whatsapp-messages/{template}/test', [WhatsAppMessagesController::class, 'trial'])->middleware('throttle:20,1')->name('settings.whatsapp-messages.test');
+    Route::get('/settings/whatsapp-messages/test/{message}', [WhatsAppMessagesController::class, 'trialStatus'])->middleware('throttle:120,1')->name('settings.whatsapp-messages.test-status');
     Route::post('/settings/whatsapp-messages/refresh', [WhatsAppMessagesController::class, 'refresh'])->middleware('throttle:20,1')->name('settings.whatsapp-messages.refresh');
     Route::get('/templates', [TemplateController::class, 'index'])->name('templates.index');
     Route::post('/templates', [TemplateController::class, 'store'])->name('templates.store');
