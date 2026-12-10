@@ -718,7 +718,12 @@ final class DemoClubBuilder
     {
         $pt = app(PtService::class);
         $payments = app(PaymentService::class);
-        $packages = PtPackage::orderBy('sessions_count')->get();
+        // Personal training only: a nutrition package is a nutritionist's, and the gym's nutritionists get their own clients
+        // when they are copied in (DemoStaff). A coach selling one would show her clients on no nutritionist's page.
+        $packages = PtPackage::where(fn ($q) => $q->whereNull('service')->orWhere('service', '!=', 'nutrition'))->orderBy('sessions_count')->get();
+        if ($packages->isEmpty()) {
+            return 'no personal training package to sell';
+        }
         $candidates = Member::whereHas('memberships', fn ($q) => $q->where('status', Membership::ACTIVE))->inRandomOrder()->limit(14)->get();
         $closed = 0;
         $booked = 0;

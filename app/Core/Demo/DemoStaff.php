@@ -226,9 +226,9 @@ final class DemoStaff
         }
         $package = PtPackage::where('service', 'nutrition')->where('is_active', true)->orderBy('id')->first()
             ?? PtPackage::create(['name' => 'متابعة غذائية شهرية', 'service' => 'nutrition', 'sessions_count' => 4, 'session_minutes' => 30, 'price' => 25, 'validity_days' => 30]);
-        // Members with an active membership and no package yet; each nutritionist starts at her own place among them.
+        // Members with an active membership and no nutrition package yet; each nutritionist starts at her own place.
         $free = Member::whereHas('memberships', fn ($q) => $q->where('status', Membership::ACTIVE))
-            ->whereDoesntHave('ptSubscriptions')->orderBy('id')->pluck('id');
+            ->whereDoesntHave('ptSubscriptions', fn ($q) => $q->whereHas('package', fn ($p) => $p->where('service', 'nutrition')))->orderBy('id')->pluck('id');
         $start = $free->isEmpty() ? 0 : ($record->id * 3) % $free->count();
         $members = Member::whereIn('id', $free->slice($start)->concat($free->take($start))->take(3)->all())->get();
 
