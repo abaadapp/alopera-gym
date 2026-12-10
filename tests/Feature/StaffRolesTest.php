@@ -356,7 +356,7 @@ class StaffRolesTest extends TestCase
         // A second run changes nothing and writes nothing.
         $before = DB::table('audit_logs')->count();
         $this->artisan('gym:sync-roles')->assertSuccessful();
-        $this->assertSame(['reception' => 'unchanged', 'trainer' => 'unchanged', 'nutritionist' => 'unchanged', 'manager' => 'unchanged'], app(SystemRoleSync::class)->sync($club));
+        $this->assertSame(['reception' => 'unchanged', 'trainer' => 'unchanged', 'nutritionist' => 'unchanged', 'manager' => 'unchanged', 'cashier' => 'unchanged'], app(SystemRoleSync::class)->sync($club));
         $this->assertSame($before, DB::table('audit_logs')->count());
     }
 
@@ -387,7 +387,7 @@ class StaffRolesTest extends TestCase
         // Run again (and the command after it): nothing more to do.
         $before = DB::table('audit_logs')->count();
         $migration->up();
-        $this->assertSame(['reception' => 'unchanged', 'trainer' => 'unchanged', 'nutritionist' => 'unchanged', 'manager' => 'unchanged'], app(SystemRoleSync::class)->sync($club));
+        $this->assertSame(['reception' => 'unchanged', 'trainer' => 'unchanged', 'nutritionist' => 'unchanged', 'manager' => 'unchanged', 'cashier' => 'unchanged'], app(SystemRoleSync::class)->sync($club));
         $this->assertSame($before, DB::table('audit_logs')->count());
     }
 

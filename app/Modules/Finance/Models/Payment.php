@@ -115,6 +115,26 @@ class Payment extends Model implements BranchOwned
         return $this->hasMany(PaymentAllocation::class);
     }
 
+    /**
+     * Bank transfers recorded on these invoices and still waiting for approval (finance confirms each against the bank
+     * statement): invoice id => their sum and how many. The desk's payment dialogs warn on them before cash or a card is
+     * taken — the owner's decision (2026-12-09): a warning, never a block; PaymentService's rules are unchanged.
+     *
+     * @param  iterable<int>  $invoiceIds
+     * @return array<int, array{amount: string, count: int}>
+     */
+    public static function pendingTransfers(iterable $invoiceIds): array
+    {
+        $ids = collect($invoiceIds)->filter()->map(fn ($id) => (int) $id)->unique()->values();
+        if ($ids->isEmpty()) {
+            return [];
+        }
+
+        return self::query()->whereIn('invoice_id', $ids)->where('kind', self::KIND_PAYMENT)->where('status', self::PENDING)->where('method', 'bank_transfer')
+            ->groupBy('invoice_id')->selectRaw('invoice_id, sum(amount) as amount, count(*) as n')->toBase()->get()
+            ->mapWithKeys(fn ($r) => [(int) $r->invoice_id => ['amount' => Money::normalize($r->amount), 'count' => (int) $r->n]])->all();
+    }
+
     /** What is left of the customer's credit from this payment (refunds of it waiting to be made already count as used). */
     public function creditLeft(): string
     {

@@ -4,6 +4,7 @@ namespace App\Core\Support;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Database\Query\Builder as QueryBuilder;
+use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Http\Request;
 
 /**
@@ -58,8 +59,11 @@ final class Period
         };
     }
 
-    /** Narrow a query to the period on a date or timestamp column: from the first day's start to the last day's end. */
-    public function apply(QueryBuilder $query, string $column): QueryBuilder
+    /**
+     * Narrow a query to the period on a date or timestamp column (or an SQL expression of one, DB::raw): from the first
+     * day's start to the last day's end.
+     */
+    public function apply(QueryBuilder $query, string|Expression $column): QueryBuilder
     {
         return $query
             ->when($this->from, fn ($q, $from) => $q->where($column, '>=', $from->startOfDay()))

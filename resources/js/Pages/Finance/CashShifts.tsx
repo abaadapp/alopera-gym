@@ -19,7 +19,8 @@ export type ShiftRow = {
     id: number; number: string; status: 'open' | 'closed'; drawer: string | null; branch: string | null; opening_float: string; opened_at: string; opened_by: string | null;
     expected_cash: string | null; counted_cash: string | null; difference: string | null; close_note: string | null; closed_at: string | null; closed_by: string | null;
 };
-type OpenShift = ShiftRow & { summary: ShiftSummary; movements: Movement[] };
+/** `own`: the shift this user opened, which she may close with cash_shifts.own alone. */
+type OpenShift = ShiftRow & { own: boolean; summary: ShiftSummary; movements: Movement[] };
 
 interface Props {
     open: OpenShift[];
@@ -27,14 +28,21 @@ interface Props {
     drawers: { id: number; name: string; last_counted: string | null }[];
     counterAccounts: { id: number; name: string; kind: string }[];
     canManage: boolean;
+    /** Opening a shift: cash_shifts.manage, or cash_shifts.own for one's own. */
+    canOpen: boolean;
+    /** «ورديتي»: only this user's own shifts (cash_shifts.own). */
+    mine: boolean;
 }
 
 /*
  * ورديات الصندوق. A shift opens on a cash box with the cash counted in it; what is taken at the desk while it is open
  * belongs to it; it closes with the cash counted again, the difference posted to the books. Moving cash to the bank
  * or from the safe is a transfer, never revenue.
+ *
+ * «ورديتي» (owner's decision, 2026-12-09) is the same page on one's own shifts: whoever holds the drawer opens her
+ * shift, follows it and closes it with the count — on a phone at the desk too (one column under 640px).
  */
-export default function CashShifts({ open, closed, drawers, counterAccounts, canManage }: Props) {
+export default function CashShifts({ open, closed, drawers, counterAccounts, canManage, canOpen, mine }: Props) {
     const currency = useCurrency();
     const [opening, setOpening] = useState(false);
     const [moving, setMoving] = useState<{ shift: OpenShift; direction: 'in' | 'out' } | null>(null);
@@ -52,21 +60,27 @@ export default function CashShifts({ open, closed, drawers, counterAccounts, can
     ];
 
     return (
-        <ClubLayout title="ورديات الصندوق">
+        <ClubLayout title={mine ? 'ورديتي في الصندوق' : 'ورديات الصندوق'}>
             <PageHeader
-                title="ورديات الصندوق"
-                subtitle="تُفتح الوردية بالنقد المعدود في الدرج، وتُقفل بعدّه مجددًا. المتوقع = الافتتاحي + المقبوض نقدًا − المردود والمصروف نقدًا ± نقل النقد. الفرق يُقيَّد في الدفاتر."
-                actions={canManage && freeDrawers.length > 0 && <Button icon={<Plus className="size-4" />} onClick={() => setOpening(true)}>فتح وردية</Button>}
+                title={mine ? 'ورديتي في الصندوق' : 'ورديات الصندوق'}
+                subtitle={mine
+                    ? 'افتحي ورديتك بالنقد المعدود في الدرج قبل قبض النقد، وأقفليها بعدّه في نهاية دوامك. المتوقع = الافتتاحي + المقبوض نقدًا − المردود والمصروف نقدًا.'
+                    : 'تُفتح الوردية بالنقد المعدود في الدرج، وتُقفل بعدّه مجددًا. المتوقع = الافتتاحي + المقبوض نقدًا − المردود والمصروف نقدًا ± نقل النقد. الفرق يُقيَّد في الدفاتر.'}
+                actions={canOpen && freeDrawers.length > 0 && <Button icon={<Plus className="size-4" />} onClick={() => setOpening(true)}>فتح وردية</Button>}
             />
 
             {open.length === 0 ? (
-                <Notice tone="gray" icon={<Vault />} className="mb-5">لا توجد وردية مفتوحة. تُسجَّل الدفعات كالمعتاد، لكن لا يُطابَق الدرج إلا داخل وردية.</Notice>
+                <Notice tone="gray" icon={<Vault />} className="mb-5">
+                    {mine
+                        ? (freeDrawers.length > 0 ? 'لا وردية مفتوحة لكِ الآن. افتحي ورديتك على الدرج الذي تستلمينه.' : 'لا وردية مفتوحة لكِ، وكل الصناديق في ورديات مفتوحة لغيرك.')
+                        : 'لا توجد وردية مفتوحة. تُسجَّل الدفعات كالمعتاد، لكن لا يُطابَق الدرج إلا داخل وردية.'}
+                </Notice>
             ) : (
                 <div className="mb-5 grid gap-4 xl:grid-cols-2">
                     {open.map((s) => (
                         <Card key={s.id}>
                             <CardHeader
-                                title={<span className="flex items-center gap-2"><span className="num">{s.number}</span><Badge tone="green">مفتوحة</Badge></span>}
+                                title={<span className="flex flex-wrap items-center gap-2"><span className="num">{s.number}</span><Badge tone="green">مفتوحة</Badge></span>}
                                 subtitle={<>{s.drawer}{s.branch ? ` · ${s.branch}` : ''} · فتحها {s.opened_by} <span className="num">{s.opened_at}</span></>}
                                 actions={<Button variant="ghost" size="sm" href={route('club.cash-shifts.show', s.id)} icon={<Printer className="size-3.5" />}>التقرير</Button>}
                             />
@@ -82,10 +96,10 @@ export default function CashShifts({ open, closed, drawers, counterAccounts, can
                                     ))}
                                 </ul>
                             )}
-                            {canManage && (
+                            {(canManage || s.own) && (
                                 <div className="mt-4 flex flex-wrap gap-2">
-                                    <Button size="sm" variant="outline" icon={<ArrowUpFromLine className="size-3.5" />} onClick={() => setMoving({ shift: s, direction: 'out' })}>نقل إلى البنك</Button>
-                                    <Button size="sm" variant="outline" icon={<ArrowDownToLine className="size-3.5" />} onClick={() => setMoving({ shift: s, direction: 'in' })}>إضافة نقد</Button>
+                                    {canManage && <Button size="sm" variant="outline" icon={<ArrowUpFromLine className="size-3.5" />} onClick={() => setMoving({ shift: s, direction: 'out' })}>نقل إلى البنك</Button>}
+                                    {canManage && <Button size="sm" variant="outline" icon={<ArrowDownToLine className="size-3.5" />} onClick={() => setMoving({ shift: s, direction: 'in' })}>إضافة نقد</Button>}
                                     <Button size="sm" icon={<Lock className="size-3.5" />} onClick={() => setClosing(s)}>إقفال الوردية</Button>
                                 </div>
                             )}
@@ -95,7 +109,7 @@ export default function CashShifts({ open, closed, drawers, counterAccounts, can
             )}
 
             <Card padded={false}>
-                <div className="border-b border-line p-4"><h3 className="font-semibold">الورديات المقفلة</h3></div>
+                <div className="border-b border-line p-4"><h3 className="font-semibold">{mine ? 'وردياتي المقفلة' : 'الورديات المقفلة'}</h3></div>
                 {closed.data.length ? (
                     <>
                         <DataTable rows={closed.data} columns={columns} rowKey={(s) => s.id} params={{}}
