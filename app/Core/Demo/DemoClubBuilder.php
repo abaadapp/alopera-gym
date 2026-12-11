@@ -1015,7 +1015,15 @@ final class DemoClubBuilder
                 $leave = CarbonImmutable::parse((string) $day?->ends_at)->subHours(2)->format('H:i');
                 $service->create($reception[0], ['type' => ShiftRequest::EMERGENCY, 'shift_day_id' => $day?->id, 'change' => ['kind' => 'leave_at', 'time' => $leave], 'reason' => 'موعد في المستشفى'], $reception[0]->user);
             },
-            fn () => $service->create($reception[1], ['type' => ShiftRequest::SWAP, 'shift_day_id' => $dayOf($reception[1])?->id, 'colleague_day_id' => $dayOf($reception[0])?->id, 'reason' => 'ظرف عائلي'], $reception[1]->user),
+            function () use ($service, $reception, $dayOf, $tomorrow) {
+                // Her colleague's next day that differs from her own: the same shift on the same date is no swap (refused),
+                // and on some dates both receptionists' next working day is that one.
+                $mine = $dayOf($reception[1]);
+                $theirs = ShiftDay::where('employee_id', $reception[0]->id)->where('status', ShiftDay::WORK)->whereDate('date', '>', $tomorrow)
+                    ->when($mine, fn ($q) => $q->where(fn ($q) => $q->where('shift_id', '!=', $mine->shift_id)->orWhereDate('date', '!=', $mine->date)))
+                    ->orderBy('date')->first();
+                $service->create($reception[1], ['type' => ShiftRequest::SWAP, 'shift_day_id' => $mine?->id, 'colleague_day_id' => $theirs?->id, 'reason' => 'ظرف عائلي'], $reception[1]->user);
+            },
         ] as $request) {
             try {
                 $request();
