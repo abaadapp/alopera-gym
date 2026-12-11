@@ -93,7 +93,7 @@ final class SystemRoles
                     'dashboard.view', 'members.view', 'memberships.view',
                     'invoices.view', 'invoices.manage', 'invoices.void', 'invoices.credit',
                     'payments.record', 'payments.confirm', 'payments.refund',
-                    'cash_shifts.view', 'expenses.manage', 'dues.view',
+                    'cash_shifts.view', 'expenses.manage', 'dues.view', 'assets.view', 'assets.manage',
                     'accounting.view', 'accounting.manage', 'accounting.all_branches',
                     'employees.view', 'payroll.salaries', 'payroll.prepare', 'payroll.edit', 'payroll.payslips', 'payroll.reports',
                     'sales.view', 'sales.refund', 'products.manage', 'suppliers.view', 'suppliers.create', 'suppliers.manage', 'purchases.manage', 'pos.sell',

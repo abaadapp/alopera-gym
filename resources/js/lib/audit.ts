@@ -101,6 +101,7 @@ export const AUDIT_SUBJECTS: Record<string, string> = {
     payroll_run: 'مسيرة رواتب', pos_peripheral: 'ملحق نقطة بيع', product_category: 'تصنيف منتجات', role: 'دور', shift: 'دوام', shift_closure: 'إغلاق دوام', shift_day: 'يوم دوام',
     shift_pattern: 'جدول دوام', shift_request: 'طلب دوام', site_media: 'صورة الموقع', site_post: 'منشور الموقع', site_revision: 'نسخة الموقع', site_setting: 'إعدادات الموقع',
     staff_attendance: 'حضور موظف', tenant_integration: 'تكامل', trainer: 'مدربة',
+    fixed_asset: 'أصل ثابت', fixed_asset_maintenance: 'صيانة أصل',
 };
 
 const ACTIONS: Record<string, string> = { created: 'إضافة', updated: 'تعديل', deleted: 'حذف' };

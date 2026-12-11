@@ -80,6 +80,8 @@ final class PermissionRegistry
             'cash_shifts.own' => 'فتح ورديتها في الصندوق وإقفالها ورؤية ملخصها',
             'expenses.manage' => 'المصروفات',
             'dues.view' => 'المستحقات والمتأخرات',
+            'assets.view' => 'عرض الأصول الثابتة',
+            'assets.manage' => 'إدارة الأصول الثابتة وصيانتها',
         ]],
         'accounting' => ['label' => 'المحاسبة', 'permissions' => [
             'accounting.view' => 'الملخص المالي والحسابات والقيود والتقارير المالية',
@@ -185,6 +187,8 @@ final class PermissionRegistry
         'payroll.pay' => 'payroll.salaries',
         'payroll.payslips' => 'payroll.salaries',
         'payroll.reports' => 'payroll.salaries',
+        // Managing the fixed assets is done on their page.
+        'assets.manage' => 'assets.view',
     ];
 
     /** Permission groups that belong to an optional module (config gym.modules.<module>). */
@@ -252,6 +256,8 @@ final class PermissionRegistry
         'cash_shifts.own' => 'لمن تمسك درج النقد: تفتح ورديتها على صندوق بالنقد المعدود، وترى ملخصها، وتقفلها بالعدّ. لا ترى ورديات غيرها ولا تقفلها ولا تنقل النقد إلى البنك أو الخزنة.',
         'expenses.manage' => 'يسجّل المصروفات ويعدّلها ويرفق إيصالاتها.',
         'dues.view' => 'يرى المبالغ المستحقة على المشتركين والمتأخرة منها.',
+        'assets.view' => 'يرى سجل الأصول الثابتة: الأجهزة والأثاث وتكلفتها وضمانها وسجل صيانتها.',
+        'assets.manage' => 'يضيف الأصول ويعدّلها ويستبعدها ويسجّل صيانتها، وتصله تنبيهات انتهاء الضمان واستحقاق الصيانة.',
         'accounting.view' => 'يرى الملخص المالي والحسابات والقيود والتقارير المالية.',
         'employees.view' => 'يفتح ملفات الموظفين دون رواتبهم.',
         'employees.create' => 'يضيف موظفًا جديدًا إلى الفريق.',

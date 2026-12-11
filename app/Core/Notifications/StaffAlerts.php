@@ -15,6 +15,8 @@ use App\Modules\Documents\Models\BusinessDocument;
 use App\Modules\Documents\Models\DocumentAlert;
 use App\Modules\Finance\Models\CreditNote;
 use App\Modules\Finance\Models\Expense;
+use App\Modules\Finance\Models\FixedAsset;
+use App\Modules\Finance\Models\FixedAssetAlert;
 use App\Modules\Finance\Models\Invoice;
 use App\Modules\Finance\Models\Payment;
 use App\Modules\Gym\Models\ClassSchedule;
@@ -54,6 +56,8 @@ use Illuminate\Database\Eloquent\Model;
  * | a finance record not in the books       | accounting.view, of its branch        | it reaches the books (the sync)  |
  * | a timetable class left out: its trainer | classes.manage, of the slot's branch  | —                                |
  * | has a PT session then                   |                                       |                                  |
+ * | a fixed asset's warranty ending or its  | assets.manage, of the asset's branch  | a maintenance recorded, retired  |
+ * | maintenance due (daily, once each)      |                                       |                                  |
  */
 final class StaffAlerts
 {
@@ -310,6 +314,40 @@ final class StaffAlerts
             .$pt->starts_at->format('H:i').'–'.$pt->ends_at->format('H:i').'). انقل الجلسة لتُنشأ الحصة تلقائيًا، أو أضف الحصة في موعد آخر.',
             route('club.sessions.index', ['week' => $startsAt->toDateString()]),
             fn (User $u) => $this->branches->allows($u, $schedule->branch_id ? (int) $schedule->branch_id : null));
+    }
+
+    /**
+     * A fixed asset's warranty ending (30, 7 days) or its maintenance due (7 days, today, overdue): whoever manages
+     * assets, in the asset's branch. Once per alert (FixedAssetAlert); a maintenance recorded settles its own.
+     */
+    public function assetAlert(FixedAssetAlert $alert): void
+    {
+        $asset = $alert->asset ?? FixedAsset::find($alert->fixed_asset_id);
+        if (! $asset) {
+            return;
+        }
+        $what = '«'.$asset->name.'» ('.$asset->number.')';
+        $text = $alert->kind === FixedAssetAlert::WARRANTY
+            ? 'ضمان '.$what.' ينتهي '.($alert->days_left <= 0 ? 'اليوم' : 'خلال '.self::days($alert->days_left)).' — '.$alert->due_on->format('Y/m/d')
+            : 'صيانة '.$what.' '.match (true) {
+                $alert->days_left < 0 => 'متأخرة منذ '.$alert->due_on->format('Y/m/d'),
+                $alert->days_left === 0 => 'مستحقة اليوم',
+                default => 'مستحقة خلال '.self::days($alert->days_left).' — '.$alert->due_on->format('Y/m/d'),
+            };
+        $this->notifier->notify('assets.manage', 'asset:'.$asset->id.':'.$alert->kind.':'.$alert->due_on->toDateString().':'.$alert->threshold, 'asset',
+            $text, route('club.fixed-assets.show', $asset),
+            fn (User $u) => $this->branches->allows($u, $asset->owningBranchId()));
+    }
+
+    /** «يوم واحد»، «يومين»، «7 أيام»، «30 يومًا» (as the panel's dayCount). */
+    private static function days(int $n): string
+    {
+        return match (true) {
+            $n === 1 => 'يوم واحد',
+            $n === 2 => 'يومين',
+            $n >= 3 && $n <= 10 => $n.' أيام',
+            default => $n.' يومًا',
+        };
     }
 
     /** The records the bell said were not in the books and that are now (the sync posted them, or a later save did). */

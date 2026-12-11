@@ -57,6 +57,8 @@ final class TenantTables
         'payment_reviews',
         'gym_payroll_runs', 'gym_payroll_payouts', 'gym_payroll_items', 'gym_payroll_commissions',
         'gym_document_types', 'gym_documents', 'gym_document_renewals', 'gym_document_alerts',
+        // The fixed assets register (2026-12-11): after the branches, suppliers and users an asset names.
+        'fixed_assets', 'fixed_asset_maintenances', 'fixed_asset_alerts',
     ];
 
     /** Tenant-related tables deliberately left out, with the reason. */
