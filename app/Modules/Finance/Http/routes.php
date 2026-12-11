@@ -6,6 +6,7 @@ use App\Modules\Finance\Http\Controllers\DuesController;
 use App\Modules\Finance\Http\Controllers\ExpenseController;
 use App\Modules\Finance\Http\Controllers\InvoiceController;
 use App\Modules\Finance\Http\Controllers\PaymentController;
+use App\Modules\Finance\Http\Controllers\RecurringExpenseController;
 use App\Modules\Payments\Http\Controllers\PaymentReviewController;
 use Illuminate\Support\Facades\Route;
 
@@ -63,4 +64,13 @@ Route::middleware('can:expenses.manage')->group(function () {
     Route::post('/expense-categories', [ExpenseController::class, 'storeCategory'])->name('expense-categories.store');
     Route::get('/expenses/{expense}/attachment', [ExpenseController::class, 'attachment'])->name('expenses.attachment');
     Route::resource('expenses', ExpenseController::class)->except(['show', 'create', 'edit']);
+    // «المصاريف الثابتة» (2026-12-11): the bills paid on a schedule and their dues («دُفع», «تخطي»).
+    Route::get('/recurring-expenses', [RecurringExpenseController::class, 'index'])->name('recurring-expenses.index');
+    Route::middleware('throttle:30,1')->group(function () {
+        Route::post('/recurring-expenses', [RecurringExpenseController::class, 'store'])->name('recurring-expenses.store');
+        Route::put('/recurring-expenses/{recurringExpense}', [RecurringExpenseController::class, 'update'])->whereNumber('recurringExpense')->name('recurring-expenses.update');
+        Route::post('/recurring-expenses/{recurringExpense}/active', [RecurringExpenseController::class, 'setActive'])->whereNumber('recurringExpense')->name('recurring-expenses.active');
+        Route::post('/recurring-expenses/dues/{due}/pay', [RecurringExpenseController::class, 'pay'])->whereNumber('due')->name('recurring-expenses.pay');
+        Route::post('/recurring-expenses/dues/{due}/skip', [RecurringExpenseController::class, 'skip'])->whereNumber('due')->name('recurring-expenses.skip');
+    });
 });

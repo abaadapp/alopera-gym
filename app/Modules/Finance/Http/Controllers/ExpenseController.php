@@ -6,25 +6,21 @@ use App\Core\Auth\PermissionRegistry;
 use App\Core\Export\ExcelLimit;
 use App\Core\Export\TableExporter;
 use App\Core\Support\BusinessRuleException;
-use App\Core\Support\Files\SafeFiles;
 use App\Core\Support\Money;
-use App\Core\Support\NumberSequence;
 use App\Core\Support\Period;
 use App\Core\Support\SubmittedOnce;
 use App\Core\Tenancy\BranchContext;
-use App\Core\Tenancy\TenantContext;
 use App\Core\Tenancy\TenantRule;
 use App\Http\Controllers\Controller;
 use App\Modules\Accounting\Models\Account;
-use App\Modules\Accounting\Rules\OpenPeriod;
-use App\Modules\Accounting\Services\AccountFunds;
 use App\Modules\Accounting\Services\AccountingPeriods;
-use App\Modules\Accounting\Services\ChartOfAccounts;
 use App\Modules\Finance\Models\CashShift;
 use App\Modules\Finance\Models\Expense;
 use App\Modules\Finance\Models\ExpenseCategory;
 use App\Modules\Finance\Models\Payment;
+use App\Modules\Finance\Models\RecurringExpenseDue;
 use App\Modules\Finance\Services\CashShifts;
+use App\Modules\Finance\Services\ExpenseRecorder;
 use App\Modules\Inventory\Models\Supplier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -60,35 +56,23 @@ class ExpenseController extends Controller
         ]);
     }
 
-    public function store(Request $request, TenantContext $tenants): RedirectResponse
+    public function store(Request $request, ExpenseRecorder $recorder): RedirectResponse
     {
         $data = $this->validated($request);
         // One form, one expense: sent twice (a double click, a retry), the second gets the first back.
-        $number = SubmittedOnce::run($data['client_key'] ?? null, 'expense', fn () => $this->spending(Account::find($this->moneyAccount($data)), $data['amount'], function () use ($request, $tenants, $data) {
-            $expense = new Expense(collect($data)->except('attachment', 'client_key')->all());
-            $expense->number = NumberSequence::next('expense');
-            $expense->branch_id = app(BranchContext::class)->assign();
-            $expense->created_by = $request->user()->id;
-            $expense->account_id = $this->moneyAccount($data);
-            // Paid from a drawer during its shift: the shift's closing counts it.
-            $expense->cash_shift_id = app(CashShifts::class)->current(Account::find($expense->account_id), $expense->branch_id);
-            if ($request->hasFile('attachment')) {
-                $expense->attachment_path = SafeFiles::putUpload($request->file('attachment'), 'tenants/'.$tenants->require()->id.'/expenses', 'attachment');
-            }
-            $expense->save();
-
-            return $expense->number;
-        }));
+        $number = SubmittedOnce::run($data['client_key'] ?? null, 'expense', fn () => $recorder->record(
+            ['branch_id' => app(BranchContext::class)->assign()] + $data, $request->user(), $request->file('attachment'),
+        )->number);
 
         return back()->with('success', 'تم تسجيل المصروف '.$number);
     }
 
-    public function update(Request $request, Expense $expense, TenantContext $tenants): RedirectResponse
+    public function update(Request $request, Expense $expense, ExpenseRecorder $recorder): RedirectResponse
     {
         app(AccountingPeriods::class)->assertEditable($expense->expense_date, 'المصروف');
         $data = $this->validated($request);
         $expense->fill(collect($data)->except('attachment', 'client_key')->all());
-        $expense->account_id = $this->moneyAccount($data);
+        $expense->account_id = $recorder->moneyAccount($data);
         $money = $expense->isDirty(['amount', 'account_id', 'payment_method']);
         if ($money) {
             $this->assertShiftOpen($expense);
@@ -97,7 +81,7 @@ class ExpenseController extends Controller
         $spends = (int) $expense->getOriginal('account_id') === $expense->account_id ? Money::sub($expense->amount, (string) $expense->getOriginal('amount')) : $expense->amount;
         // A new attachment is written in the save's transaction: kept whole or the save fails, and gone again if the save
         // fails. The one it replaces stays on the disk as before (a financial record: the audit trail keeps its path).
-        $this->spending(Account::find($expense->account_id), $spends, function () use ($request, $tenants, $expense, $money) {
+        $recorder->spending(Account::find($expense->account_id), $spends, function () use ($request, $recorder, $expense, $money) {
             // Again in the save's transaction, the account held first (as every payment out of a drawer): the shifts are
             // read under a share lock, so a closing under way is waited for and then refuses this, and one that comes
             // after waits for this save and counts it.
@@ -109,7 +93,7 @@ class ExpenseController extends Controller
                 $expense->cash_shift_id = app(CashShifts::class)->current(Account::find($expense->account_id), $expense->branch_id);
             }
             if ($request->hasFile('attachment')) {
-                $expense->attachment_path = SafeFiles::putUpload($request->file('attachment'), 'tenants/'.$tenants->require()->id.'/expenses', 'attachment');
+                $expense->attachment_path = $recorder->store($request->file('attachment'));
             }
             $expense->save();
         });
@@ -125,6 +109,8 @@ class ExpenseController extends Controller
         DB::transaction(function () use ($expense) {
             $this->assertShiftOpen($expense);
             $expense->delete();
+            // A recurring bill's due it paid is open again, to be paid or skipped.
+            RecurringExpenseDue::where('expense_id', $expense->id)->update(['status' => RecurringExpenseDue::PENDING, 'expense_id' => null, 'paid_at' => null, 'paid_by' => null, 'updated_at' => now()]);
         });
 
         return back()->with('success', 'تم حذف المصروف.');
@@ -178,7 +164,7 @@ class ExpenseController extends Controller
             ->when($request->integer('category_id'), fn ($q, $id) => $q->where('expense_category_id', $id))
             ->when($request->string('payment_method')->toString(), fn ($q, $m) => $q->where('payment_method', $m))
             ->tap(fn ($q) => Period::fromRequest($request)->apply($q, 'expense_date'))
-            ->when($request->string('q')->toString(), fn ($q, $t) => $q->where(fn ($w) => $w->where('description', 'ilike', "%{$t}%")->orWhere('payee', 'ilike', "%{$t}%")));
+            ->when($request->string('q')->toString(), fn ($q, $t) => $q->where(fn ($w) => $w->where('description', 'ilike', "%{$t}%")->orWhere('payee', 'ilike', "%{$t}%")->orWhere('number', $t)));
     }
 
     /** @return array<string, mixed> */
@@ -186,49 +172,10 @@ class ExpenseController extends Controller
     {
         return $request->validate([
             'description' => ['required', 'string', 'max:255'],
-            'amount' => ['required', 'numeric', 'min:0.001', 'max:9999999'],
-            'expense_date' => ['required', 'date', 'before_or_equal:today', new OpenPeriod],
             'expense_category_id' => ['nullable', TenantRule::exists('expense_categories')],
             'supplier_id' => ['nullable', TenantRule::exists('suppliers')],
-            'payment_method' => ['required', 'in:cash,bank_transfer,card,other'],
             'payee' => ['nullable', 'string', 'max:160'],
-            'reference' => ['nullable', 'string', 'max:120'],
-            'attachment' => ['nullable', 'file', 'max:'.config('gym.max_document_kb'), 'mimes:pdf,jpg,jpeg,png,webp'],
-            'account_id' => ['nullable', 'integer', TenantRule::exists('gym_accounts')],
-            'client_key' => SubmittedOnce::RULE,
+            ...ExpenseRecorder::paymentRules(),
         ]);
-    }
-
-    /**
-     * The cash box or bank account that paid it, kept with the expense: the one chosen (an active cash box or bank account
-     * suiting the method), else the finance settings' account for the method.
-     */
-    /** Paid out of a cash box or bank account only while it holds the amount, one payment at a time (AccountFunds). */
-    private function spending(?Account $account, string|float $amount, callable $save): mixed
-    {
-        $funds = app(AccountFunds::class);
-
-        return $funds->exclusive($account, function () use ($funds, $account, $amount, $save) {
-            $funds->covers($account, $amount);
-
-            // The expense and its number are saved whole or not at all: a request that breaks after the insert must not
-            // leave an expense the nightly accounting:sync would post later, below what the account held.
-            return DB::transaction(fn () => $save());
-        });
-    }
-
-    private function moneyAccount(array $data): int
-    {
-        $chart = app(ChartOfAccounts::class);
-        if (empty($data['account_id'])) {
-            return $chart->moneyFor($data['payment_method'], 'spending')->id;
-        }
-        $account = Account::money()->postable()->whereIn('kind', Account::PAYING_KINDS)->find($data['account_id']);
-        $suits = $account && ($data['payment_method'] !== 'cash' || $account->kind === 'cash') && ($data['payment_method'] !== 'bank_transfer' || $account->kind === 'bank');
-        if (! $suits) {
-            throw new BusinessRuleException('expense.account', 'الحساب المختار لا يناسب طريقة الدفع: النقد من صندوق، والتحويل من حساب بنكي.', 'account_id');
-        }
-
-        return $account->id;
     }
 }

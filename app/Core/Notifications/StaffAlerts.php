@@ -17,6 +17,7 @@ use App\Modules\Finance\Models\CreditNote;
 use App\Modules\Finance\Models\Expense;
 use App\Modules\Finance\Models\Invoice;
 use App\Modules\Finance\Models\Payment;
+use App\Modules\Finance\Models\RecurringExpenseDue;
 use App\Modules\Gym\Models\ClassSchedule;
 use App\Modules\Gym\Models\GiftMembership;
 use App\Modules\Gym\Models\Member;
@@ -52,6 +53,7 @@ use Illuminate\Database\Eloquent\Model;
  * | a website sign-up paying at the desk    | memberships.sell, of her branch       | she is sold a membership         |
  * | a WhatsApp message (once a day per chat)| whoever may see the chat               | the chat is opened               |
  * | a finance record not in the books       | accounting.view, of its branch        | it reaches the books (the sync)  |
+ * | a recurring bill coming, due, late      | expenses.manage, of the bill's branch | paid («دُفع») or skipped         |
  * | a timetable class left out: its trainer | classes.manage, of the slot's branch  | —                                |
  * | has a PT session then                   |                                       |                                  |
  */
@@ -245,6 +247,30 @@ final class StaffAlerts
             fn (User $u) => $this->branches->allows($u, $record->branch_id ? (int) $record->branch_id : null));
 
         $this->tenants->id() === (int) $record->tenant_id ? $send() : $this->tenants->run(Tenant::findOrFail($record->tenant_id), $send);
+    }
+
+    /**
+     * A recurring bill's due (2026-12-11): whoever manages expenses, in the bill's branch, once per stage — coming
+     * (its reminder window), today, late. Put away when it is paid or skipped (RecurringExpenses).
+     */
+    public function recurringExpenseDue(RecurringExpenseDue $due, string $stage, CarbonImmutable $today): void
+    {
+        $item = $due->item;
+        $amount = ($item->amount_varies ? 'المتوقع نحو ' : '').PaperFormat::money($due->expected_amount, $this->tenants->require()->currency ?: 'OMR');
+        $days = (int) $today->diffInDays($due->due_on);
+        $text = match ($stage) {
+            'soon' => 'موعد دفع «'.$item->name.'» '.match (true) {
+                $days === 1 => 'غدًا',
+                $days === 2 => 'بعد يومين',
+                $days <= 10 => 'بعد '.$days.' أيام',
+                default => 'بعد '.$days.' يومًا',
+            }.' ('.$due->due_on->toDateString().') — '.$amount,
+            'today' => 'يستحق اليوم دفع «'.$item->name.'» — '.$amount,
+            default => 'متأخر: دفع «'.$item->name.'» كان مستحقًا في '.$due->due_on->toDateString().' — '.$amount,
+        };
+        $this->notifier->notify('expenses.manage', 'recurring-expense:'.$due->id.':'.$stage, 'expense', $text,
+            route('club.recurring-expenses.index'),
+            fn (User $u) => $this->branches->allows($u, $item->branch_id ? (int) $item->branch_id : null));
     }
 
     /**
