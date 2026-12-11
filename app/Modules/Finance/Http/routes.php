@@ -4,6 +4,7 @@ use App\Modules\Finance\Http\Controllers\CashShiftController;
 use App\Modules\Finance\Http\Controllers\CreditNoteController;
 use App\Modules\Finance\Http\Controllers\DuesController;
 use App\Modules\Finance\Http\Controllers\ExpenseController;
+use App\Modules\Finance\Http\Controllers\FixedAssetController;
 use App\Modules\Finance\Http\Controllers\InvoiceController;
 use App\Modules\Finance\Http\Controllers\PaymentController;
 use App\Modules\Payments\Http\Controllers\PaymentReviewController;
@@ -57,6 +58,20 @@ Route::middleware('throttle:30,1')->group(function () {
 
 Route::get('/dues', DuesController::class)->middleware('can:dues.view')->name('dues');
 Route::post('/dues/{invoice}/remind', [DuesController::class, 'remind'])->middleware(['can:dues.view', 'can:whatsapp.send', 'throttle:30,1'])->name('dues.remind');
+
+// «الأصول الثابتة» (2026-12-11): the register, seen with assets.view; changed with assets.manage. Updates are POST so a
+// replacement photo or document can travel as multipart form data.
+Route::middleware('can:assets.view')->group(function () {
+    Route::get('/fixed-assets', [FixedAssetController::class, 'index'])->name('fixed-assets.index');
+    Route::get('/fixed-assets/{fixedAsset}', [FixedAssetController::class, 'show'])->whereNumber('fixedAsset')->name('fixed-assets.show');
+    Route::get('/fixed-assets/{fixedAsset}/file', [FixedAssetController::class, 'file'])->whereNumber('fixedAsset')->name('fixed-assets.file');
+});
+Route::middleware(['can:assets.manage', 'throttle:60,1'])->group(function () {
+    Route::post('/fixed-assets', [FixedAssetController::class, 'store'])->name('fixed-assets.store');
+    Route::post('/fixed-assets/{fixedAsset}', [FixedAssetController::class, 'update'])->whereNumber('fixedAsset')->name('fixed-assets.update');
+    Route::post('/fixed-assets/{fixedAsset}/retire', [FixedAssetController::class, 'retire'])->whereNumber('fixedAsset')->name('fixed-assets.retire');
+    Route::post('/fixed-assets/{fixedAsset}/maintenances', [FixedAssetController::class, 'storeMaintenance'])->whereNumber('fixedAsset')->name('fixed-assets.maintenances.store');
+});
 
 Route::middleware('can:expenses.manage')->group(function () {
     Route::get('/expenses/export', [ExpenseController::class, 'export'])->middleware('throttle:exports')->name('expenses.export');
