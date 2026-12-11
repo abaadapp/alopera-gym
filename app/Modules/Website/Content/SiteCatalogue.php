@@ -7,6 +7,7 @@ use App\Modules\Gym\Http\GymPresenter;
 use App\Modules\Gym\Models\MembershipPlan;
 use App\Modules\Gym\Models\PtPackage;
 use App\Modules\Website\Support\GiftLinks;
+use Illuminate\Support\Collection;
 
 /**
  * The club's price list as the website shows it (owner's request, 2026-12-02), read live from the gym system on every
@@ -37,29 +38,50 @@ final class SiteCatalogue
     public function groups(?int $limit = null, bool $programs = false): array
     {
         $giftsOnline = $this->gifts->siteSells();
+
+        return array_map(fn (array $group) => [
+            'key' => $group['key'],
+            'kind' => $group['kind'],
+            'title' => SiteLanguage::word($group['title']),
+            'items' => $group['items']->when($limit, fn ($c) => $c->take($limit))
+                ->map(fn ($item) => $group['kind'] === 'plans' ? $this->plan($item, $giftsOnline, $programs) : $this->package($item))->values()->all(),
+        ], self::sellable($programs));
+    }
+
+    /**
+     * The same groups, in the same order, as the records themselves (no links, not in a page's language): what the
+     * website lists and what the WhatsApp assistant sells (WhatsAppAssistant). Only groups with something in them; the
+     * title is the Arabic heading (SiteLanguage::word() gives it in the current language).
+     *
+     * @return list<array{key: string, kind: string, title: string, items: Collection<int, MembershipPlan>|Collection<int, PtPackage>}>
+     */
+    public static function sellable(bool $programs = false): array
+    {
         $plans = MembershipPlan::public()->when($programs, fn ($q) => $q->with('programs:id,name,name_en'))
             ->orderByDesc('is_featured')->orderBy('sort')->orderBy('id')->get()
             ->groupBy(fn (MembershipPlan $p) => isset(MembershipPlan::CATEGORIES[$p->category]) ? $p->category : 'regular');
         $packages = PtPackage::where('is_active', true)->where('is_public', true)->orderBy('sort')->orderBy('price')->orderBy('id')->get()
-            ->groupBy(fn (PtPackage $p) => $p->service === 'nutrition' ? 'nutrition' : 'training');
+            ->groupBy(fn (PtPackage $p) => self::packageGroup($p));
 
         $groups = [];
         foreach (MembershipPlan::CATEGORIES as $key => $title) {
-            $items = ($plans[$key] ?? collect())->when($limit, fn ($c) => $c->take($limit))
-                ->map(fn (MembershipPlan $p) => $this->plan($p, $giftsOnline, $programs))->values()->all();
-            if ($items !== []) {
-                $groups[] = ['key' => $key, 'kind' => 'plans', 'title' => SiteLanguage::word($title), 'items' => $items];
+            if (($items = $plans[$key] ?? collect())->isNotEmpty()) {
+                $groups[] = ['key' => $key, 'kind' => 'plans', 'title' => $title, 'items' => $items->values()];
             }
         }
         foreach (self::PACKAGE_GROUPS as $key => $title) {
-            $items = ($packages[$key] ?? collect())->when($limit, fn ($c) => $c->take($limit))
-                ->map(fn (PtPackage $p) => $this->package($p))->values()->all();
-            if ($items !== []) {
-                $groups[] = ['key' => $key, 'kind' => 'packages', 'title' => SiteLanguage::word($title), 'items' => $items];
+            if (($items = $packages[$key] ?? collect())->isNotEmpty()) {
+                $groups[] = ['key' => $key, 'kind' => 'packages', 'title' => $title, 'items' => $items->values()];
             }
         }
 
         return $groups;
+    }
+
+    /** The group a package is listed in: nutrition, else training. */
+    public static function packageGroup(PtPackage $p): string
+    {
+        return $p->serviceKind();
     }
 
     /** @return array<string, mixed> */
@@ -79,7 +101,7 @@ final class SiteCatalogue
     {
         return [
             'id' => $p->id,
-            'service' => $p->service === 'nutrition' ? 'nutrition' : 'training',
+            'service' => self::packageGroup($p),
             'name' => SiteLanguage::pick($p->name, $p->name_en, $p->name_ur),
             'description' => SiteLanguage::pick($p->description, $p->description_en, $p->description_ur),
             'features' => SiteLanguage::pickList($p->features, $p->features_en, $p->features_ur) ?? [],
