@@ -133,6 +133,8 @@ export const NAV: NavGroup[] = [
                     { label: 'روابط الدفع', route: 'club.payment-links.index', permission: 'payments.links', match: 'club.payment-links.*' },
                     { label: 'المستحقات', route: 'club.dues', permission: 'dues.view' },
                     { label: 'المصروفات', route: 'club.expenses.index', permission: 'expenses.manage', match: 'club.expenses.*' },
+                    // The bills paid on a schedule (2026-12-11): an alert before each and «دُفع», never recorded by itself.
+                    { label: 'المصاريف الثابتة', route: 'club.recurring-expenses.index', permission: 'expenses.manage', match: 'club.recurring-expenses.*' },
                     { label: 'ورديات الصندوق', route: 'club.cash-shifts.index', permission: ['cash_shifts.view', 'cash_shifts.manage'], match: 'club.cash-shifts.*' },
                     // Her own shift at the drawer (cash_shifts.own, 2026-12-09): the cashier, reception, the manager.
                     { label: 'ورديتي في الصندوق', route: 'club.my-cash-shift', permission: 'cash_shifts.own', match: 'club.cash-shifts.show' },
