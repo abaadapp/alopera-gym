@@ -176,17 +176,23 @@ final class InboundProcessor
                 return;
             }
 
+            // With the assistant on, a greeting, a menu word or a single digit opens its menu, and her name while it
+            // asked for it is its answer, before any keyword auto-reply (WhatsAppAssistant::takesFirst, 2026-12-11).
+            $assistant = app(WhatsAppAssistant::class);
+            if ($assistant->takesFirst($conversation, $text)) {
+                $assistant->handle($conversation, $text, null);
+
+                return;
+            }
             $rule = AutoReply::where('is_active', true)->get()->first(fn (AutoReply $r) => $r->matches($text));
-            // Her name for a membership she is buying from the chat comes before any keyword.
-            $naming = ($conversation->assistant['step'] ?? null) === 'name';
-            if ($rule && ! $naming) {
+            if ($rule) {
                 $rule->increment('hits');
                 $this->whatsapp->reply($conversation, $rule->reply);
 
                 return;
             }
             // Anything else: the assistant's menu, when the owner switched it on and no person is answering.
-            app(WhatsAppAssistant::class)->handle($conversation, $text, null);
+            $assistant->handle($conversation, $text, null);
         });
     }
 
