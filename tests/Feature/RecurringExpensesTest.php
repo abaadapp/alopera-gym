@@ -108,6 +108,9 @@ class RecurringExpensesTest extends TestCase
 
         $this->job();
         $this->assertSame([], $this->dueDates($club));
+        // Not open yet, its next date is known.
+        $this->actingAs($owner)->get(route('club.recurring-expenses.index'))->assertOk()
+            ->assertInertia(fn ($page) => $page->has('dues', 0)->where('items.0.next_due_on', '2027-01-31'));
 
         $this->at('2027-01-28');
         $this->job();
@@ -204,7 +207,7 @@ class RecurringExpensesTest extends TestCase
         $this->assertSame([], $this->alerts($club, $there));
 
         $this->actingAs($here)->get(route('club.recurring-expenses.index'))->assertOk()
-            ->assertInertia(fn ($page) => $page->has('dues', 1)->has('items', 1));
+            ->assertInertia(fn ($page) => $page->has('dues', 1)->has('items', 1)->where('items.0.next_due_on', '2027-01-10')->where('dues.0.state', 'soon')->where('dues.0.days', 3));
         $this->actingAs($there)->get(route('club.recurring-expenses.index'))->assertOk()
             ->assertInertia(fn ($page) => $page->has('dues', 0)->has('items', 0));
 
