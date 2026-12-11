@@ -34,7 +34,7 @@ export type Punch = {
     pin: string;
     method: string | null;
     who: string | null;
-    outcome: 'member' | 'staff' | 'unlinked' | 'not_for_staff' | 'before_listing' | 'bad_time';
+    outcome: 'member' | 'staff' | 'staff_door' | 'unlinked' | 'not_for_staff' | 'before_listing' | 'bad_time';
     outcome_label: string;
     result: 'allowed' | 'denied' | 'duplicate' | null;
     reason: string | null;
@@ -248,7 +248,7 @@ function UnlinkedNumbers({ numbers }: { numbers: Unlinked[] }) {
 const METHOD: Record<string, string> = { face: 'وجه', fingerprint: 'بصمة', palm: 'كف', card: 'بطاقة', pin: 'رمز', device: '—' };
 
 const OUTCOME_TONE: Record<Punch['outcome'], 'green' | 'amber' | 'gray' | 'red'> = {
-    member: 'green', staff: 'green', unlinked: 'amber', not_for_staff: 'amber', before_listing: 'gray', bad_time: 'red',
+    member: 'green', staff: 'green', staff_door: 'gray', unlinked: 'amber', not_for_staff: 'amber', before_listing: 'gray', bad_time: 'red',
 };
 
 /** The device's latest entry records and what the system made of each. */
