@@ -123,9 +123,13 @@ class OwnCashShiftTest extends TestCase
         $this->assertSame(['pos.sell'], $roles['desk_custom']);
         $this->assertSame(3, DB::table('audit_logs')->where('tenant_id', $club->id)->where('event', 'roles.synced')->count());
 
-        // Again, and the sync by hand after it: nothing more to do.
+        // Again: nothing more to do. Then the later grant a deploy runs after it (the notes board, 2026-12-12) and the
+        // sync by hand: nothing more to do either.
         $before = DB::table('audit_logs')->count();
         $migration->up();
+        $this->assertSame($before, DB::table('audit_logs')->count());
+        (require database_path('migrations/2026_12_12_000200_grant_team_notes.php'))->up();
+        $before = DB::table('audit_logs')->count();
         $this->assertSame('unchanged', app(SystemRoleSync::class)->sync($club)[SystemRoles::CASHIER]);
         $this->assertSame($before, DB::table('audit_logs')->count());
     }

@@ -31,8 +31,8 @@ class ResolveCustomDomain
     /** Served as they are on every address. */
     private const SHARED = ['webhooks', 'api', 'up', 'build', 'storage', 'favicon.ico', 'robots.txt'];
 
-    /** The panel and the staff sign-in: the admin address only. */
-    private const ADMIN = ['app', 'platform', 'login', 'logout', 'forgot-password', 'reset-password'];
+    /** The panel and the staff sign-in: the admin address only (/note: the team's notes board, 2026-12-12). */
+    private const ADMIN = ['app', 'platform', 'login', 'logout', 'forgot-password', 'reset-password', 'note'];
 
     public function __construct(private readonly SiteDomains $domains) {}
 

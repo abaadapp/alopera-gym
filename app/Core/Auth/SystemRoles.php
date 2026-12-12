@@ -82,6 +82,8 @@ final class SystemRoles
                     'whatsapp.view_assigned', 'whatsapp.reply', 'whatsapp.send',
                     // The website's contact messages reach the desk (owner's decision, 2026-12-09); the site stays the owner's.
                     'website.messages',
+                    // «ملاحظات الفريق» (2026-12-12): every staff role sees the board and adds a problem.
+                    'notes.view',
                 ],
                 'home' => 'club.reception',
             ],
@@ -99,6 +101,7 @@ final class SystemRoles
                     'sales.view', 'sales.refund', 'products.manage', 'suppliers.view', 'suppliers.create', 'suppliers.manage', 'purchases.manage', 'pos.sell',
                     'inventory.view', 'purchases.view', 'purchases.pay',
                     'reports.view', 'reports.financial', 'reports.export', 'papers.print',
+                    'notes.view',
                 ],
                 'home' => 'club.dashboard',
             ],
@@ -106,20 +109,20 @@ final class SystemRoles
                 'name' => 'المدرب',
                 'description' => 'عرض فقط: المشتركين والاشتراكات والباقات والحصص وجداولها، وجلساته واشتراكاته في التدريب الشخصي، وتسجيل حضور مشتركيه.',
                 // Her trainees' training files (2026-12-10): their questionnaire, measurements, program and session log.
-                'permissions' => ['members.view', 'memberships.view', 'plans.view', 'classes.view', 'pt.view', 'attendance.mark', 'training.files'],
+                'permissions' => ['members.view', 'memberships.view', 'plans.view', 'classes.view', 'pt.view', 'attendance.mark', 'training.files', 'notes.view'],
                 'home' => 'club.trainer',
             ],
             self::NUTRITIONIST => [
                 'name' => 'أخصائية التغذية',
                 'description' => 'المشتركات في باقات التغذية المسندة إليها فقط: الاسم والهاتف والباقة والتواريخ والحالة وجلسات المتابعة المتبقية، دون بيانات مالية.',
-                'permissions' => ['nutrition.view'],
+                'permissions' => ['nutrition.view', 'notes.view'],
                 'home' => 'club.nutrition.index',
             ],
             self::CASHIER => [
                 'name' => 'موظف المبيعات ونقطة البيع',
                 'description' => 'البيع من نقطة البيع: المنتجات والاشتراكات وتجديدها والتدريب الشخصي، وطباعة الإيصالات.',
                 // Her own cash shift at the till (cash_shifts.own, 2026-12-09), not the others'.
-                'permissions' => ['pos.sell', 'members.view', 'memberships.sell', 'pt.sell', 'papers.print', 'cash_shifts.own'],
+                'permissions' => ['pos.sell', 'members.view', 'memberships.sell', 'pt.sell', 'papers.print', 'cash_shifts.own', 'notes.view'],
                 'home' => 'club.pos.index',
             ],
         ];

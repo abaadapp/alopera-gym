@@ -275,6 +275,8 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('zk-push', fn (Request $request) => Limit::perMinute(120)->by($request->ip()));
 
+        // «ملاحظات الفريق»: adding a problem, 30 a minute a person (a stuck key or a script cannot flood the board).
+        RateLimiter::for('notes', fn (Request $request) => Limit::perMinute(30)->by('notes|'.optional($request->user())->id));
         RateLimiter::for('exports', fn (Request $request) => Limit::perMinute(10)->by((string) optional($request->user())->id));
 
         // Named, so each has its own counter: a plain throttle:N,M counts every such route of a user together, and a

@@ -58,6 +58,7 @@ export const AUDIT_EVENTS: Record<string, string> = {
     'class_session.cancelled': 'إلغاء حصة', 'class_session.completed': 'إقفال حصة',
     'nutrition.profile_saved': 'حفظ ملف التغذية', 'nutrition.plan_saved': 'حفظ خطة غذائية', 'nutrition.visit_recorded': 'تسجيل زيارة تغذية', 'nutrition.measurement_added': 'إضافة قياس',
     'training.profile_saved': 'حفظ ملف التدريب', 'training.measurement_added': 'إضافة قياس تدريب', 'training.program_saved': 'حفظ برنامج تدريبي', 'training.log_recorded': 'تسجيل جلسة تدريب',
+    'notes.created': 'إضافة ملاحظة للفريق', 'notes.updated': 'تعديل ملاحظة للفريق', 'notes.status': 'تغيير حالة ملاحظة للفريق', 'notes.deleted': 'حذف ملاحظة للفريق',
     'loyalty.adjusted': 'تعديل نقاط الولاء', 'loyalty.redeemed': 'استبدال نقاط الولاء', 'loyalty.settings_changed': 'تعديل إعدادات الولاء',
     'gift.created': 'إنشاء هدية', 'gift.paid': 'دفع هدية', 'gift.unpaid': 'إعادة هدية لانتظار الدفع', 'gift.redeemed': 'استلام هدية', 'gift.cancelled': 'إلغاء هدية', 'gift.expired': 'انتهاء هدية',
     'gift.refunded': 'رد مبلغ هدية', 'gift.link_rotated': 'تغيير رابط هدية', 'gift.recipient_changed': 'تغيير مستلمة الهدية', 'gift.phone_verified': 'تأكيد هاتف مستلمة الهدية',
@@ -100,7 +101,7 @@ export const AUDIT_SUBJECTS: Record<string, string> = {
     nutrition_visit: 'زيارة تغذية', payment_intent: 'عملية دفع إلكتروني', payment_link: 'رابط دفع', payment_review: 'مراجعة دفعة', payroll_payout: 'صرف رواتب',
     payroll_run: 'مسيرة رواتب', pos_peripheral: 'ملحق نقطة بيع', product_category: 'تصنيف منتجات', role: 'دور', shift: 'دوام', shift_closure: 'إغلاق دوام', shift_day: 'يوم دوام',
     shift_pattern: 'جدول دوام', shift_request: 'طلب دوام', site_media: 'صورة الموقع', site_post: 'منشور الموقع', site_revision: 'نسخة الموقع', site_setting: 'إعدادات الموقع',
-    staff_attendance: 'حضور موظف', tenant_integration: 'تكامل', trainer: 'مدربة',
+    staff_attendance: 'حضور موظف', team_note: 'ملاحظة للفريق', tenant_integration: 'تكامل', trainer: 'مدربة',
 };
 
 const ACTIONS: Record<string, string> = { created: 'إضافة', updated: 'تعديل', deleted: 'حذف' };

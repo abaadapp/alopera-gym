@@ -339,7 +339,7 @@ class StaffRolesTest extends TestCase
         $this->assertNotContains('dashboard.view', $roles[SystemRoles::RECEPTION]);
         $this->assertNotContains('reports.financial', $roles[SystemRoles::RECEPTION]);
         $this->assertEqualsCanonicalizing(SystemRoles::definitions()[SystemRoles::TRAINER]['permissions'], $roles[SystemRoles::TRAINER]);
-        $this->assertSame(['nutrition.view'], $roles[SystemRoles::NUTRITIONIST]);
+        $this->assertSame(SystemRoles::definitions()[SystemRoles::NUTRITIONIST]['permissions'], $roles[SystemRoles::NUTRITIONIST]);
         $this->assertContains('nutrition.view_all', $roles[SystemRoles::MANAGER]);
         $this->assertSame(['members.view', 'dashboard.view'], $roles['custom_desk']);
         $this->assertSame(['members.view', 'dashboard.view'], $person->fresh()->custom_permissions);
@@ -379,7 +379,7 @@ class StaffRolesTest extends TestCase
         $this->assertNotContains('dashboard.view', $roles[SystemRoles::RECEPTION]);
         $this->assertNotContains('payments.refund', $roles[SystemRoles::RECEPTION]);
         $this->assertEqualsCanonicalizing(SystemRoles::definitions()[SystemRoles::TRAINER]['permissions'], $roles[SystemRoles::TRAINER]);
-        $this->assertSame(['nutrition.view'], $roles[SystemRoles::NUTRITIONIST]);
+        $this->assertSame(SystemRoles::definitions()[SystemRoles::NUTRITIONIST]['permissions'], $roles[SystemRoles::NUTRITIONIST]);
         $this->assertSame(['dashboard.view'], $roles['custom_x']);
         $this->assertSame(3, DB::table('audit_logs')->where('tenant_id', $club->id)->where('event', 'roles.synced')->count());
         $this->assertSame(2, DB::table('audit_logs')->where('tenant_id', $club->id)->where('event', 'role.updated')->where('subject_type', 'Role')->count());
