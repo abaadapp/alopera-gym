@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Route;
 |   /                 the gym's website (config gym.home_club), else the staff sign-in
 |   /login            staff sign-in
 |   /app/*            the gym's panel: the owner, staff by permission, and the point of sale
+|   /note             the team's notes board («ملاحظات الفريق»), with the panel's guards
 |   /c/{club}/*       club website and member portal — tenant = slug
 |   /webhooks/*       Paymob and WhatsApp callbacks (signature-verified)
 |   /api/devices/v1/* access-control hardware (routes/api.php)
@@ -58,6 +59,11 @@ Route::prefix('app')->name('club.')->middleware(['auth', 'auth.session', 'tenant
     require app_path('Modules/Website/Http/cms-routes.php');
     require app_path('Modules/Reports/Http/routes.php');
 });
+
+// «ملاحظات الفريق» (2026-12-12): the panel's guards at a short address of its own, /note (outside /app: the address the
+// owner sends the team). On the club's domain /note moves to the panel's (ResolveCustomDomain::ADMIN).
+Route::prefix('note')->name('club.team-notes.')->middleware(['auth', 'auth.session', 'tenant.user', 'branch.guard'])
+    ->group(app_path('Modules/Gym/Http/notes-routes.php'));
 
 Route::prefix('c/{club}')->middleware('site.tenant')
     ->where(['club' => '[a-z0-9-]+'])

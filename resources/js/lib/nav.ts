@@ -1,6 +1,6 @@
 import { usePage } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
-import { Apple, BarChart3, Blocks, Boxes, Briefcase, CalendarCheck, CalendarDays, ClipboardList, Clock, DoorOpen, Dumbbell, FolderOpen, Globe, LayoutGrid, MessageCircle, Package, ScanLine, Settings, ShoppingBag, Store, Ticket, UserRound, Users, Wallet } from 'lucide-react';
+import { Apple, BarChart3, Blocks, Boxes, Briefcase, CalendarCheck, CalendarDays, ClipboardList, Clock, DoorOpen, Dumbbell, FolderOpen, Globe, LayoutGrid, MessageCircle, Package, ScanLine, Settings, ShoppingBag, StickyNote, Store, Ticket, UserRound, Users, Wallet } from 'lucide-react';
 import { useCan, useShared } from '@/hooks/useShared';
 
 /**
@@ -36,6 +36,8 @@ export const NAV: NavGroup[] = [
             { label: 'الاستقبال', icon: ScanLine, tabs: [{ label: 'الاستقبال', route: 'club.reception', permission: 'checkin.perform' }] },
             // Her own shifts and requests (2026-12-09): any account linked to an employee file.
             { label: 'دوامي', icon: Clock, tabs: [{ label: 'دوامي', route: 'club.my-shifts', employeeOnly: true }] },
+            // «ملاحظات الفريق» at /note (2026-12-12): every staff role adds problems; the owner and the manager decide them.
+            { label: 'الملاحظات', icon: StickyNote, tabs: [{ label: 'ملاحظات الفريق', route: 'club.team-notes.index', permission: 'notes.view' }] },
         ],
     },
     {
