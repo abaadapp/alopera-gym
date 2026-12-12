@@ -234,21 +234,23 @@ class TeamNotesTest extends TestCase
         $club = $this->club();
         $reception = $this->staff($club, SystemRoles::RECEPTION);
 
-        $this->get('/note')->assertRedirect(route('login'));
+        // A plain /note sends a guest to the public board (TeamNotesPublicTest); the managers' link signs in first.
+        $this->get('/note?login=1')->assertRedirect(route('login'));
         $this->post(route('login.store'), ['email' => $reception->email, 'password' => 'password'])->assertRedirect(url('/note'));
     }
 
-    public function test_the_website_domain_sends_note_to_the_panel(): void
+    public function test_the_website_domain_serves_its_own_public_board(): void
     {
         $club = $this->club();
         $club->update(['domain' => 'aloperagym.om']);
         config(['app.url' => 'https://app.aloperagym.om', 'gym.home_club' => $club->slug]);
         app(SiteDomains::class)->flush();
 
-        $this->get('https://aloperagym.om/note')->assertStatus(301)->assertRedirect('https://app.aloperagym.om/note');
-        $this->get('https://www.aloperagym.om/note')->assertStatus(301);
-        $this->post('https://aloperagym.om/note', ['body' => 'x'])->assertNotFound();
-        $this->get('https://app.aloperagym.om/note')->assertRedirect('https://app.aloperagym.om/login');
+        // No longer moved to the panel (owner's decision, 2026-12-12: open to anyone with the link).
+        $this->get('https://aloperagym.om/note')->assertOk()->assertInertia(fn (Assert $page) => $page->component('Site/TeamNotes'));
+        $this->get('https://www.aloperagym.om/note')->assertStatus(301)->assertRedirect('https://aloperagym.om/note');
+        $this->postJson('https://aloperagym.om/note', ['section' => 'admin', 'body' => 'من الموقع'])->assertCreated();
+        $this->get('https://app.aloperagym.om/note')->assertRedirect('https://aloperagym.om/note');
     }
 
     public function test_existing_clubs_system_roles_get_the_notes_permissions_once(): void

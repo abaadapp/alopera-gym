@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\QuickLoginController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\StaffAppManifestController;
+use App\Http\Middleware\TeamNotesGuest;
 use App\Modules\Messaging\Http\Controllers\WhatsAppWebhookController;
 use App\Modules\Payments\Http\Controllers\PaymobWebhookController;
 use Illuminate\Support\Facades\Route;
@@ -14,7 +15,7 @@ use Illuminate\Support\Facades\Route;
 |   /                 the gym's website (config gym.home_club), else the staff sign-in
 |   /login            staff sign-in
 |   /app/*            the gym's panel: the owner, staff by permission, and the point of sale
-|   /note             the team's notes board («ملاحظات الفريق»), with the panel's guards
+|   /note             the team's notes board («ملاحظات الفريق»), with the panel's guards; open to anyone on the club's domain
 |   /c/{club}/*       club website and member portal — tenant = slug
 |   /webhooks/*       Paymob and WhatsApp callbacks (signature-verified)
 |   /api/devices/v1/* access-control hardware (routes/api.php)
@@ -61,8 +62,9 @@ Route::prefix('app')->name('club.')->middleware(['auth', 'auth.session', 'tenant
 });
 
 // «ملاحظات الفريق» (2026-12-12): the panel's guards at a short address of its own, /note (outside /app: the address the
-// owner sends the team). On the club's domain /note moves to the panel's (ResolveCustomDomain::ADMIN).
-Route::prefix('note')->name('club.team-notes.')->middleware(['auth', 'auth.session', 'tenant.user', 'branch.guard'])
+// owner sends the team). On the club's domain /note is the same board open to anyone, view and add (site-routes.php);
+// a guest opening the panel's /note is sent there, or to the sign-in from the managers' link (TeamNotesGuest).
+Route::prefix('note')->name('club.team-notes.')->middleware([TeamNotesGuest::class, 'auth', 'auth.session', 'tenant.user', 'branch.guard'])
     ->group(app_path('Modules/Gym/Http/notes-routes.php'));
 
 Route::prefix('c/{club}')->middleware('site.tenant')

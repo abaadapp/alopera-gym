@@ -11,10 +11,13 @@ export interface TeamNote {
     section: string;
     body: string;
     status: NoteStatus;
-    created_at: string | null;
+    /** The panel only (the public link sends id, section, text and status). */
+    created_at?: string | null;
     /** For those who manage the board only. */
     author?: string | null;
     status_by?: string | null;
+    /** For those who manage the board only: the panel, or the public link on the website (no author). */
+    source?: 'panel' | 'public';
 }
 
 export interface PendingNote {
@@ -66,6 +69,17 @@ export function upsert(notes: TeamNote[], note: TeamNote): TeamNote[] {
 
 export function without(notes: TeamNote[], id: number): TeamNote[] {
     return notes.filter((n) => n.id !== id);
+}
+
+/** Under a manager's problem: who added it, or that it came from the public link (it has no author). */
+export function noteOrigin(note: TeamNote): string | null {
+    if (note.source === 'public') return 'أُضيفت من الرابط العام';
+    return note.author ? `أضافتها ${note.author}` : null;
+}
+
+/** The public link takes a problem of a few characters at least, counted after the spaces around it. */
+export function tooShort(body: string, min: number): boolean {
+    return [...body.trim()].length < min;
 }
 
 /** A poll's answer is applied only if no write ended after it set out and none is on its way. */
