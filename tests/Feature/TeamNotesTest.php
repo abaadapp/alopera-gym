@@ -19,8 +19,10 @@ use Tests\Concerns\BuildsClubs;
 use Tests\TestCase;
 
 /**
- * «ملاحظات الفريق» at /note (owner's request, 2026-12-12): every staff member opens the board and adds a problem to one of
- * four sections; only notes.manage (the owner, the manager) edits a problem's text, changes its status or deletes it.
+ * «ملاحظات الفريق» at /note (owner's request, 2026-12-12): every staff member opens the board, adds a problem to one of
+ * four sections, edits a problem's text and changes its status (owner's decision, 2026-12-13); only notes.manage (the
+ * owner, the manager) deletes, and sees who added or last changed a problem. A change carries the revision it was made
+ * from: an older one is refused with the latest row, so two people never overwrite each other unknowingly.
  * The page polls a small feed that answers «nothing changed» until something did. Every write is in the audit trail.
  */
 class TeamNotesTest extends TestCase
@@ -73,35 +75,82 @@ class TeamNotesTest extends TestCase
         $this->assertSame(url('/note'), route('club.team-notes.index'));
     }
 
-    public function test_only_notes_manage_edits_changes_the_status_or_deletes(): void
+    public function test_every_staff_member_edits_and_changes_the_status_but_only_notes_manage_deletes(): void
     {
         $club = $this->club();
-        $reception = $this->staff($club, SystemRoles::RECEPTION);
-        $manager = $this->staff($club, SystemRoles::MANAGER);
+        $reception = $this->staff($club, SystemRoles::RECEPTION, ['name' => 'سارة الاستقبال']);
+        $trainer = $this->staff($club, SystemRoles::TRAINER, ['name' => 'هند المدربة']);
         $owner = $this->owner($club);
-        $id = $this->add($reception)->json('note.id');
+        $id = $this->add($trainer)->json('note.id');
         $note = $this->asTenant($club, fn () => TeamNote::findOrFail($id));
 
-        // Reception (and anyone without notes.manage) adds, never changes or deletes — even her own.
-        $this->actingAs($reception)->patchJson(route('club.team-notes.update', $note), ['status' => 'solved'])->assertForbidden();
-        $this->actingAs($reception)->patchJson(route('club.team-notes.update', $note), ['body' => 'غيرتها'])->assertForbidden();
-        $this->actingAs($reception)->deleteJson(route('club.team-notes.destroy', $note))->assertForbidden();
+        // The owner's decision (2026-12-13): anyone on the board edits a problem and changes its status, normally.
+        $this->actingAs($reception)->patchJson(route('club.team-notes.update', $note), ['status' => 'in_progress', 'revision' => 1])
+            ->assertOk()->assertJsonPath('note.status', 'in_progress')->assertJsonPath('note.revision', 2);
+        $this->actingAs($trainer)->patchJson(route('club.team-notes.update', $note), ['body' => '  الطابعة الثانية لا تعمل  ', 'revision' => 2])
+            ->assertOk()->assertJsonPath('note.body', 'الطابعة الثانية لا تعمل')->assertJsonPath('note.revision', 3);
 
-        $this->actingAs($manager)->patchJson(route('club.team-notes.update', $note), ['status' => 'in_progress'])->assertOk()->assertJsonPath('note.status', 'in_progress');
-        $this->actingAs($owner)->patchJson(route('club.team-notes.update', $note), ['body' => '  الطابعة الثانية لا تعمل  '])->assertOk()->assertJsonPath('note.body', 'الطابعة الثانية لا تعمل');
-
-        $this->asTenant($club, function () use ($note, $manager) {
+        $this->asTenant($club, function () use ($note, $reception, $trainer) {
             $fresh = $note->fresh();
             $this->assertSame('in_progress', $fresh->status);
-            $this->assertSame($manager->id, $fresh->status_changed_by);
+            $this->assertSame($reception->id, $fresh->status_changed_by);
             $this->assertNotNull($fresh->status_changed_at);
+            // Who changed it last: the trainer, from the panel.
+            $this->assertSame($trainer->id, $fresh->changed_by);
+            $this->assertSame('panel', $fresh->changed_source);
+            $this->assertNull($fresh->changed_ip_hash);
+            $this->assertNotNull($fresh->changed_at);
         });
-        $this->assertDatabaseHas('audit_logs', ['event' => 'notes.status', 'subject_id' => $note->id, 'actor_id' => $manager->id]);
-        $this->assertDatabaseHas('audit_logs', ['event' => 'notes.updated', 'subject_id' => $note->id, 'actor_id' => $owner->id]);
+        $status = DB::table('audit_logs')->where(['event' => 'notes.status', 'subject_id' => $note->id, 'actor_id' => $reception->id])->first();
+        $this->assertNotNull($status);
+        $this->assertSame(['status' => 'new'], json_decode($status->old_values, true));
+        $this->assertSame(['status' => 'in_progress'], json_decode($status->new_values, true));
+        $this->assertSame('panel', json_decode($status->properties, true)['source']);
+        $updated = DB::table('audit_logs')->where(['event' => 'notes.updated', 'subject_id' => $note->id, 'actor_id' => $trainer->id])->first();
+        $this->assertSame(['body' => 'الطابعة لا تعمل'], json_decode($updated->old_values, true));
+        $this->assertSame(['body' => 'الطابعة الثانية لا تعمل'], json_decode($updated->new_values, true));
+        $this->assertSame('panel', json_decode($updated->properties, true)['source']);
+
+        // Deleting stays with notes.manage: final, and the owner did not ask to open it.
+        $this->actingAs($reception)->deleteJson(route('club.team-notes.destroy', $note))->assertForbidden();
+        $this->actingAs($trainer)->deleteJson(route('club.team-notes.destroy', $note))->assertForbidden();
+        $this->asTenant($club, fn () => $this->assertNotNull(TeamNote::find($note->id)));
 
         $this->actingAs($owner)->deleteJson(route('club.team-notes.destroy', $note))->assertOk();
         $this->asTenant($club, fn () => $this->assertNull(TeamNote::find($note->id)));
         $this->assertDatabaseHas('audit_logs', ['event' => 'notes.deleted', 'subject_id' => $note->id, 'actor_id' => $owner->id]);
+    }
+
+    public function test_a_change_sent_from_an_older_copy_is_refused_with_the_latest_row(): void
+    {
+        $club = $this->club();
+        $reception = $this->staff($club, SystemRoles::RECEPTION);
+        $trainer = $this->staff($club, SystemRoles::TRAINER);
+        $note = $this->note($club);
+
+        // Both opened the board at revision 1; reception saves first.
+        $this->actingAs($reception)->patchJson(route('club.team-notes.update', $note), ['body' => 'نص الاستقبال', 'revision' => 1])->assertOk();
+
+        $stale = $this->actingAs($trainer)->patchJson(route('club.team-notes.update', $note), ['body' => 'نص المدربة', 'revision' => 1])
+            ->assertStatus(409)->json();
+        $this->assertStringContainsString('قبل قليل', $stale['message']);
+        $this->assertSame('نص الاستقبال', $stale['note']['body']);
+        $this->assertSame(2, $stale['note']['revision']);
+        $this->actingAs($trainer)->patchJson(route('club.team-notes.update', $note), ['status' => 'solved', 'revision' => 1])->assertStatus(409);
+
+        $this->asTenant($club, function () use ($note) {
+            $fresh = $note->fresh();
+            $this->assertSame('نص الاستقبال', $fresh->body);
+            $this->assertSame(TeamNote::NEW, $fresh->status);
+            $this->assertSame(2, $fresh->revision);
+        });
+        $this->assertSame(1, DB::table('audit_logs')->where('subject_id', $note->id)->whereIn('event', ['notes.updated', 'notes.status'])->count());
+
+        // From the latest copy it goes through; and asking for what is already there is no conflict, whatever the copy.
+        $this->actingAs($trainer)->patchJson(route('club.team-notes.update', $note), ['body' => 'نص المدربة', 'revision' => 2])->assertOk()->assertJsonPath('note.revision', 3);
+        $this->actingAs($reception)->patchJson(route('club.team-notes.update', $note), ['body' => 'نص المدربة', 'revision' => 1])->assertOk()->assertJsonPath('note.revision', 3);
+        // A change without its copy's revision (an old page) is asked to reload.
+        $this->actingAs($trainer)->patchJson(route('club.team-notes.update', $note), ['status' => 'solved'])->assertUnprocessable()->assertJsonValidationErrors(['revision' => 'أعيدي تحميل الصفحة']);
     }
 
     public function test_an_unchanged_status_or_text_writes_nothing(): void
@@ -110,10 +159,10 @@ class TeamNotesTest extends TestCase
         $owner = $this->owner($club);
         $note = $this->note($club);
 
-        $this->actingAs($owner)->patchJson(route('club.team-notes.update', $note), ['status' => 'new', 'body' => 'مشكلة'])->assertOk();
+        $this->actingAs($owner)->patchJson(route('club.team-notes.update', $note), ['status' => 'new', 'body' => 'مشكلة', 'revision' => 1])->assertOk();
         $this->assertDatabaseMissing('audit_logs', ['event' => 'notes.status', 'subject_id' => $note->id]);
         $this->assertDatabaseMissing('audit_logs', ['event' => 'notes.updated', 'subject_id' => $note->id]);
-        $this->actingAs($owner)->patchJson(route('club.team-notes.update', $note), [])->assertUnprocessable();
+        $this->actingAs($owner)->patchJson(route('club.team-notes.update', $note), ['revision' => 1])->assertUnprocessable();
     }
 
     public function test_an_account_without_the_permission_is_refused(): void
@@ -126,7 +175,7 @@ class TeamNotesTest extends TestCase
         $this->actingAs($user)->get('/note')->assertForbidden();
         $this->actingAs($user)->getJson(route('club.team-notes.feed'))->assertForbidden();
         $this->add($user)->assertForbidden();
-        $this->actingAs($user)->patchJson(route('club.team-notes.update', $note), ['status' => 'solved'])->assertForbidden();
+        $this->actingAs($user)->patchJson(route('club.team-notes.update', $note), ['status' => 'solved', 'revision' => 1])->assertForbidden();
     }
 
     public function test_another_clubs_notes_are_invisible_and_untouchable(): void
@@ -141,9 +190,10 @@ class TeamNotesTest extends TestCase
         $feed = $this->actingAs($owner)->getJson(route('club.team-notes.feed'))->assertOk()->json();
         $this->assertSame(['ملاحظتنا'], array_column($feed['notes'], 'body'));
 
-        $this->actingAs($owner)->patchJson(route('club.team-notes.update', $theirs), ['status' => 'solved'])->assertNotFound();
+        $this->actingAs($owner)->patchJson(route('club.team-notes.update', $theirs), ['status' => 'solved', 'revision' => 1])->assertNotFound();
         $this->actingAs($owner)->deleteJson(route('club.team-notes.destroy', $theirs))->assertNotFound();
-        $this->asTenant($other, fn () => $this->assertSame(TeamNote::NEW, $theirs->fresh()->status));
+        $this->actingAs($this->staff($mine, SystemRoles::RECEPTION))->patchJson(route('club.team-notes.update', $theirs), ['body' => 'من نادٍ آخر', 'revision' => 1])->assertNotFound();
+        $this->asTenant($other, fn () => $this->assertSame([TeamNote::NEW, 'سرّ النادي الآخر'], [$theirs->fresh()->status, $theirs->fresh()->body]));
     }
 
     public function test_adding_is_validated_in_arabic(): void
@@ -158,8 +208,8 @@ class TeamNotesTest extends TestCase
 
         $owner = $this->owner($club);
         $note = $this->note($club);
-        $this->actingAs($owner)->patchJson(route('club.team-notes.update', $note), ['status' => 'closed'])->assertUnprocessable()->assertJsonValidationErrors(['status' => 'الحالة']);
-        $this->actingAs($owner)->patchJson(route('club.team-notes.update', $note), ['body' => ''])->assertUnprocessable()->assertJsonValidationErrors(['body']);
+        $this->actingAs($owner)->patchJson(route('club.team-notes.update', $note), ['status' => 'closed', 'revision' => 1])->assertUnprocessable()->assertJsonValidationErrors(['status' => 'الحالة']);
+        $this->actingAs($owner)->patchJson(route('club.team-notes.update', $note), ['body' => '', 'revision' => 1])->assertUnprocessable()->assertJsonValidationErrors(['body']);
     }
 
     public function test_the_same_submission_sent_twice_adds_one_note(): void
@@ -205,7 +255,7 @@ class TeamNotesTest extends TestCase
             array_map(fn ($n) => array_intersect_key($n, array_flip(['id', 'section', 'body', 'status'])), $second['notes']));
 
         // A status change in the same second is still a change.
-        $this->actingAs($owner)->patchJson(route('club.team-notes.update', $id), ['status' => 'solved'])->assertOk();
+        $this->actingAs($owner)->patchJson(route('club.team-notes.update', $id), ['status' => 'solved', 'revision' => 1])->assertOk();
         $third = $this->actingAs($reception)->getJson(route('club.team-notes.feed', ['v' => $second['v']]))->assertJsonPath('changed', true)->json();
         $this->assertSame('solved', $third['notes'][0]['status']);
 
@@ -227,6 +277,30 @@ class TeamNotesTest extends TestCase
         $forTrainer = $this->actingAs($trainer)->getJson(route('club.team-notes.feed'))->json('notes.0');
         $this->assertArrayNotHasKey('author', $forTrainer);
         $this->actingAs($trainer)->get('/note')->assertDontSee('سارة الاستقبال');
+    }
+
+    public function test_managers_alone_see_who_changed_a_problem_last(): void
+    {
+        $club = $this->club();
+        $reception = $this->staff($club, SystemRoles::RECEPTION, ['name' => 'سارة الاستقبال']);
+        $trainer = $this->staff($club, SystemRoles::TRAINER);
+        $owner = $this->owner($club);
+        $id = $this->add($reception)->json('note.id');
+
+        $row = fn (User $user) => collect($this->actingAs($user)->getJson(route('club.team-notes.feed'))->json('notes'))->firstWhere('id', $id);
+        // Never changed: nothing to say.
+        $this->assertNull($row($owner)['last_by']);
+        $this->assertNull($row($owner)['last_source']);
+
+        $this->actingAs($trainer)->patchJson(route('club.team-notes.update', $id), ['status' => 'in_progress', 'revision' => 1])->assertOk();
+        $this->actingAs($reception)->patchJson(route('club.team-notes.update', $id), ['body' => 'الطابعة ما زالت معطلة', 'revision' => 2])->assertOk();
+
+        $this->assertSame('سارة الاستقبال', $row($owner)['last_by']);
+        $this->assertSame('panel', $row($owner)['last_source']);
+        foreach (['last_by', 'last_source', 'author', 'source'] as $key) {
+            $this->assertArrayNotHasKey($key, $row($trainer), $key);
+        }
+        $this->assertSame(3, $row($trainer)['revision']);
     }
 
     public function test_a_guest_signs_in_and_comes_back_to_the_board(): void

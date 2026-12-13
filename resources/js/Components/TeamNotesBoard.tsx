@@ -4,7 +4,30 @@ import { Button, Modal } from '@/Components/ui';
 import { Dropdown, DropdownItem, DropdownSeparator } from '@/Components/ui/Dropdown';
 import { cn } from '@/lib/cn';
 import { xsrf } from '@/lib/http';
-import { emptyLocal, isOpen, noteOrigin, openCount, pollIsFresh, sectionRows, STATUS_TONE, tooShort, upsert, without, type Local, type NoteStatus, type TeamNote } from '@/lib/notes';
+import {
+    dropIfSame,
+    emptyLocal,
+    isOpen,
+    lastChange,
+    noteOrigin,
+    noteUrl,
+    openCount,
+    pollIsFresh,
+    rememberRevisions,
+    revisionFor,
+    sectionRows,
+    staleNotice,
+    STATUS_TONE,
+    tooShort,
+    upsert,
+    without,
+    writeOutcome,
+    type Local,
+    type NoteStatus,
+    type Revisions,
+    type TeamNote,
+    type WriteOutcome,
+} from '@/lib/notes';
 
 export interface Option {
     key: string;
@@ -14,8 +37,9 @@ export interface Option {
 export interface BoardUrls {
     feed: string;
     store: string;
-    /** The panel only (notes.manage): a note's own address for a change or a deletion. */
-    update?: (id: number) => string;
+    /** A note's own address for a change of its text or status: the panel's route, or the public page's …/note/__id__. */
+    update?: string | ((id: number) => string);
+    /** The panel only (notes.manage): a note's own address for a deletion. */
     destroy?: (id: number) => string;
 }
 
@@ -24,6 +48,7 @@ export interface BoardProps {
     v: string;
     sections: Option[];
     statuses: Option[];
+    /** The panel's notes.manage: deleting, and who added and who last changed a problem. Everyone edits and changes a status. */
     canManage: boolean;
     maxLength: number;
     /** The public link asks for a few characters at least (the panel takes any non-empty text). */
@@ -45,7 +70,7 @@ const headers = () => ({ Accept: 'application/json', 'Content-Type': 'applicatio
 /** The server's reason in words: its first validation message, or what the status means here. */
 async function reason(res: Response): Promise<string> {
     if (res.status === 419 || res.status === 401) return 'انتهت الجلسة. أعيدي تحميل الصفحة ثم حاولي مرة أخرى.';
-    if (res.status === 429) return 'أضفتِ ملاحظات كثيرة في دقيقة واحدة. انتظري قليلًا ثم أعيدي المحاولة.';
+    if (res.status === 429) return 'طلبات كثيرة في وقت قصير. انتظري قليلًا ثم أعيدي المحاولة.';
     if (res.status === 403) return 'هذا الإجراء ليس من صلاحياتك.';
     if (res.status === 404) return 'هذه الملاحظة لم تعد موجودة.';
     try {
@@ -62,10 +87,12 @@ async function reason(res: Response): Promise<string> {
  * «ملاحظات الفريق»: the team's problems in four sections, each a two-column table — the problem and its status — in
  * Notion's manner. Shared by the panel's board (Pages/Gym/Notes, /note on the panel) and the public one
  * (Pages/Site/TeamNotes, /note on the website, no sign-in). Anyone adds a problem from the «+ إضافة» row (Enter saves,
- * Escape closes); whoever manages the board (the panel, notes.manage) changes a status from its pill, edits a problem's
- * text by clicking it, and deletes from the pill's menu. The board asks the server every few seconds whether anything
- * changed (only while the page is in view) and keeps whatever is being typed: the add rows and the text being edited
- * are this page's own. Every text is shown as text, never as HTML.
+ * Escape closes), edits a problem's text by clicking it and changes its status from its pill (owner's decision,
+ * 2026-12-13); whoever manages the board (the panel, notes.manage) also deletes from the pill's menu and sees who added
+ * and who last changed a problem. Each change is sent from the revision this page last saw of the note, one change of a
+ * note at a time; if someone else saved first, the server's latest row is shown at once with a word saying so. The board
+ * asks the server every few seconds whether anything changed (only while the page is in view) and keeps whatever is being
+ * typed: the add rows and the text being edited are this page's own. Every text is shown as text, never as HTML.
  */
 export default function TeamNotesBoard(props: BoardProps) {
     const { sections, statuses, canManage, maxLength, minLength, urls, honeypot, intro, footer } = props;
@@ -80,6 +107,10 @@ export default function TeamNotesBoard(props: BoardProps) {
     const writes = useRef(0);
     const inFlight = useRef(0);
     const trap = useRef<HTMLInputElement>(null);
+    // The newest revision seen of each note, and each note's changes one after the other (each from the last's answer).
+    const revisions = useRef<Revisions>(rememberRevisions({}, props.notes));
+    const chains = useRef<Record<number, Promise<unknown>>>({});
+    const editable = urls.update !== undefined;
 
     // ─── Live: the feed, every few seconds while the page is in view ───
     const poll = useCallback(async () => {
@@ -92,7 +123,10 @@ export default function TeamNotesBoard(props: BoardProps) {
             setOnline(true);
             if (!pollIsFresh({ startedAfter, writes: writes.current, inFlight: inFlight.current })) return;
             version.current = body.v;
-            if (body.changed && body.notes) setNotes(body.notes);
+            if (body.changed && body.notes) {
+                revisions.current = rememberRevisions(revisions.current, body.notes);
+                setNotes(body.notes);
+            }
         } catch {
             setOnline(false);
         }
@@ -161,45 +195,55 @@ export default function TeamNotesBoard(props: BoardProps) {
         return false;
     };
 
-    const setStatus = async (note: TeamNote, status: NoteStatus) => {
-        if (status === note.status || !urls.update) return;
-        setError(null);
-        setLocal((l) => ({ ...l, statuses: { ...l.statuses, [note.id]: status } }));
-        const res = await send('PATCH', urls.update(note.id), { status });
-        if (res?.ok) {
-            const { note: saved } = (await res.json()) as { note: TeamNote };
-            setNotes((list) => upsert(list, saved));
-        } else {
-            if (res?.status === 404) setNotes((list) => without(list, note.id));
-            await fail(res);
-        }
-        setLocal((l) => {
-            const statusesLeft = { ...l.statuses };
-            delete statusesLeft[note.id];
-            return { ...l, statuses: statusesLeft };
-        });
+    /**
+     * One change of a note's text or status, after any change of the same note still on its way, from the newest revision
+     * seen. Saved, or someone else's change came first (409): the server's row goes on the board either way.
+     */
+    const change = (note: TeamNote, data: { body?: string; status?: NoteStatus }): Promise<WriteOutcome> => {
+        const update = urls.update;
+        if (!update) return Promise.resolve('refused');
+        const job = async (): Promise<WriteOutcome> => {
+            const extra = honeypot ? { [honeypot]: trap.current?.value ?? '' } : {};
+            const res = await send('PATCH', noteUrl(update, note.id), { ...data, revision: revisionFor(revisions.current, note), ...extra });
+            const outcome = writeOutcome(res?.status ?? null);
+            if (res && (outcome === 'saved' || outcome === 'stale')) {
+                const answer = (await res.json().catch(() => null)) as { note?: TeamNote; message?: string } | null;
+                const latest = answer?.note;
+                if (latest) {
+                    revisions.current = rememberRevisions(revisions.current, [latest]);
+                    setNotes((list) => upsert(list, latest));
+                }
+                if (outcome === 'stale') setError(staleNotice(answer?.message, data.body));
+            } else {
+                if (outcome === 'gone') setNotes((list) => without(list, note.id));
+                await fail(res);
+            }
+            return outcome;
+        };
+        const run = (chains.current[note.id] ?? Promise.resolve()).then(job, job);
+        chains.current[note.id] = run.catch(() => undefined);
+        return run;
     };
 
-    const setBody = async (note: TeamNote, body: string): Promise<boolean> => {
-        if (body === note.body || !urls.update) return true;
+    const setStatus = async (note: TeamNote, status: NoteStatus) => {
+        if (status === note.status || !editable) return;
+        setError(null);
+        setLocal((l) => ({ ...l, statuses: { ...l.statuses, [note.id]: status } }));
+        await change(note, { status });
+        setLocal((l) => ({ ...l, statuses: dropIfSame(l.statuses, note.id, status) }));
+    };
+
+    const setBody = async (note: TeamNote, body: string): Promise<WriteOutcome> => {
+        if (body === note.body || !editable) return 'saved';
+        if (minLength && tooShort(body, minLength)) {
+            setError(`اكتبي المشكلة في ${minLength} أحرف على الأقل.`);
+            return 'refused';
+        }
         setError(null);
         setLocal((l) => ({ ...l, bodies: { ...l.bodies, [note.id]: body } }));
-        const res = await send('PATCH', urls.update(note.id), { body });
-        let ok = false;
-        if (res?.ok) {
-            const { note: saved } = (await res.json()) as { note: TeamNote };
-            setNotes((list) => upsert(list, saved));
-            ok = true;
-        } else {
-            if (res?.status === 404) setNotes((list) => without(list, note.id));
-            await fail(res);
-        }
-        setLocal((l) => {
-            const bodies = { ...l.bodies };
-            delete bodies[note.id];
-            return { ...l, bodies };
-        });
-        return ok;
+        const outcome = await change(note, { body });
+        setLocal((l) => ({ ...l, bodies: dropIfSame(l.bodies, note.id, body) }));
+        return outcome;
     };
 
     const remove = async (note: TeamNote) => {
@@ -266,7 +310,9 @@ export default function TeamNotesBoard(props: BoardProps) {
                         rows={sectionRows(notes, local, section.key)}
                         open={openCount(notes, local, section.key)}
                         statuses={statuses}
+                        editable={editable}
                         canManage={canManage}
+                        canDelete={canManage && urls.destroy !== undefined}
                         maxLength={maxLength}
                         label={label}
                         onAdd={(body) => add(section.key, body)}
@@ -301,18 +347,23 @@ export default function TeamNotesBoard(props: BoardProps) {
     );
 }
 
-function Section({ section, rows, open, statuses, canManage, maxLength, label, onAdd, onStatus, onBody, onDelete }: {
+interface RowActions {
+    editable: boolean;
+    canManage: boolean;
+    canDelete: boolean;
+    maxLength: number;
+    label: (key: string) => string;
+    onStatus: (note: TeamNote, status: NoteStatus) => void;
+    onBody: (note: TeamNote, body: string) => Promise<WriteOutcome>;
+    onDelete: (note: TeamNote) => void;
+}
+
+function Section({ section, rows, open, statuses, onAdd, ...actions }: RowActions & {
     section: Option;
     rows: ReturnType<typeof sectionRows>;
     open: number;
     statuses: Option[];
-    canManage: boolean;
-    maxLength: number;
-    label: (key: string) => string;
     onAdd: (body: string) => Promise<boolean>;
-    onStatus: (note: TeamNote, status: NoteStatus) => void;
-    onBody: (note: TeamNote, body: string) => Promise<boolean>;
-    onDelete: (note: TeamNote) => void;
 }) {
     return (
         <section id={`notes-${section.key}`} className="mt-10 scroll-mt-20 first-of-type:mt-8" aria-labelledby={`notes-${section.key}-title`}>
@@ -340,32 +391,26 @@ function Section({ section, rows, open, statuses, canManage, maxLength, label, o
                             </div>
                         </div>
                     ) : (
-                        <NoteRow key={row.note.id} note={row.note} statuses={statuses} canManage={canManage} maxLength={maxLength} label={label} onStatus={onStatus} onBody={onBody} onDelete={onDelete} />
+                        <NoteRow key={row.note.id} note={row.note} statuses={statuses} {...actions} />
                     ),
                 )}
 
-                <AddRow section={section} maxLength={maxLength} onAdd={onAdd} />
+                <AddRow section={section} maxLength={actions.maxLength} onAdd={onAdd} />
             </div>
         </section>
     );
 }
 
-function NoteRow({ note, statuses, canManage, maxLength, label, onStatus, onBody, onDelete }: {
-    note: TeamNote;
-    statuses: Option[];
-    canManage: boolean;
-    maxLength: number;
-    label: (key: string) => string;
-    onStatus: (note: TeamNote, status: NoteStatus) => void;
-    onBody: (note: TeamNote, body: string) => Promise<boolean>;
-    onDelete: (note: TeamNote) => void;
-}) {
+function NoteRow({ note, statuses, editable, canManage, canDelete, maxLength, label, onStatus, onBody, onDelete }: RowActions & { note: TeamNote; statuses: Option[] }) {
     const [editing, setEditing] = useState<string | null>(null);
     // Enter or Escape has closed the editor: the blur that may follow it saves nothing.
     const closed = useRef(false);
     const solved = !isOpen(note.status);
     const pill = <StatusPill status={note.status} label={label(note.status)} />;
-    const origin = canManage ? noteOrigin(note) : null;
+    // The managers' small line: who added it, who set its status, who changed it last.
+    const names = canManage
+        ? [noteOrigin(note), note.status_by && note.status !== 'new' ? `${label(note.status)}: ${note.status_by}` : null, lastChange(note)].filter(Boolean).join(' · ')
+        : '';
 
     const open = () => {
         closed.current = false;
@@ -380,7 +425,13 @@ function NoteRow({ note, statuses, canManage, maxLength, label, onStatus, onBody
         closed.current = true;
         const text = editing.trim();
         setEditing(null);
-        if (text !== '' && text !== note.body) await onBody(note, text);
+        if (text === '' || text === note.body) return;
+        // Refused (too short, offline, a limit): the words come back into the line. Someone else's change came first: the
+        // latest is shown and her words are in the notice above the board.
+        if ((await onBody(note, text)) === 'refused') {
+            closed.current = false;
+            setEditing((now) => now ?? text);
+        }
     };
 
     return (
@@ -396,22 +447,19 @@ function NoteRow({ note, statuses, canManage, maxLength, label, onStatus, onBody
                         onEscape={cancel}
                         onBlur={save}
                     />
-                ) : canManage ? (
+                ) : editable ? (
                     <button type="button" onClick={open} className="block w-full cursor-text whitespace-pre-wrap break-words text-start leading-6 outline-none focus-visible:rounded-[3px] focus-visible:bg-[#f1f1ef]" title="اضغطي للتعديل">
                         {note.body}
                     </button>
                 ) : (
                     <p className="whitespace-pre-wrap break-words leading-6">{note.body}</p>
                 )}
-                {origin && editing === null && (
-                    <p className="mt-0.5 text-[12px] leading-5 text-[#b4b4b0] sm:opacity-0 sm:transition-opacity sm:group-hover/row:opacity-100 sm:group-focus-within/row:opacity-100">
-                        {origin}
-                        {note.status_by && note.status !== 'new' && ` · ${label(note.status)}: ${note.status_by}`}
-                    </p>
+                {names && editing === null && (
+                    <p className="mt-0.5 text-[12px] leading-5 text-[#b4b4b0] sm:opacity-0 sm:transition-opacity sm:group-hover/row:opacity-100 sm:group-focus-within/row:opacity-100">{names}</p>
                 )}
             </div>
             <div role="cell" className="flex items-start px-2 pb-2 sm:border-s sm:border-[#e9e9e7] sm:pt-2">
-                {canManage ? (
+                {editable ? (
                     <Dropdown
                         label={`حالة المشكلة: ${label(note.status)}`}
                         align="start"
@@ -428,10 +476,14 @@ function NoteRow({ note, statuses, canManage, maxLength, label, onStatus, onBody
                                     <StatusPill status={s.key as NoteStatus} label={s.label} />
                                 </DropdownItem>
                             ))}
-                            <DropdownSeparator />
-                            <DropdownItem destructive onClick={() => onDelete(note)}>
-                                <Trash2 /> حذف المشكلة
-                            </DropdownItem>
+                            {canDelete && (
+                                <>
+                                    <DropdownSeparator />
+                                    <DropdownItem destructive onClick={() => onDelete(note)}>
+                                        <Trash2 /> حذف المشكلة
+                                    </DropdownItem>
+                                </>
+                            )}
                         </div>
                     </Dropdown>
                 ) : (

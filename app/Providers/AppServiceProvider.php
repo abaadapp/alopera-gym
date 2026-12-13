@@ -283,6 +283,11 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(10)->by('notes-public-m|'.$request->ip()),
             Limit::perDay(100)->by('notes-public-d|'.$request->ip()),
         ]);
+        // Changing a text or a status there (owner's decision, 2026-12-13), counted apart from adding: 30 a minute, 300 a day.
+        RateLimiter::for('notes-public-edit', fn (Request $request) => [
+            Limit::perMinute(30)->by('notes-public-edit-m|'.$request->ip()),
+            Limit::perDay(300)->by('notes-public-edit-d|'.$request->ip()),
+        ]);
         RateLimiter::for('notes-public-feed', fn (Request $request) => Limit::perMinute(120)->by('notes-public-feed|'.$request->ip()));
         RateLimiter::for('exports', fn (Request $request) => Limit::perMinute(10)->by((string) optional($request->user())->id));
 
