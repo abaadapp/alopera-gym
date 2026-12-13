@@ -318,8 +318,18 @@ pending ──دفع كامل──▶ scheduled ──تاريخ البداية
 
 - **العنوان:** `https://app.aloperagym.om/note`، خارج `/app` لكن بحرّاس اللوحة نفسها (`auth`، `auth.session`، `tenant.user`،
   `branch.guard`؛ `routes/web.php` ← `Modules/Gym/Http/notes-routes.php`، أسماء المسارات `club.team-notes.*` لأن `club.notes.*`
-  لملاحظات المشتركين). على دومين الموقع `/note` يتحول (301) إلى عنوان اللوحة (`ResolveCustomDomain::ADMIN`)، والزائرة غير المسجلة
-  تُرسل لتسجيل الدخول ثم تعود إلى `/note`.
+  لملاحظات المشتركين). الزائرة غير المسجلة على `/note` في اللوحة تُرسل (302) إلى اللوحة العامة على الموقع (`TeamNotesGuest`)؛ ورابط
+  الإدارة `/note?login=1` يمرّ بتسجيل الدخول ثم يعود إلى `/note`.
+- **مفتوحة بلا تسجيل دخول على الموقع** (قرار المالكة 2026-12-12: «مفتوحة بالكامل»، بعد تنبيهها أن من يعرف العنوان يقرأ ويكتب):
+  `https://aloperagym.om/note` (محليًا `/c/{club}/note`؛ `site.team-notes.*` في `site-routes.php`، `PublicTeamNoteController`، والنادي
+  من الدومين كبقية الموقع). أي أحد يرى الملاحظات ويضيف مشكلة، لا أكثر: لا تعديل ولا تغيير حالة ولا حذف (تبقى في اللوحة لـ`notes.manage`)،
+  والحالات حبوب للقراءة. الصفحة (`Pages/Site/TeamNotes.tsx`) هي اللوحة نفسها (`Components/TeamNotesBoard.tsx`) على صفحة مجردة بشعار
+  النادي، وأسفلها رابط صغير «للإدارة: تغيير الحالات». الصفحة وتحديثها (`/note/feed`) يرسلان المعرّف والقسم والنص والحالة فقط، بلا أسماء.
+  الاحتياطات بلا عناء على أحد: `X-Robots-Tag: noindex, nofollow` و`<meta name="robots" content="noindex">` وليست في `sitemap.xml`؛
+  الإضافة 10 في الدقيقة و100 في اليوم لكل عنوان IP (`throttle:notes-public`) والصفحة والتحديث 120 في الدقيقة (`notes-public-feed`)؛
+  النص 3–1000 حرف، يُحفظ كما كُتب ويُعرض نصًّا لا HTML؛ حقل مخفي (`website`) لا يملؤه إلا روبوت؛ وCSRF كبقية نماذج الموقع. المضافة
+  من الرابط: `created_by` فارغ، و`source = public` (والمضافة من اللوحة `panel`)، و`ip_hash` (HMAC بمفتاح التطبيق) لتتبع الإساءة لا
+  يظهر في أي مكان، وفي التدقيق `notes.created` بـ`source: public`. يرى المدير تحتها «أُضيفت من الرابط العام» بدل اسم.
 - **البيانات:** `gym_notes` (`TeamNote`): القسم (`admin` الإداري العام، `reception` الاستقبال، `nutrition` التغذية، `training`
   التدريب)، النص (حتى 1000 حرف)، الحالة (`new` جديدة، `in_progress` قيد العمل، `solved` تم الحل، `postponed` مؤجلة)، من أضافها ومن
   غيّر حالتها ومتى، و`revision` يزيد مع كل تعديل. القسم والحالة مقيّدان في قاعدة البيانات أيضًا. الحذف نهائي، ومسجّل في التدقيق.
@@ -330,7 +340,7 @@ pending ──دفع كامل──▶ scheduled ──تاريخ البداية
   تُخفى وتسأل فور عودتها). `v` بصمة كل المعرّفات مع `revision`، فيرد الخادم `{changed: false}` حتى يتغير شيء ولو في الثانية نفسها.
   الإضافة وتغيير الحالة والنص والحذف تظهر فورًا وتُسحب إن رفضها الخادم؛ وجواب سؤال خرج قبل انتهاء كتابة أو أثناءها يُهمل
   (`lib/notes.ts`، `pollIsFresh`)، وما يُكتب في سطر الإضافة أو التعديل ملك الصفحة لا يمسّه التحديث.
-- الاختبارات: `tests/Feature/TeamNotesTest.php` و`tests/js/team-notes.test.ts`.
+- الاختبارات: `tests/Feature/TeamNotesTest.php` و`tests/Feature/TeamNotesPublicTest.php` و`tests/js/team-notes.test.ts`.
 
 ## الحجوزات
 

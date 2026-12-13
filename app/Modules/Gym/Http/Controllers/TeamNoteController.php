@@ -25,7 +25,8 @@ use Inertia\Response;
  *   PATCH  /note/{note}      change the text and/or the status (notes.manage)
  *   DELETE /note/{note}      delete it for good (notes.manage)
  *
- * The author is shown to notes.manage only: the board itself shows the problem and its status, nothing else.
+ * The author is shown to notes.manage only: the board itself shows the problem and its status, nothing else. A problem
+ * added from the public link (PublicTeamNoteController) has no author: managers see where it came from instead.
  */
 class TeamNoteController extends Controller
 {
@@ -35,9 +36,9 @@ class TeamNoteController extends Controller
     {
         return Inertia::render('Gym/Notes', [
             'notes' => $this->list($request->user()),
-            'v' => $this->version(),
-            'sections' => collect(TeamNote::SECTIONS)->map(fn ($label, $key) => ['key' => $key, 'label' => $label])->values(),
-            'statuses' => collect(TeamNote::STATUSES)->map(fn ($label, $key) => ['key' => $key, 'label' => $label])->values(),
+            'v' => TeamNote::boardVersion(),
+            'sections' => TeamNote::sectionOptions(),
+            'statuses' => TeamNote::statusOptions(),
             'canManage' => $request->user()->hasPermission('notes.manage'),
             'maxLength' => TeamNote::MAX_LENGTH,
         ]);
@@ -45,7 +46,7 @@ class TeamNoteController extends Controller
 
     public function feed(Request $request): JsonResponse
     {
-        $version = $this->version();
+        $version = TeamNote::boardVersion();
         if ($request->query('v') === $version) {
             return response()->json(['v' => $version, 'changed' => false]);
         }
@@ -151,23 +152,11 @@ class TeamNoteController extends Controller
         ];
         if ($user->hasPermission('notes.manage')) {
             $row['author'] = $note->author?->name;
+            $row['source'] = $note->source;
             $row['status_by'] = $note->status === TeamNote::NEW ? null : $note->statusChanger?->name;
         }
 
         return $row;
-    }
-
-    /**
-     * What the board looks like now, in a few characters: every note's id and revision (a revision grows with each
-     * change), so an addition, a change or a deletion — even two in the same second — gives another version.
-     */
-    private function version(): string
-    {
-        $row = TeamNote::query()->toBase()
-            ->selectRaw("count(*) as n, coalesce(md5(string_agg(id::text || ':' || revision::text, ',' order by id)), '') as h")
-            ->first();
-
-        return $row->n.'-'.substr((string) $row->h, 0, 16);
     }
 
     /** @return array<string, string> */

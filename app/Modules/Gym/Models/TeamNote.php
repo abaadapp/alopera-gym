@@ -11,7 +11,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * A problem on «ملاحظات الفريق» (/note, owner's request 2026-12-12): one line of text in one of four sections, and its
  * status. Every staff role adds one (notes.view); the owner and the manager change its text or status and delete it
  * (notes.manage). Who added it is kept and shown to those who manage the board only. `revision` grows with every change,
- * so the board's poll knows within a second that something changed (TeamNoteController::version).
+ * so the board's poll knows within a second that something changed (self::boardVersion).
+ *
+ * The board is also open without a sign-in at the website's /note (owner's decision, 2026-12-12, "fully open"): a
+ * problem added there has no author, `source` = public, and a keyed hash of the sender's address (`ip_hash`) for tracing
+ * abuse — never shown, never sent.
  */
 class TeamNote extends Model
 {
@@ -31,11 +35,20 @@ class TeamNote extends Model
 
     public const MAX_LENGTH = 1000;
 
+    /** The shortest problem the public link takes (the panel takes any non-empty text, as before). */
+    public const PUBLIC_MIN_LENGTH = 3;
+
+    public const FROM_PANEL = 'panel';
+
+    public const FROM_PUBLIC = 'public';
+
     protected $table = 'gym_notes';
 
     protected $guarded = ['id', 'tenant_id'];
 
-    protected $attributes = ['status' => self::NEW, 'revision' => 1];
+    protected $attributes = ['status' => self::NEW, 'revision' => 1, 'source' => self::FROM_PANEL];
+
+    protected $hidden = ['ip_hash'];
 
     protected function casts(): array
     {
@@ -47,6 +60,37 @@ class TeamNote extends Model
         static::updating(function (self $note) {
             $note->revision = (int) $note->getOriginal('revision') + 1;
         });
+    }
+
+    /**
+     * What the board looks like now, in a few characters: every note's id and revision (a revision grows with each
+     * change), so an addition, a change or a deletion — even two in the same second — gives another version.
+     */
+    public static function boardVersion(): string
+    {
+        $row = static::query()->toBase()
+            ->selectRaw("count(*) as n, coalesce(md5(string_agg(id::text || ':' || revision::text, ',' order by id)), '') as h")
+            ->first();
+
+        return $row->n.'-'.substr((string) $row->h, 0, 16);
+    }
+
+    /** @return list<array{key: string, label: string}> */
+    public static function sectionOptions(): array
+    {
+        return collect(self::SECTIONS)->map(fn ($label, $key) => ['key' => $key, 'label' => $label])->values()->all();
+    }
+
+    /** @return list<array{key: string, label: string}> */
+    public static function statusOptions(): array
+    {
+        return collect(self::STATUSES)->map(fn ($label, $key) => ['key' => $key, 'label' => $label])->values()->all();
+    }
+
+    /** The address a public problem came from, kept only as a keyed hash (the app key): comparable, not readable. */
+    public static function hashAddress(?string $ip): ?string
+    {
+        return $ip === null || $ip === '' ? null : hash_hmac('sha256', 'team-notes|'.$ip, (string) config('app.key'));
     }
 
     public function author(): BelongsTo

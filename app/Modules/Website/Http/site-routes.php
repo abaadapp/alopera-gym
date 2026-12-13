@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\PrivateLinkPage;
+use App\Modules\Gym\Http\Controllers\PublicTeamNoteController;
 use App\Modules\Inventory\Http\Controllers\ShopController;
 use App\Modules\Website\Http\Controllers\GiftSiteController;
 use App\Modules\Website\Http\Controllers\PayController;
@@ -22,6 +23,14 @@ Route::post('/contact', [SiteController::class, 'sendContact'])->middleware('thr
 Route::get('/privacy', [SiteController::class, 'privacy'])->name('site.privacy');
 Route::get('/terms', [SiteController::class, 'terms'])->name('site.terms');
 Route::get('/sitemap.xml', [SiteController::class, 'sitemap'])->name('site.sitemap');
+
+// «ملاحظات الفريق» open to anyone with the link (owner's decision, 2026-12-12): view and add only; not indexed, not in the
+// sitemap; adding 10 a minute and 100 a day per address, the feed 120 a minute (PublicTeamNoteController).
+Route::prefix('note')->name('site.team-notes.')->middleware(PrivateLinkPage::class)->group(function () {
+    Route::get('/', [PublicTeamNoteController::class, 'index'])->middleware('throttle:notes-public-feed')->name('index');
+    Route::get('/feed', [PublicTeamNoteController::class, 'feed'])->middleware('throttle:notes-public-feed')->name('feed');
+    Route::post('/', [PublicTeamNoteController::class, 'store'])->middleware('throttle:notes-public')->name('store');
+});
 
 // Shop: the products the club shows on its website; orders land in the panel (sales module).
 Route::get('/shop', [ShopController::class, 'index'])->name('site.shop');
