@@ -26,6 +26,8 @@ Schedule::command('sales:expire-orders')->everyFiveMinutes()->withoutOverlapping
 // Bookings left on a cancelled membership (a crash after a cancellation or an upgrade's payment): finished within a minute.
 Schedule::command('gym:settle-bookings')->everyMinute()->withoutOverlapping(10)->onOneServer();
 Schedule::command('documents:alerts')->dailyAt('07:30')->withoutOverlapping(120)->onOneServer();
+// Recurring bills (2026-12-11): opens the dues whose reminder window started and alerts once per stage; records nothing.
+Schedule::command('finance:recurring-expenses')->dailyAt('07:40')->withoutOverlapping(60)->onOneServer();
 Schedule::command('notifications:sync')->hourly()->withoutOverlapping(55)->onOneServer();
 // The gym's setup copied to the demo club (nothing while there is none).
 Schedule::command('gym:demo-sync')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();
