@@ -1169,7 +1169,10 @@ function PtTab({ pt, ptPackages, trainers, member }: Props) {
         form.post(route('club.pt.store', member.id));
     };
     // A nutrition package is sold with a nutritionist, a training one with a trainer.
-    const service = ptPackages.find((p) => String(p.id) === String(form.data.pt_package_id))?.service;
+    const chosen = ptPackages.find((p) => String(p.id) === String(form.data.pt_package_id));
+    const service = chosen?.service;
+    // Left empty: the package's own coach when it has one, else the coach with the fewest packages (FairAssignment).
+    const unchosen = chosen?.trainer_id ? (service === 'nutrition' ? 'أخصائية الباقة' : 'مدرب الباقة') : 'توزيع تلقائي (للأقل مشتركات)';
     const team = teamFor(trainers, roleForService(service), form.data.trainer_id);
 
     return (
@@ -1224,7 +1227,7 @@ function PtTab({ pt, ptPackages, trainers, member }: Props) {
                             </Select>
                         </Field>
                         <Field label={service === 'nutrition' ? 'الأخصائية' : 'المدرب'} error={form.errors.trainer_id}>
-                            <Select value={form.data.trainer_id} onChange={(e) => form.setData('trainer_id', e.target.value)} placeholder={service === 'nutrition' ? 'أخصائية الباقة الافتراضية' : 'مدرب الباقة الافتراضي'}>
+                            <Select value={form.data.trainer_id} onChange={(e) => form.setData('trainer_id', e.target.value)} placeholder={unchosen}>
                                 {team.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                             </Select>
                         </Field>
