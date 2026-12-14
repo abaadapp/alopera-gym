@@ -200,7 +200,7 @@ check "https://www.aloperagym.om/plans → https://aloperagym.om/plans" "301 htt
 
 for name in aloperagym.om app.aloperagym.om; do
     echo "== $name: the application's paths reach PHP"
-    for path in / /en /plans /login /up /index.php '/index.php?x=1' /webhooks/paymob /webhooks/whatsapp /api/devices/v1/heartbeat; do
+    for path in / /en /plans /login /note /note/feed '/note/feed?v=1-x' /up /index.php '/index.php?x=1' /webhooks/paymob /webhooks/whatsapp /api/devices/v1/heartbeat; do
         check "$path" php "$(result "$name" "$path")"
     done
     echo "== $name: no other PHP file runs, and none is sent as text (404)"

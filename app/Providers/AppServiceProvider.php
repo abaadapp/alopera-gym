@@ -275,6 +275,15 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('zk-push', fn (Request $request) => Limit::perMinute(120)->by($request->ip()));
 
+        // «ملاحظات الفريق»: adding a problem, 30 a minute a person (a stuck key or a script cannot flood the board).
+        RateLimiter::for('notes', fn (Request $request) => Limit::perMinute(30)->by('notes|'.optional($request->user())->id));
+        // The same board open without a sign-in at the website's /note (owner's decision, 2026-12-12): per address, adding
+        // 10 a minute and 100 a day; the page and its 5-second poll 120 a minute (a few tabs behind one address).
+        RateLimiter::for('notes-public', fn (Request $request) => [
+            Limit::perMinute(10)->by('notes-public-m|'.$request->ip()),
+            Limit::perDay(100)->by('notes-public-d|'.$request->ip()),
+        ]);
+        RateLimiter::for('notes-public-feed', fn (Request $request) => Limit::perMinute(120)->by('notes-public-feed|'.$request->ip()));
         RateLimiter::for('exports', fn (Request $request) => Limit::perMinute(10)->by((string) optional($request->user())->id));
 
         // Named, so each has its own counter: a plain throttle:N,M counts every such route of a user together, and a

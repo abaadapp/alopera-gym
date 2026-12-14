@@ -273,7 +273,9 @@ final class Paper
     {
         $fonts = (new FontVariables)->getDefaults()['fontdata'];
         $dirs = (new ConfigVariables)->getDefaults()['fontDir'];
-        $tmp = storage_path('app/mpdf');
+        // One folder per system user: the site (www-data) and the queue worker (deploy) both make PDFs, and a folder one
+        // of them made is not writable by the other — the invoice sent on WhatsApp after a payment then failed (no_file).
+        $tmp = storage_path('app/mpdf/'.(function_exists('posix_geteuid') ? posix_geteuid() : 'php'));
         if (! is_dir($tmp)) {
             mkdir($tmp, 0775, true);
         }

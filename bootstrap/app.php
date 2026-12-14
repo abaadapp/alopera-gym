@@ -20,6 +20,7 @@ use App\Http\Middleware\ResolveSiteTenant;
 use App\Http\Middleware\ResolveTenantFromUser;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SiteLocale;
+use App\Http\Middleware\TeamNotesGuest;
 use App\Http\Middleware\TrustHosts;
 use App\Models\User;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
@@ -73,6 +74,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // The tenant must be known before route-model binding runs: the tenant
         // scope fails closed, so binding without it would 404 every record.
         $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: ResolveSiteTenant::class);
+        // A guest on the panel's /note goes to the public board before the sign-in is asked for (TeamNotesGuest).
+        $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: TeamNotesGuest::class);
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: ResolveTenantFromUser::class);
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: AuthenticateDevice::class);
         // The branch guard reads the bound records, so it runs after binding.

@@ -38,6 +38,8 @@ final class TenantTables
         'gym_access_devices', 'gym_device_events', 'gym_device_commands', 'gym_access_credentials', 'gym_check_ins', 'gym_staff_attendances', 'gym_device_punches',
         // Staff shifts (2026-12-09): the shifts, the weekly roster, the days, the closures, then the requests on the days.
         'gym_shifts', 'gym_shift_patterns', 'gym_shift_days', 'gym_shift_closures', 'gym_shift_requests',
+        // «ملاحظات الفريق» (2026-12-12): after the users who wrote and decided them.
+        'gym_notes',
         'expenses',
         // Recurring bills (2026-12-11): after the branch, category and user they name; their dues after the expense that paid them.
         'recurring_expenses', 'recurring_expense_dues',

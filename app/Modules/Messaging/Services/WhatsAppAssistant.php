@@ -7,34 +7,47 @@ use App\Core\Support\Money;
 use App\Core\Support\SiteLanguage;
 use App\Core\Tenancy\TenantContext;
 use App\Models\Tenant;
+use App\Modules\Finance\Models\Invoice;
 use App\Modules\Gym\Models\ClassSession;
 use App\Modules\Gym\Models\Member;
+use App\Modules\Gym\Models\MemberNote;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Models\MembershipCheckout;
 use App\Modules\Gym\Models\MembershipPlan;
+use App\Modules\Gym\Models\PtPackage;
+use App\Modules\Gym\Models\PtSubscription;
+use App\Modules\Gym\Services\MemberService;
 use App\Modules\Gym\Services\MembershipCheckouts;
+use App\Modules\Gym\Services\PtService;
 use App\Modules\Messaging\Models\Conversation;
 use App\Modules\Payments\Services\OnlinePaymentService;
+use App\Modules\Website\Content\SiteCatalogue;
 use App\Modules\Website\Models\SiteSetting;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * The WhatsApp assistant (owner's decision, 2026-11-28): customer service and a membership bought from the chat, with
- * reply buttons (2026-12-02: buttons throughout; a list only for more than three plans) — in Arabic or English.
+ * The WhatsApp assistant (owner's decision, 2026-11-28): customer service and a subscription bought from the chat, with
+ * reply buttons and lists — in Arabic or English.
  *
  *   a message      → her language (once), then the menu's three buttons: plans and subscribing, the club's details
  *                    (three more: the timetable, location and hours, back), talk to the team
- *   subscribe      → the public plans, as the system has them now → a plan's details → «اشتركي الآن» → a member by her
- *                    number gets «ادفعي الآن», a link to the plan's payment page on the website; anyone else (owner's
- *                    decision, 2026-12-05) gets «أكملي التسجيل والدفع», a link to the website's sign-up page with the
- *                    plan chosen and her number taken from this chat (join_token, a day): she writes her details and a
- *                    discount code there and pays. Nobody is registered from the chat. Paid, it is sold and activated
- *                    (MembershipCheckouts), and the payment and activation messages follow. Nothing is sold before the money.
+ *   subscribe      → the website's catalogue (SiteCatalogue::sellable, 2026-12-11): its groups that have something on
+ *                    sale — fitness memberships, opening offers (inside their window), personal training, nutrition —
+ *                    then the group's items (a list of ten rows at most, «المزيد» for the next ones), then the item's
+ *                    card → «اشتركي الآن»:
+ *                      - a member by her number goes straight to «ادفعي الآن», the payment page of the club's website;
+ *                      - anyone else writes her full name here (checked, then confirmed with a button), is registered
+ *                        from the chat (source whatsapp, a note for the reception), and gets «ادفعي الآن» the same way.
+ *                    A plan is a MembershipCheckout (nothing sold before the money; its own page, reused while unpaid); a
+ *                    training or nutrition package is an invoice with the package pending on it (PtService::sell, reused
+ *                    while unpaid). Paid, ActivatePaidItems activates it and the payment message follows — never before.
  *   talk to the team → the chat waits in the inbox for a person, and the assistant stays quiet for it.
  *
- * It answers only within the 24-hour window the customer opened, stays quiet while a person answers the chat
- * (assistant_paused_until: set by a reply from the panel or from the phone), and leaves a keyword auto-reply its word.
+ * It answers only within the 24-hour window the customer opened and stays quiet while a person answers the chat
+ * (assistant_paused_until: set by a reply from the panel or from the phone). Keyword auto-replies: see takesFirst().
  * Off until the owner switches it on (whatsapp_assistant.enabled).
  */
 final class WhatsAppAssistant
@@ -45,28 +58,61 @@ final class WhatsAppAssistant
     /** A step the customer was in (writing her name) is forgotten after this long. */
     private const STEP_MINUTES = 30;
 
+    /** A list holds ten rows: nine items and «المزيد» when a group has more. */
+    private const LIST_ROWS = 10;
+
+    /** An unpaid WhatsApp checkout of the same plan is sent again rather than replaced, while it is this recent. */
+    private const REUSE_HOURS = 24;
+
+    /**
+     * What opens the menu even where a keyword auto-reply has the same word (normalized by self::normalize: lower case,
+     * no diacritics, «أإآ» → «ا», «ة» → «ه», «ى» → «ي», punctuation and emoji dropped).
+     */
+    private const MENU_WORDS = [
+        'مرحبا', 'مرحبتين', 'مرحب', 'هلا', 'هلا والله', 'هلو', 'اهلا', 'اهلين', 'اهلا وسهلا', 'هاي',
+        'السلام عليكم', 'السلام عليكم ورحمه الله', 'السلام عليكم ورحمه الله وبركاته', 'سلام', 'سلام عليكم',
+        'صباح الخير', 'مساء الخير', 'قائمه', 'القائمه', 'القائمه الرئيسيه', 'المنيو', 'منيو', 'ابدا', 'البدايه',
+        'hi', 'hello', 'hey', 'hii', 'salam', 'marhaba', 'menu', 'start',
+    ];
+
     private const TEXT = [
         'welcome' => ['ar' => "أهلًا بكِ في :club 👋\nاختاري اللغة المفضلة\nChoose your preferred language", 'en' => "Welcome to :club 👋\nاختاري اللغة المفضلة\nChoose your preferred language"],
         'menu' => ['ar' => 'كيف نقدر نساعدك اليوم؟ اختاري من القائمة 👇', 'en' => 'How can we help you today? Choose from the menu 👇'],
         'subscribe' => ['ar' => 'الاشتراك والباقات', 'en' => 'Plans & subscribe'],
         'info' => ['ar' => 'معلومات النادي', 'en' => 'Club info'],
         'info_q' => ['ar' => 'ماذا تريدين أن تعرفي؟ 👇', 'en' => 'What would you like to know? 👇'],
-        'subscribe_d' => ['ar' => 'اختاري باقتك وادفعي أونلاين', 'en' => 'Pick a plan and pay online'],
         'schedule' => ['ar' => 'جدول الحصص', 'en' => 'Class timetable'],
         'contact' => ['ar' => 'الموقع وأوقات العمل', 'en' => 'Location and hours'],
         'human' => ['ar' => 'التحدث مع موظفة', 'en' => 'Talk to our team'],
+        'choose_group' => ['ar' => 'ماذا تبحثين عنه؟ اختاري القسم 👇', 'en' => 'What are you looking for? Choose a section 👇'],
+        'groups_button' => ['ar' => 'الأقسام', 'en' => 'Sections'],
         'choose_plan' => ['ar' => 'اختاري الباقة التي تناسبك 👇', 'en' => 'Choose the plan that suits you 👇'],
         'plans_button' => ['ar' => 'الباقات', 'en' => 'Plans'],
+        'more' => ['ar' => 'المزيد', 'en' => 'More'],
+        'more_d' => ['ar' => 'باقات أخرى في هذا القسم', 'en' => 'More in this section'],
+        'from' => ['ar' => 'من :amount', 'en' => 'From :amount'],
         'no_plans' => ['ar' => 'لا توجد باقات متاحة للاشتراك الآن. تواصلي معنا وسنساعدك.', 'en' => 'No plans are available right now. Contact us and we will help.'],
         'buy' => ['ar' => 'اشتركي الآن', 'en' => 'Subscribe now'],
         'other_plan' => ['ar' => 'باقة أخرى', 'en' => 'Another plan'],
         'back' => ['ar' => 'القائمة الرئيسية', 'en' => 'Main menu'],
-        'join' => ['ar' => "تمام ✅\nباقة :plan — :amount\nاضغطي «أكملي التسجيل والدفع» واكتبي بياناتك وكود الخصم إن وُجد، ثم ادفعي بأمان. يتفعّل اشتراكك فور الدفع، وتصلك الفاتورة هنا.", 'en' => "Great ✅\n:plan plan — :amount\nTap «Sign up & pay», fill in your details and a discount code if you have one, then pay securely. Your membership starts as soon as you pay, and the invoice reaches you here."],
-        'join_button' => ['ar' => 'أكملي التسجيل والدفع', 'en' => 'Sign up & pay'],
-        'pay' => ['ar' => "تمام :name ✅\nباقة :plan — :amount\nاضغطي «ادفعي الآن» لإتمام الدفع بأمان. يتفعّل اشتراكك فور الدفع، وتصلك الفاتورة هنا.", 'en' => "All set :name ✅\n:plan plan — :amount\nTap «Pay now» to pay securely. Your membership starts as soon as you pay, and the invoice reaches you here."],
+        'offer_until' => ['ar' => '⏳ العرض حتى :date', 'en' => '⏳ Offer ends :date'],
+        'signup_fee' => ['ar' => 'رسوم تسجيل لمرة واحدة:', 'en' => 'One-time joining fee:'],
+        'follow_ups' => ['ar' => 'جلسات المتابعة:', 'en' => 'Follow-up sessions:'],
+        'no_sessions' => ['ar' => 'بلا جلسات متابعة', 'en' => 'No follow-up sessions'],
+        'minutes' => ['ar' => ':count دقيقة للجلسة', 'en' => ':count min per session'],
+        'follow_length' => ['ar' => 'مدة المتابعة:', 'en' => 'Follow-up length:'],
+        'validity' => ['ar' => 'الصلاحية:', 'en' => 'Valid for:'],
+        'wa_group' => ['ar' => '💬 تُضاف المشتركة إلى مجموعة واتساب تفاعلية مع أخصائيات التغذية طوال فترة الاشتراك', 'en' => '💬 You join an interactive WhatsApp group with our nutritionists for the whole subscription'],
+        'ask_name' => ['ar' => "رائع ✅ اخترتِ :item\nلإكمال اشتراكك اكتبي اسمك الكامل هنا (بالعربية أو الإنجليزية) 👇", 'en' => "Great ✅ You chose :item\nTo complete your subscription, type your full name here (Arabic or English) 👇"],
+        'bad_name' => ['ar' => 'اكتبي الاسم بالحروف فقط، عربية أو إنجليزية، من حرفين إلى 80 حرفًا. مثال: سارة أحمد البلوشي 👇', 'en' => 'Please type your name in letters only, Arabic or English, 2 to 80 characters. Example: Sara Ahmed 👇'],
+        'confirm_name' => ['ar' => "اسمك: *:name*\nهل الاسم صحيح؟", 'en' => "Your name: *:name*\nIs this correct?"],
+        'confirm' => ['ar' => 'تأكيد', 'en' => 'Confirm'],
+        'rename' => ['ar' => 'تعديل الاسم', 'en' => 'Edit name'],
+        'pay' => ['ar' => "تمام :name ✅\n:plan — :amount\nاضغطي «ادفعي الآن» لإتمام الدفع بأمان. يتفعّل اشتراكك فور الدفع، وتصلك الفاتورة هنا.", 'en' => "All set :name ✅\n:plan — :amount\nTap «Pay now» to pay securely. Your subscription starts as soon as you pay, and the invoice reaches you here."],
         'pay_button' => ['ar' => 'ادفعي الآن', 'en' => 'Pay now'],
         'renews' => ['ar' => 'يبدأ التجديد بعد نهاية اشتراكك الحالي، فلا تخسرين أي يوم.', 'en' => 'The renewal starts after your current membership ends, so you lose no day.'],
         'cannot' => ['ar' => "تعذّر إكمال الاشتراك من هنا: :why\nسيتواصل معكِ فريقنا.", 'en' => "We could not complete the subscription here: :why\nOur team will contact you."],
+        'known' => ['ar' => 'رقمك مسجّل لدينا، وسيتواصل معكِ فريقنا هنا لإكمال الاشتراك.', 'en' => 'Your number is already registered with us. Our team will contact you here to complete it.'],
         'offline' => ['ar' => 'الدفع الإلكتروني غير متاح الآن. سيتواصل معكِ فريقنا لإكمال الاشتراك.', 'en' => 'Online payment is not available right now. Our team will contact you to complete it.'],
         'human_ok' => ['ar' => 'تم ✅ ستردّ عليكِ موظفة قريبًا هنا في المحادثة.', 'en' => 'Done ✅ A member of our team will reply here shortly.'],
         'schedule_title' => ['ar' => 'حصص الأيام القادمة:', 'en' => 'Classes in the coming days:'],
@@ -76,7 +122,6 @@ final class WhatsAppAssistant
         'contact_title' => ['ar' => 'تجديننا هنا:', 'en' => 'Find us here:'],
         'hours' => ['ar' => 'أوقات العمل:', 'en' => 'Opening hours:'],
         'phone' => ['ar' => 'الهاتف:', 'en' => 'Phone:'],
-        'signup_fee' => ['ar' => 'رسوم تسجيل لمرة واحدة:', 'en' => 'One-time joining fee:'],
     ];
 
     public function __construct(
@@ -94,6 +139,33 @@ final class WhatsAppAssistant
     public static function pause(Conversation $conversation, int $hours = self::QUIET_HOURS): void
     {
         $conversation->forceFill(['assistant_paused_until' => now()->addHours($hours)])->save();
+    }
+
+    /**
+     * Whether a typed message is the assistant's before any keyword auto-reply (owner's request, 2026-12-11). The
+     * clubs' auto-replies were written for a time without the assistant: «مرحبا», «السلام عليكم», «قائمة» and the digits of
+     * a text menu answered with a static text, so the assistant's menu never showed. With the assistant on and no person
+     * answering the chat, these go to the assistant:
+     *   - a greeting or a menu word (MENU_WORDS) and a single digit: the assistant's menu;
+     *   - anything typed while the assistant waits for her answer (her name): that answer.
+     * Every other keyword keeps its auto-reply, and with the assistant off or paused, every keyword does. Nothing of the
+     * club's auto-replies is changed or removed.
+     */
+    public function takesFirst(Conversation $conversation, string $text): bool
+    {
+        if (! self::enabled($this->tenants->require()) || $conversation->assistant_paused_until?->isFuture()) {
+            return false;
+        }
+
+        return self::isMenuWord($text) || self::waiting((array) ($conversation->assistant ?? [])) !== null;
+    }
+
+    /** A greeting, a menu word or a single digit (Latin, Arabic-Indic or Persian). */
+    public static function isMenuWord(string $text): bool
+    {
+        $word = self::normalize($text);
+
+        return preg_match('/^[0-9٠-٩۰-۹]$/u', $word) === 1 || in_array($word, self::MENU_WORDS, true);
     }
 
     /**
@@ -122,10 +194,10 @@ final class WhatsAppAssistant
             return false; // a template's quick reply: not the assistant's to answer
         }
 
-        // A chat asked for her name before 2026-12-05 (sign-up moved to the website): it gets the sign-up link.
-        if (($state['step'] ?? null) === 'name' && isset($state['at']) && CarbonImmutable::parse($state['at'])->gt(now()->subMinutes(self::STEP_MINUTES))) {
-            $plan = MembershipPlan::public()->find((int) ($state['plan'] ?? 0));
-            $plan ? $this->joinLink($conversation, $lang ?? 'ar', $plan) : $this->plans($conversation, $lang ?? 'ar');
+        // Her name, while the assistant asked for it — unless she wrote a greeting or «القائمة»: then the menu again.
+        $step = self::waiting($state);
+        if ($step !== null && ! self::isMenuWord($text)) {
+            $this->takeName($conversation, $lang ?? 'ar', $text);
 
             return true;
         }
@@ -143,13 +215,22 @@ final class WhatsAppAssistant
     private function choose(Conversation $conversation, array $state, string $lang, string $id): bool
     {
         [$what, $arg] = array_pad(explode(':', $id, 2), 2, null);
+        // Any other tap ends the wait for her name: what she types next is not taken for it.
+        if (! in_array($what, ['confirm', 'rename'], true) && ($state['step'] ?? null) !== null) {
+            $this->remember($conversation, ['step' => null]);
+        }
 
         match ($what) {
             'lang' => $this->remember($conversation, ['lang' => $arg === 'en' ? 'en' : 'ar'], fn () => $this->menu($conversation, $arg === 'en' ? 'en' : 'ar')),
             'menu' => $this->menu($conversation, $lang),
-            'subscribe', 'plans' => $this->plans($conversation, $lang), // 'plans': a menu sent before 2026-12-02
-            'plan' => $this->plan($conversation, $lang, (int) $arg),
-            'buy' => $this->buy($conversation, $lang, (int) $arg),
+            'subscribe', 'plans' => $this->groups($conversation, $lang), // 'plans': a menu sent before 2026-12-02
+            'cat' => $this->group($conversation, $lang, ...self::page((string) $arg)),
+            'plan' => $this->card($conversation, $lang, 'plan', (int) $arg),
+            'pkg' => $this->card($conversation, $lang, 'pkg', (int) $arg),
+            'buy' => $this->buy($conversation, $lang, 'plan', (int) $arg),
+            'buypkg' => $this->buy($conversation, $lang, 'pkg', (int) $arg),
+            'confirm' => $this->confirmName($conversation, $state, $lang),
+            'rename' => $this->askName($conversation, $lang, self::itemRef($state)),
             'info' => $this->info($conversation, $lang),
             'schedule' => $this->schedule($conversation, $lang),
             'contact' => $this->contact($conversation, $lang),
@@ -185,98 +266,346 @@ final class WhatsAppAssistant
         ]);
     }
 
-    private function plans(Conversation $conversation, string $lang): void
+    /* ---------- the catalogue: the website's groups, then a group's items, then an item ---------- */
+
+    /** The website's groups that have something on sale; with only one, its items straight away. */
+    private function groups(Conversation $conversation, string $lang): void
     {
-        $plans = SiteLanguage::in($lang, fn () => MembershipPlan::public()->orderByDesc('is_featured')->orderBy('sort')->limit(10)->get()
-            ->map(fn (MembershipPlan $p) => ['a:plan:'.$p->id, SiteLanguage::pick($p->name, $p->name_en), Money::normalize($p->price).' '.self::currency($lang).' · '.$p->siteDurationLabel()])->all());
-        if ($plans === []) {
+        $groups = SiteCatalogue::sellable();
+        if ($groups === []) {
             $this->text($conversation, self::t('no_plans', $lang));
 
             return;
         }
-        // Three plans or fewer: buttons, with each one's price in the message; more than three only fit a list.
-        if (count($plans) <= 3) {
-            $lines = array_map(fn ($p) => '• '.$p[1].' — '.$p[2], $plans);
-            $this->buttons($conversation, self::t('choose_plan', $lang)."\n\n".implode("\n", $lines), array_map(fn ($p) => [$p[0], $p[1]], $plans));
+        if (count($groups) === 1) {
+            $this->group($conversation, $lang, $groups[0]['key'], 1);
 
             return;
         }
-        $this->list($conversation, self::t('choose_plan', $lang), self::t('plans_button', $lang), $plans);
+        $rows = SiteLanguage::in($lang, fn () => array_map(function (array $g) use ($lang) {
+            $lowest = $g['items']->reduce(fn (?string $min, $item) => $min === null || Money::cmp($item->price, $min) < 0 ? Money::normalize($item->price) : $min);
+
+            return ['a:cat:'.$g['key'], SiteLanguage::word($g['title']), self::t('from', $lang, ['amount' => $lowest.' '.self::currency($lang)])];
+        }, $groups));
+        $this->list($conversation, self::t('choose_group', $lang), self::t('groups_button', $lang), $rows);
     }
 
-    private function plan(Conversation $conversation, string $lang, int $id): void
+    /** A group's items: up to three as buttons, more as a list of ten rows (nine and «المزيد» while more remain). */
+    private function group(Conversation $conversation, string $lang, string $key, int $page): void
     {
-        $plan = MembershipPlan::public()->find($id);
-        if (! $plan) {
-            $this->plans($conversation, $lang);
+        $group = collect(SiteCatalogue::sellable())->firstWhere('key', $key);
+        if (! $group) {
+            $this->groups($conversation, $lang);
 
             return;
         }
-        $body = SiteLanguage::in($lang, function () use ($plan, $lang) {
-            $lines = ['*'.SiteLanguage::pick($plan->name, $plan->name_en).'*', Money::normalize($plan->price).' '.self::currency($lang).' · '.$plan->siteDurationLabel()];
-            if (filled($description = SiteLanguage::pick($plan->description, $plan->description_en))) {
+        /** @var Collection<int, MembershipPlan|PtPackage> $items */
+        $items = $group['items'];
+        $rows = SiteLanguage::in($lang, fn () => $items->map(fn ($item) => $item instanceof MembershipPlan
+            ? ['a:plan:'.$item->id, SiteLanguage::pick($item->name, $item->name_en), self::amount($item->price, $lang).' · '.$item->siteDurationLabel()]
+            : ['a:pkg:'.$item->id, SiteLanguage::pick($item->name, $item->name_en), self::amount($item->price, $lang).' · '.self::packageSummary($item, $lang)])->values()->all());
+        $title = SiteLanguage::in($lang, fn () => '*'.SiteLanguage::word($group['title']).'*');
+
+        // Three items or fewer: buttons, with each one's price in the message; more only fit a list.
+        if (count($rows) <= 3) {
+            $lines = array_map(fn ($r) => '• '.$r[1].' — '.$r[2], $rows);
+            $this->buttons($conversation, $title."\n".self::t('choose_plan', $lang)."\n\n".implode("\n", $lines), array_map(fn ($r) => [$r[0], $r[1]], $rows));
+
+            return;
+        }
+        $per = self::LIST_ROWS - 1;
+        $page = max(1, min($page, (int) ceil(max(1, count($rows) - 1) / $per)));
+        $rest = array_slice($rows, ($page - 1) * $per);
+        $shown = count($rest) <= self::LIST_ROWS ? $rest : [...array_slice($rest, 0, $per), ['a:cat:'.$key.':'.($page + 1), self::t('more', $lang), self::t('more_d', $lang)]];
+        $this->list($conversation, $title."\n".self::t('choose_plan', $lang), self::t('plans_button', $lang), $shown);
+    }
+
+    /** An item's card: name, price, length or sessions, what it includes; «اشتركي الآن», another one, the menu. */
+    private function card(Conversation $conversation, string $lang, string $kind, int $id): void
+    {
+        $item = $this->item($kind, $id);
+        if (! $item) {
+            $this->groups($conversation, $lang);
+
+            return;
+        }
+        $body = SiteLanguage::in($lang, function () use ($item, $lang) {
+            $lines = ['*'.SiteLanguage::pick($item->name, $item->name_en).'*'];
+            if ($item instanceof MembershipPlan) {
+                $lines[] = self::amount($item->price, $lang).' · '.$item->siteDurationLabel();
+            } else {
+                $lines[] = self::amount($item->price, $lang);
+                foreach (self::packageFacts($item, $lang) as $fact) {
+                    $lines[] = '• '.$fact;
+                }
+            }
+            if (filled($description = SiteLanguage::pick($item->description, $item->description_en))) {
                 $lines[] = $description;
             }
-            foreach ((array) (SiteLanguage::pickList($plan->features, $plan->features_en) ?? []) as $feature) {
-                $lines[] = '✓ '.$feature;
+            foreach ((array) (SiteLanguage::pickList($item->features, $item->features_en) ?? []) as $feature) {
+                if (filled($feature)) {
+                    $lines[] = '✓ '.$feature;
+                }
             }
-            if (! Money::isZero((string) $plan->signup_fee)) {
-                $lines[] = self::t('signup_fee', $lang).' '.Money::normalize($plan->signup_fee).' '.self::currency($lang);
+            if ($item instanceof MembershipPlan) {
+                if (! Money::isZero((string) $item->signup_fee)) {
+                    $lines[] = self::t('signup_fee', $lang).' '.self::amount($item->signup_fee, $lang);
+                }
+                if ($item->offer_ends_on) {
+                    $lines[] = self::t('offer_until', $lang, ['date' => $item->offer_ends_on->format('Y-m-d')]);
+                }
+            } elseif ($item->whatsapp_group) {
+                $lines[] = self::t('wa_group', $lang);
             }
 
             return implode("\n", $lines);
         });
-        $this->buttons($conversation, $body, [['a:buy:'.$plan->id, self::t('buy', $lang)], ['a:subscribe', self::t('other_plan', $lang)], ['a:menu', self::t('back', $lang)]]);
+        $this->buttons($conversation, $body, [
+            [($kind === 'plan' ? 'a:buy:' : 'a:buypkg:').$item->id, self::t('buy', $lang)],
+            ['a:cat:'.self::groupOf($item), self::t('other_plan', $lang)],
+            ['a:menu', self::t('back', $lang)],
+        ]);
     }
 
-    /** «اشتركي الآن»: a member by her number gets the payment page; anyone else the website's sign-up page. */
-    private function buy(Conversation $conversation, string $lang, int $planId): void
+    /* ---------- subscribing: her name (if she is new), then the payment page ---------- */
+
+    /** «اشتركي الآن»: a member by her number goes to the payment page; anyone else is asked for her name first. */
+    private function buy(Conversation $conversation, string $lang, string $kind, int $id): void
     {
-        $plan = MembershipPlan::public()->find($planId);
-        if (! $plan) {
-            $this->plans($conversation, $lang);
+        $item = $this->item($kind, $id);
+        if (! $item) {
+            $this->groups($conversation, $lang);
 
             return;
         }
         $member = $conversation->member ?? $this->conversations->matchMember($conversation->phone);
-        if (! $member) {
-            $this->joinLink($conversation, $lang, $plan);
+        if ($member) {
+            $this->remember($conversation, ['step' => null, 'item' => $kind.':'.$item->id]);
+            $this->sell($conversation, $lang, $member, $item);
 
             return;
         }
-        $this->checkout($conversation, $lang, $member, $plan);
+        if (! $this->signupOpen($conversation, $lang) || $this->numberKnown($conversation, $lang)) {
+            return;
+        }
+        $this->askName($conversation, $lang, $kind.':'.$item->id);
+    }
+
+    private function askName(Conversation $conversation, string $lang, ?string $ref): void
+    {
+        $item = $ref ? $this->item(...self::ref($ref)) : null;
+        if (! $item) {
+            $this->groups($conversation, $lang);
+
+            return;
+        }
+        $this->remember($conversation, ['step' => 'name', 'item' => $ref, 'name' => null, 'at' => now()->toIso8601String()]);
+        $this->text($conversation, self::t('ask_name', $lang, ['item' => SiteLanguage::in($lang, fn () => SiteLanguage::pick($item->name, $item->name_en))]));
+    }
+
+    /** What she typed while asked for her name (or, at the confirmation, a corrected name). */
+    private function takeName(Conversation $conversation, string $lang, string $text): void
+    {
+        $name = self::cleanName($text);
+        if ($name === null) {
+            $this->remember($conversation, ['step' => 'name', 'at' => now()->toIso8601String()]);
+            $this->text($conversation, self::t('bad_name', $lang));
+
+            return;
+        }
+        $this->remember($conversation, ['step' => 'confirm', 'name' => $name, 'at' => now()->toIso8601String()]);
+        $this->buttons($conversation, self::t('confirm_name', $lang, ['name' => $name]), [
+            ['a:confirm', self::t('confirm', $lang)],
+            ['a:rename', self::t('rename', $lang)],
+        ]);
     }
 
     /**
-     * The website's sign-up page with this plan chosen and this chat's number (owner's decision, 2026-12-05): she writes
-     * her details and a discount code there and pays. The link carries a random token kept on the chat for a day, never
-     * the number; the same link again while it lasts. Sign-up closed or no online payment: the team takes the chat.
+     * «تأكيد»: she is registered from the chat — her number is this chat's, source whatsapp, WhatsApp service messages
+     * yes, marketing no (MemberService::create and its duplicate-number rule) — with a note the reception sees, then
+     * sent the payment page. A second tap (she is a member by then) sends the same page again.
+     *
+     * @param  array<string, mixed>  $state
      */
-    private function joinLink(Conversation $conversation, string $lang, MembershipPlan $plan): void
+    private function confirmName(Conversation $conversation, array $state, string $lang): void
     {
-        $tenant = $this->tenants->require();
-        if (! $tenant->setting('member_signup_enabled', true) || ! app(OnlinePaymentService::class)->available()) {
-            $this->remember($conversation, ['step' => null]);
-            $this->text($conversation, self::t('offline', $lang));
-            self::pause($conversation);
+        $ref = self::itemRef($state);
+        $item = $ref ? $this->item(...self::ref($ref)) : null;
+        $member = $conversation->member ?? $this->conversations->matchMember($conversation->phone);
+        if (! $item) {
+            $this->groups($conversation, $lang);
 
             return;
         }
-        $state = (array) ($conversation->assistant ?? []);
-        $live = isset($state['join_token'], $state['join_until']) && CarbonImmutable::parse($state['join_until'])->isFuture();
-        $token = $live ? (string) $state['join_token'] : Str::random(40);
-        $this->remember($conversation, ['step' => null, 'join_token' => $token,
-            'join_until' => $live ? $state['join_until'] : now()->addDay()->toIso8601String()]);
+        if ($member) {
+            $this->remember($conversation, ['step' => null]);
+            $this->sell($conversation, $lang, $member, $item);
 
-        $url = SiteLanguage::in($lang, fn () => route('site.join', ['club' => $tenant->slug, 'plan' => $plan->id, 'wa' => $token]));
-        $body = self::t('join', $lang, [
-            'plan' => SiteLanguage::in($lang, fn () => SiteLanguage::pick($plan->name, $plan->name_en)),
-            'amount' => Money::normalize(Money::add($plan->price, $plan->signup_fee)).' '.self::currency($lang),
-        ]);
-        $this->link($conversation, $body, self::t('join_button', $lang), $url);
+            return;
+        }
+        $name = self::waiting($state) === 'confirm' ? self::cleanName((string) ($state['name'] ?? '')) : null;
+        if ($name === null) {
+            $this->askName($conversation, $lang, $ref);
+
+            return;
+        }
+        $this->remember($conversation, ['step' => null]);
+        if (! $this->signupOpen($conversation, $lang) || $this->numberKnown($conversation, $lang)) {
+            return;
+        }
+
+        $itemName = $item->name;
+        try {
+            $member = DB::transaction(function () use ($conversation, $name, $lang, $itemName) {
+                $member = app(MemberService::class)->create([
+                    'full_name' => $name,
+                    'phone' => $conversation->phone,
+                    'source' => 'whatsapp',
+                    'whatsapp_opt_in' => true,
+                    'marketing_opt_in' => false,
+                    'message_language' => $lang,
+                ]);
+                $conversation->forceFill(['member_id' => $member->id])->save();
+                // The reception sees who she is and that nothing is paid yet (as a website sign-up paying at the desk).
+                MemberNote::create([
+                    'member_id' => $member->id, 'channel' => 'note', 'direction' => 'internal', 'follow_up_on' => today(),
+                    'body' => 'سجّلت عبر واتساب — بانتظار الدفع. اختارت «'.$itemName.'» وأُرسل لها رابط الدفع من المحادثة؛ يتفعّل تلقائيًا عند الدفع.',
+                ]);
+
+                return $member;
+            });
+        } catch (BusinessRuleException $e) {
+            $this->cannot($conversation, $lang, $e->getMessage());
+
+            return;
+        }
+        $conversation->setRelation('member', $member);
+        $this->sell($conversation, $lang, $member, $item);
     }
 
-    /** The chat a sign-up link was sent from, while its token lasts (the current club's chats only). */
+    private function sell(Conversation $conversation, string $lang, Member $member, MembershipPlan|PtPackage $item): void
+    {
+        if (! app(OnlinePaymentService::class)->available()) {
+            $this->offline($conversation, $lang);
+
+            return;
+        }
+        $item instanceof MembershipPlan ? $this->checkout($conversation, $lang, $member, $item) : $this->packageCheckout($conversation, $lang, $member, $item);
+    }
+
+    /**
+     * A plan's payment page (MembershipCheckouts): nothing is sold until it is paid. Her open page for the same plan is
+     * sent again rather than replaced — one Paymob may still take money on, or this chat's own from the last day — so a
+     * second tap makes no second invoice.
+     */
+    private function checkout(Conversation $conversation, string $lang, Member $member, MembershipPlan $plan): void
+    {
+        $renewal = Membership::where('member_id', $member->id)->whereNot('status', Membership::CANCELLED)->exists();
+        $kind = $renewal ? Membership::KIND_RENEWAL : Membership::KIND_NEW;
+        $open = MembershipCheckouts::openFor($member);
+        $reuse = $open && $open->membership_plan_id === $plan->id && $open->token && $open->invoice
+            && (MembershipCheckouts::mayTakeMoney($open)
+                || ($open->channel === 'whatsapp' && $open->kind === $kind && $open->created_at?->gt(now()->subHours(self::REUSE_HOURS))));
+        if ($reuse) {
+            $checkout = $open;
+        } else {
+            try {
+                $checkout = app(MembershipCheckouts::class)->open($member, $plan, $kind, 'whatsapp');
+            } catch (BusinessRuleException $e) {
+                $this->cannot($conversation, $lang, $e->getMessage());
+
+                return;
+            }
+        }
+        if ($checkout->status !== MembershipCheckout::OPEN || ! $checkout->token || ! $checkout->invoice) {
+            $this->menu($conversation, $lang);
+
+            return;
+        }
+        $url = route('site.checkout.show', ['club' => $this->tenants->require()->slug, 'token' => $checkout->token]);
+        $this->payLink($conversation, $lang, $member, $plan, $checkout->invoice->total, $url, $renewal);
+    }
+
+    /**
+     * A training or nutrition package: an invoice with the package pending on it (PtService::sell), paid on the club
+     * website's payment page; ActivatePaidItems activates it once paid in full, nothing before. Her unpaid invoice for
+     * the same package is sent again, never a second one.
+     */
+    private function packageCheckout(Conversation $conversation, string $lang, Member $member, PtPackage $package): void
+    {
+        $waiting = PtSubscription::with('invoice')->where('member_id', $member->id)->where('pt_package_id', $package->id)
+            ->where('status', PtSubscription::PENDING)->whereNotNull('invoice_id')->latest('id')->first();
+        $invoice = $waiting?->invoice?->isOpen() ? $waiting->invoice : null;
+        if (! $invoice) {
+            try {
+                $invoice = Invoice::findOrFail(app(PtService::class)->sell($member, $package, null, $member->branch_id)->invoice_id);
+            } catch (BusinessRuleException $e) {
+                $this->cannot($conversation, $lang, $e->getMessage());
+
+                return;
+            }
+        }
+        if (! $invoice->isOpen() || Money::isZero($invoice->balance())) {
+            $this->menu($conversation, $lang);
+
+            return;
+        }
+        $url = route('site.pay.show', ['club' => $this->tenants->require()->slug, 'token' => $invoice->public_token]);
+        $this->payLink($conversation, $lang, $member, $package, $invoice->balance(), $url, false);
+    }
+
+    private function payLink(Conversation $conversation, string $lang, Member $member, MembershipPlan|PtPackage $item, string $amount, string $url, bool $renewal): void
+    {
+        $body = self::t('pay', $lang, [
+            'name' => explode(' ', trim((string) $member->full_name))[0],
+            'plan' => SiteLanguage::in($lang, fn () => SiteLanguage::pick($item->name, $item->name_en)),
+            'amount' => self::amount($amount, $lang),
+        ]).($renewal ? "\n".self::t('renews', $lang) : '');
+        $this->link($conversation, $body, self::t('pay_button', $lang), $url);
+    }
+
+    /** Sign-up from the chat needs the club's sign-up open and online payment working; else the team takes the chat. */
+    private function signupOpen(Conversation $conversation, string $lang): bool
+    {
+        if ($this->tenants->require()->setting('member_signup_enabled', true) && app(OnlinePaymentService::class)->available()) {
+            return true;
+        }
+        $this->offline($conversation, $lang);
+
+        return false;
+    }
+
+    /**
+     * A number that is not one member's (several share it, or a deleted member's file has it) is not registered again
+     * (MemberService's duplicate-number rule): the team sorts it out.
+     */
+    private function numberKnown(Conversation $conversation, string $lang): bool
+    {
+        if (! Member::withTrashed()->whereIn('phone', Conversations::variants($conversation->phone))->exists()) {
+            return false;
+        }
+        $this->remember($conversation, ['step' => null]);
+        $this->text($conversation, self::t('known', $lang));
+        $this->waitForTeam($conversation);
+
+        return true;
+    }
+
+    private function offline(Conversation $conversation, string $lang): void
+    {
+        $this->remember($conversation, ['step' => null]);
+        $this->text($conversation, self::t('offline', $lang));
+        $this->waitForTeam($conversation);
+    }
+
+    private function cannot(Conversation $conversation, string $lang, string $why): void
+    {
+        $this->remember($conversation, ['step' => null]);
+        $this->text($conversation, self::t('cannot', $lang, ['why' => $why]));
+        $this->waitForTeam($conversation);
+    }
+
+    /** The chat a sign-up link was sent from (before 2026-12-11), while its token lasts (the current club's chats only). */
     public static function joinConversation(?string $token): ?Conversation
     {
         if ($token === null || preg_match('/^[A-Za-z0-9]{40}$/', $token) !== 1) {
@@ -294,45 +623,7 @@ final class WhatsAppAssistant
         $conversation->forceFill(['assistant' => array_merge((array) ($conversation->assistant ?? []), ['join_token' => null, 'join_until' => null])])->save();
     }
 
-    /** The plan's payment link: nothing is sold until it is paid (MembershipCheckouts). */
-    private function checkout(Conversation $conversation, string $lang, Member $member, MembershipPlan $plan): void
-    {
-        $this->remember($conversation, ['step' => null]);
-        if (! app(OnlinePaymentService::class)->available()) {
-            $this->text($conversation, self::t('offline', $lang));
-            self::pause($conversation);
-
-            return;
-        }
-        $renewal = Membership::where('member_id', $member->id)->whereNot('status', Membership::CANCELLED)->exists();
-        // Her page for this plan may still take money (back from Paymob, or with a discount code applied there): that
-        // page again, not a refusal for opening another.
-        $open = MembershipCheckouts::openFor($member);
-        if ($open && $open->membership_plan_id === $plan->id && $open->token && MembershipCheckouts::mayTakeMoney($open)) {
-            $checkout = $open;
-        } else {
-            try {
-                $checkout = app(MembershipCheckouts::class)->open($member, $plan, $renewal ? Membership::KIND_RENEWAL : Membership::KIND_NEW, 'whatsapp');
-            } catch (BusinessRuleException $e) {
-                $this->text($conversation, self::t('cannot', $lang, ['why' => $e->getMessage()]));
-                self::pause($conversation);
-
-                return;
-            }
-        }
-        if ($checkout->status !== MembershipCheckout::OPEN || ! $checkout->token || ! $checkout->invoice) {
-            $this->menu($conversation, $lang);
-
-            return;
-        }
-        $url = route('site.checkout.show', ['club' => $this->tenants->require()->slug, 'token' => $checkout->token]);
-        $body = self::t('pay', $lang, [
-            'name' => explode(' ', trim((string) $member->full_name))[0],
-            'plan' => SiteLanguage::in($lang, fn () => SiteLanguage::pick($plan->name, $plan->name_en)),
-            'amount' => Money::normalize($checkout->invoice->total).' '.self::currency($lang),
-        ]).($renewal ? "\n".self::t('renews', $lang) : '');
-        $this->link($conversation, $body, self::t('pay_button', $lang), $url);
-    }
+    /* ---------- the club's details and the team ---------- */
 
     private function schedule(Conversation $conversation, string $lang): void
     {
@@ -371,9 +662,151 @@ final class WhatsAppAssistant
     private function human(Conversation $conversation, string $lang): void
     {
         $this->text($conversation, self::t('human_ok', $lang));
+        $this->waitForTeam($conversation);
+    }
+
+    /** The assistant steps back and the chat waits in the inbox, unread again so it is seen. */
+    private function waitForTeam(Conversation $conversation): void
+    {
         self::pause($conversation);
-        // Waiting for a person in the inbox: unread again, so it is seen.
         $conversation->forceFill(['unread_count' => max(1, (int) $conversation->unread_count), 'status' => Conversation::OPEN])->save();
+    }
+
+    /* ---------- helpers ---------- */
+
+    /** A plan or package still on sale (as the website lists it), by kind ('plan' | 'pkg') and id. */
+    private function item(string $kind, int $id): MembershipPlan|PtPackage|null
+    {
+        return match ($kind) {
+            'plan' => MembershipPlan::public()->find($id),
+            'pkg' => PtPackage::where('is_active', true)->where('is_public', true)->find($id),
+            default => null,
+        };
+    }
+
+    /** @return array{0: string, 1: int} kind and id from «plan:5» / «pkg:3» */
+    private static function ref(string $ref): array
+    {
+        [$kind, $id] = array_pad(explode(':', $ref, 2), 2, '0');
+
+        return [$kind, (int) $id];
+    }
+
+    /** @return array{0: string, 1: int} a group's key and page from «regular» / «training:2» */
+    private static function page(string $arg): array
+    {
+        [$key, $page] = array_pad(explode(':', $arg, 2), 2, '1');
+
+        return [$key, max(1, (int) $page)];
+    }
+
+    private static function groupOf(MembershipPlan|PtPackage $item): string
+    {
+        return $item instanceof PtPackage
+            ? SiteCatalogue::packageGroup($item)
+            : (isset(MembershipPlan::CATEGORIES[$item->category]) ? $item->category : 'regular');
+    }
+
+    /**
+     * The step the assistant waits in ('name' or 'confirm'), while it is fresh, or null.
+     *
+     * @param  array<string, mixed>  $state
+     */
+    private static function waiting(array $state): ?string
+    {
+        $step = $state['step'] ?? null;
+        if (! in_array($step, ['name', 'confirm'], true) || ! isset($state['at'])) {
+            return null;
+        }
+        if (self::itemRef($state) === null) {
+            return null;
+        }
+
+        return CarbonImmutable::parse($state['at'])->gt(now()->subMinutes(self::STEP_MINUTES)) ? $step : null;
+    }
+
+    /**
+     * What she is buying («plan:5» / «pkg:3»): a chat asked for her name before 2026-12-11 kept only the plan's id.
+     *
+     * @param  array<string, mixed>  $state
+     */
+    private static function itemRef(array $state): ?string
+    {
+        if (filled($state['item'] ?? null)) {
+            return (string) $state['item'];
+        }
+
+        return filled($state['plan'] ?? null) ? 'plan:'.(int) $state['plan'] : null;
+    }
+
+    /**
+     * A full name as she typed it, spaces tidied: 2 to 80 characters, Arabic or Latin letters and single spaces only
+     * (Arabic diacritics allowed). Null when it is not one.
+     */
+    public static function cleanName(string $text): ?string
+    {
+        $name = trim((string) preg_replace('/\s+/u', ' ', $text));
+        $length = mb_strlen($name);
+        if ($length < 2 || $length > 80) {
+            return null;
+        }
+        $letter = '[\x{0620}-\x{064A}\x{064B}-\x{065F}\x{0670}\x{0671}-\x{06D3}\x{06FA}-\x{06FC}A-Za-z]';
+
+        return preg_match('/^'.$letter.'+(?: '.$letter.'+)*$/u', $name) === 1 && preg_match('/[\x{0620}-\x{064A}\x{0671}-\x{06D3}A-Za-z].*[\x{0620}-\x{064A}\x{0671}-\x{06D3}A-Za-z]/u', $name) === 1
+            ? $name : null;
+    }
+
+    private static function normalize(string $text): string
+    {
+        $text = mb_strtolower($text);
+        $text = (string) preg_replace('/[\x{064B}-\x{065F}\x{0670}\x{0640}]/u', '', $text); // diacritics, tatweel
+        $text = strtr($text, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه', 'ى' => 'ي']);
+        $text = (string) preg_replace('/[\p{P}\p{S}\x{200B}-\x{200F}\x{FE0F}]+/u', ' ', $text);
+
+        return trim((string) preg_replace('/\s+/u', ' ', $text));
+    }
+
+    /** A package's facts, as its website card has them: sessions, minutes, length. @return list<string> */
+    private static function packageFacts(PtPackage $p, string $lang): array
+    {
+        $nutrition = SiteCatalogue::packageGroup($p) === 'nutrition';
+        $sessions = (int) $p->sessions_count;
+        $duration = SiteCatalogue::packageDuration($p);
+
+        return array_values(array_filter([
+            $sessions > 0 ? ($nutrition ? self::t('follow_ups', $lang).' ' : '').self::sessions($sessions, $lang) : self::t('no_sessions', $lang),
+            ! $nutrition && $sessions > 0 && (int) $p->session_minutes > 0 ? self::t('minutes', $lang, ['count' => (string) (int) $p->session_minutes]) : null,
+            $duration ? ($nutrition ? self::t('follow_length', $lang) : self::t('validity', $lang)).' '.$duration : null,
+        ]));
+    }
+
+    /** A package's row under its name: its sessions and length, in short. */
+    private static function packageSummary(PtPackage $p, string $lang): string
+    {
+        $sessions = (int) $p->sessions_count;
+
+        return implode(' · ', array_filter([$sessions > 0 ? self::sessions($sessions, $lang) : null, SiteCatalogue::packageDuration($p)])) ?: self::t('no_sessions', $lang);
+    }
+
+    /** «جلسة واحدة»، «جلستان»، «3 جلسات»، «12 جلسة» — "1 session", "8 sessions" (as the website's cards). */
+    private static function sessions(int $n, string $lang): string
+    {
+        if ($lang === 'en') {
+            return $n === 1 ? '1 session' : $n.' sessions';
+        }
+
+        return match (true) {
+            $n === 1 => 'جلسة واحدة',
+            $n === 2 => 'جلستان',
+            $n <= 10 => $n.' جلسات',
+            default => $n.' جلسة',
+        };
+    }
+
+    /** An amount as the system writes it: three decimals and the currency. */
+    private static function amount(string|int|float|null $value, string $lang): string
+    {
+        return Money::normalize($value ?? 0).' '.self::currency($lang);
     }
 
     /* ---------- messages ---------- */
@@ -389,7 +822,7 @@ final class WhatsAppAssistant
         $this->whatsapp->replyInteractive($conversation, [
             'type' => 'button',
             'body' => ['text' => Str::limit($body, 1024, '')],
-            'action' => ['buttons' => array_map(fn ($b) => ['type' => 'reply', 'reply' => ['id' => $b[0], 'title' => Str::limit($b[1], 20, '')]], array_slice($buttons, 0, 3))],
+            'action' => ['buttons' => array_map(fn ($b) => ['type' => 'reply', 'reply' => ['id' => $b[0], 'title' => self::fit($b[1], 20)]], array_slice($buttons, 0, 3))],
         ], $body."\n".implode(' | ', array_column($buttons, 1)));
     }
 
@@ -399,9 +832,11 @@ final class WhatsAppAssistant
         $this->whatsapp->replyInteractive($conversation, [
             'type' => 'list',
             'body' => ['text' => Str::limit($body, 1024, '')],
-            'action' => ['button' => Str::limit($button, 20, ''), 'sections' => [['title' => Str::limit($button, 24, ''), 'rows' => array_map(fn ($r) => array_filter([
-                'id' => $r[0], 'title' => Str::limit($r[1], 24, ''), 'description' => $r[2] !== null ? Str::limit($r[2], 72, '') : null,
-            ], fn ($v) => $v !== null), array_slice($rows, 0, 10))]]],
+            'action' => ['button' => self::fit($button, 20), 'sections' => [['title' => self::fit($button, 24), 'rows' => array_map(fn ($r) => array_filter([
+                // A title cut to fit keeps all of it in the row's description.
+                'id' => $r[0], 'title' => self::fit($r[1], 24),
+                'description' => ($d = implode(' — ', array_filter([mb_strlen($r[1]) > 24 ? $r[1] : null, $r[2] ?? null], fn ($v) => filled($v)))) !== '' ? Str::limit($d, 72, '') : null,
+            ], fn ($v) => $v !== null), array_slice($rows, 0, self::LIST_ROWS))]]],
         ], $body."\n".implode("\n", array_map(fn ($r) => '• '.$r[1], $rows)));
     }
 
@@ -410,8 +845,20 @@ final class WhatsAppAssistant
         $this->whatsapp->replyInteractive($conversation, [
             'type' => 'cta_url',
             'body' => ['text' => Str::limit($body, 1024, '')],
-            'action' => ['name' => 'cta_url', 'parameters' => ['display_text' => Str::limit($label, 20, ''), 'url' => $url]],
+            'action' => ['name' => 'cta_url', 'parameters' => ['display_text' => self::fit($label, 20), 'url' => $url]],
         ], $body."\n🔗 ".$label.': '.$url);
+    }
+
+    /** A title within WhatsApp's limit, cut at a word where it can be («اشتراكات اللياقة والأجهزة» → «اشتراكات اللياقة»). */
+    private static function fit(string $text, int $max): string
+    {
+        if (mb_strlen($text) <= $max) {
+            return $text;
+        }
+        $cut = mb_substr($text, 0, $max);
+        $space = mb_strrpos($cut, ' ');
+
+        return rtrim($space !== false && $space >= (int) ($max / 2) ? mb_substr($cut, 0, $space) : $cut);
     }
 
     /** @param array<string, mixed> $values */
