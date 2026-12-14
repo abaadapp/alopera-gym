@@ -7,6 +7,7 @@ use App\Core\Support\SubmittedOnce;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Gym\Models\TeamNote;
+use App\Modules\Gym\Services\TeamNoteEditor;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,14 +23,19 @@ use Inertia\Response;
  *   GET    /note             the board (notes.view)
  *   GET    /note/feed?v=     every note, or {changed: false} while the version the page holds is still current
  *   POST   /note             add a problem (notes.view; 30 a minute a person; a repeated client_key adds nothing)
- *   PATCH  /note/{note}      change the text and/or the status (notes.manage)
+ *   PATCH  /note/{note}      change the text and/or the status (notes.view, owner's decision 2026-12-13), from the
+ *                            revision the page holds: an older one gets 409 and the latest row (TeamNoteEditor)
  *   DELETE /note/{note}      delete it for good (notes.manage)
  *
- * The author is shown to notes.manage only: the board itself shows the problem and its status, nothing else. A problem
- * added from the public link (PublicTeamNoteController) has no author: managers see where it came from instead.
+ * Who added a problem and who changed it last are shown to notes.manage only: the board itself shows the problem and its
+ * status, nothing else. A problem added or changed from the public link (PublicTeamNoteController) has no name: managers
+ * see that it came from the public link instead.
  */
 class TeamNoteController extends Controller
 {
+    /** The names a manager sees under a problem: who added it, who set its status, who changed it last. */
+    private const NAMES = ['author:id,name', 'statusChanger:id,name', 'changer:id,name'];
+
     public function __construct(private readonly AuditLogger $audit) {}
 
     public function index(Request $request): Response
@@ -73,50 +79,29 @@ class TeamNoteController extends Controller
         });
 
         // The same submission sent again (a double tap, a retried request) gets the note it already added.
-        $note = TeamNote::with(['author:id,name', 'statusChanger:id,name'])->findOrFail($id);
+        $note = TeamNote::with(self::NAMES)->findOrFail($id);
 
         return response()->json(['note' => $this->present($note, $user)], $created ? 201 : 200);
     }
 
-    public function update(Request $request, TeamNote $note): JsonResponse
+    public function update(Request $request, TeamNote $note, TeamNoteEditor $editor): JsonResponse
     {
         $data = $request->validate([
             'body' => ['sometimes', 'required', 'string', 'max:'.TeamNote::MAX_LENGTH],
             'status' => ['sometimes', 'required', 'string', Rule::in(array_keys(TeamNote::STATUSES))],
+            'revision' => ['required', 'integer', 'min:1'],
         ], $this->messages());
-        if ($data === []) {
+        if (! isset($data['body']) && ! isset($data['status'])) {
             throw ValidationException::withMessages(['body' => 'لا يوجد ما يُحفظ.']);
         }
 
         $user = $request->user();
-        $note = DB::transaction(function () use ($note, $data, $user) {
-            $note = TeamNote::whereKey($note->id)->lockForUpdate()->firstOrFail();
-            $before = ['body' => $note->body, 'status' => $note->status];
+        $result = $editor->change($note, $data, (int) $data['revision'], $user);
+        $row = $this->present($result['note']->load(self::NAMES), $user);
 
-            if (isset($data['body']) && $data['body'] !== $note->body) {
-                $note->body = $data['body'];
-            }
-            if (isset($data['status']) && $data['status'] !== $note->status) {
-                $note->status = $data['status'];
-                $note->status_changed_by = $user->id;
-                $note->status_changed_at = now();
-            }
-            if (! $note->isDirty()) {
-                return $note;
-            }
-            $note->save();
-
-            if ($note->body !== $before['body']) {
-                $this->audit->log('notes.updated', $note, ['section' => $note->section], ['body' => $before['body']], ['body' => $note->body]);
-            }
-            if ($note->status !== $before['status']) {
-                $this->audit->log('notes.status', $note, ['section' => $note->section], ['status' => $before['status']], ['status' => $note->status]);
-            }
-
-            return $note;
-        });
-
-        return response()->json(['note' => $this->present($note->load(['author:id,name', 'statusChanger:id,name']), $user)]);
+        return $result['stale']
+            ? response()->json(['message' => TeamNoteEditor::STALE_MESSAGE, 'note' => $row], 409)
+            : response()->json(['note' => $row]);
     }
 
     public function destroy(TeamNote $note): JsonResponse
@@ -134,7 +119,7 @@ class TeamNoteController extends Controller
     {
         $query = TeamNote::query()->orderBy('id');
         if ($user->hasPermission('notes.manage')) {
-            $query->with(['author:id,name', 'statusChanger:id,name']);
+            $query->with(self::NAMES);
         }
 
         return $query->get()->map(fn (TeamNote $note) => $this->present($note, $user))->all();
@@ -148,12 +133,16 @@ class TeamNoteController extends Controller
             'section' => $note->section,
             'body' => $note->body,
             'status' => $note->status,
+            'revision' => $note->revision,
             'created_at' => $note->created_at?->toIso8601String(),
         ];
         if ($user->hasPermission('notes.manage')) {
             $row['author'] = $note->author?->name;
             $row['source'] = $note->source;
             $row['status_by'] = $note->status === TeamNote::NEW ? null : $note->statusChanger?->name;
+            // The last change: a staff member's name, or the public link (no name), or nothing yet.
+            $row['last_source'] = $note->changed_source;
+            $row['last_by'] = $note->changed_source === TeamNote::FROM_PANEL ? $note->changer?->name : null;
         }
 
         return $row;
@@ -170,6 +159,9 @@ class TeamNoteController extends Controller
             'section.in' => 'القسم غير معروف: الإداري العام أو الاستقبال أو التغذية أو التدريب.',
             'status.required' => 'اختاري الحالة.',
             'status.in' => 'الحالة غير معروفة: جديدة أو قيد العمل أو تم الحل أو مؤجلة.',
+            'revision.required' => 'أعيدي تحميل الصفحة ثم حاولي مرة أخرى.',
+            'revision.integer' => 'أعيدي تحميل الصفحة ثم حاولي مرة أخرى.',
+            'revision.min' => 'أعيدي تحميل الصفحة ثم حاولي مرة أخرى.',
         ];
     }
 }

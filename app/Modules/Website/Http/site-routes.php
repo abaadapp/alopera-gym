@@ -24,12 +24,14 @@ Route::get('/privacy', [SiteController::class, 'privacy'])->name('site.privacy')
 Route::get('/terms', [SiteController::class, 'terms'])->name('site.terms');
 Route::get('/sitemap.xml', [SiteController::class, 'sitemap'])->name('site.sitemap');
 
-// «ملاحظات الفريق» open to anyone with the link (owner's decision, 2026-12-12): view and add only; not indexed, not in the
-// sitemap; adding 10 a minute and 100 a day per address, the feed 120 a minute (PublicTeamNoteController).
+// «ملاحظات الفريق» open to anyone with the link (owner's decisions, 2026-12-12 and 2026-12-13): view, add, edit a text and
+// change a status, never delete; not indexed, not in the sitemap; per address, adding 10 a minute and 100 a day, changing
+// 30 a minute and 300 a day, the feed 120 a minute (PublicTeamNoteController).
 Route::prefix('note')->name('site.team-notes.')->middleware(PrivateLinkPage::class)->group(function () {
     Route::get('/', [PublicTeamNoteController::class, 'index'])->middleware('throttle:notes-public-feed')->name('index');
     Route::get('/feed', [PublicTeamNoteController::class, 'feed'])->middleware('throttle:notes-public-feed')->name('feed');
     Route::post('/', [PublicTeamNoteController::class, 'store'])->middleware('throttle:notes-public')->name('store');
+    Route::patch('/{note}', [PublicTeamNoteController::class, 'update'])->whereNumber('note')->middleware('throttle:notes-public-edit')->name('update');
 });
 
 // Shop: the products the club shows on its website; orders land in the panel (sales module).
