@@ -82,7 +82,8 @@ final class PtService
             $subscription = PtSubscription::create([
                 'member_id' => $member->id,
                 'pt_package_id' => $package->id,
-                'trainer_id' => $trainer?->id ?? ($gift ? ($terms['trainer_id'] ?? null) : null) ?? $package->trainer_id,
+                // No coach chosen, none on the gift or the package: the fair share (FairAssignment).
+                'trainer_id' => $trainer?->id ?? ($gift ? ($terms['trainer_id'] ?? null) : null) ?? $package->trainer_id ?? FairAssignment::pick($package)?->id,
                 'status' => PtSubscription::PENDING,
                 'sessions_total' => $sessions,
                 'price' => $price,
