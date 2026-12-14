@@ -15,8 +15,8 @@ use Tests\TestCase;
 
 /**
  * «ملاحظات الفريق» open to anyone with the link (the owner's decision, 2026-12-12, "fully open"): on the website's domain
- * https://aloperagym.om/note shows the board without a sign-in, and anyone adds a problem. Nothing else: no edit, no
- * status change, no delete, and nothing about who added what. The panel's board (https://app.aloperagym.om/note) stays
+ * https://aloperagym.om/note shows the board without a sign-in; anyone adds a problem, edits a problem's text and changes
+ * its status (owner's decision, 2026-12-13). Never a delete, and nothing about who added or changed what. The panel's board (https://app.aloperagym.om/note) stays
  * as it was for signed-in staff; a guest there is sent to the public board.
  */
 class TeamNotesPublicTest extends TestCase
@@ -62,13 +62,14 @@ class TeamNotesPublicTest extends TestCase
                 ->has('sections', 4)
                 ->has('statuses', 4)
                 ->has('notes', 1)
-                ->where('notes.0', fn ($n) => collect($n)->keys()->sort()->values()->all() === ['body', 'id', 'section', 'status'])
+                ->where('notes.0', fn ($n) => collect($n)->keys()->sort()->values()->all() === ['body', 'id', 'revision', 'section', 'status'])
                 ->where('notes.0.body', 'جهاز الجري معطل')
                 ->where('notes.0.status', 'in_progress')
                 ->where('maxLength', 1000)
                 ->where('minLength', 3)
                 ->where('urls.feed', self::SITE.'/note/feed')
                 ->where('urls.store', self::SITE.'/note')
+                ->where('urls.update', self::SITE.'/note/__id__')
                 // The discreet link for the managers: the panel's board, through the sign-in.
                 ->where('panelUrl', self::PANEL.'/note?login=1'));
 
@@ -84,7 +85,7 @@ class TeamNotesPublicTest extends TestCase
         $note = $this->add(['section' => 'nutrition', 'body' => '  الميزان يحتاج معايرة  '], '203.0.113.7')
             ->assertCreated()->json('note');
 
-        $this->assertSame(['body', 'id', 'section', 'status'], collect($note)->keys()->sort()->values()->all());
+        $this->assertSame(['body', 'id', 'revision', 'section', 'status'], collect($note)->keys()->sort()->values()->all());
         $this->assertSame('الميزان يحتاج معايرة', $note['body']);
         $this->assertSame('new', $note['status']);
 
@@ -129,24 +130,166 @@ class TeamNotesPublicTest extends TestCase
         $this->add(['client_key' => 'not a key!'])->assertUnprocessable();
     }
 
-    public function test_a_guest_cannot_edit_change_a_status_or_delete(): void
+    private function change(TeamNote|int $note, array $data, string $ip = '127.0.0.1'): TestResponse
+    {
+        $id = $note instanceof TeamNote ? $note->id : $note;
+
+        return $this->withServerVariables(['REMOTE_ADDR' => $ip])->patchJson(self::SITE.'/note/'.$id, $data);
+    }
+
+    public function test_a_guest_edits_the_text_and_changes_the_status(): void
+    {
+        $club = $this->split();
+        $reception = $this->staff($club, SystemRoles::RECEPTION);
+        $note = $this->note($club, ['created_by' => $reception->id]);
+
+        $edited = $this->change($note, ['body' => '  المكيّف في الصالة الثانية لا يعمل  ', 'revision' => 1], '203.0.113.9')->assertOk()->json('note');
+        $this->assertSame(['body', 'id', 'revision', 'section', 'status'], collect($edited)->keys()->sort()->values()->all());
+        $this->assertSame('المكيّف في الصالة الثانية لا يعمل', $edited['body']);
+        $this->assertSame(2, $edited['revision']);
+
+        $this->change($note, ['status' => 'in_progress', 'revision' => 2], '203.0.113.9')->assertOk()
+            ->assertJsonPath('note.status', 'in_progress')->assertJsonPath('note.revision', 3);
+
+        $this->asTenant($club, function () use ($note, $reception) {
+            $fresh = $note->fresh();
+            $this->assertSame('in_progress', $fresh->status);
+            $this->assertSame('المكيّف في الصالة الثانية لا يعمل', $fresh->body);
+            // The author stays who she was; the last change is the public link's, kept with a hash of the address.
+            $this->assertSame($reception->id, $fresh->created_by);
+            $this->assertSame('panel', $fresh->source);
+            $this->assertNull($fresh->changed_by);
+            $this->assertNull($fresh->status_changed_by);
+            $this->assertNotNull($fresh->status_changed_at);
+            $this->assertSame('public', $fresh->changed_source);
+            $this->assertSame(TeamNote::hashAddress('203.0.113.9'), $fresh->changed_ip_hash);
+            $this->assertArrayNotHasKey('changed_ip_hash', $fresh->toArray());
+        });
+
+        $updated = DB::table('audit_logs')->where(['tenant_id' => $club->id, 'event' => 'notes.updated', 'subject_id' => $note->id])->first();
+        $this->assertNull($updated->actor_id);
+        $this->assertSame('public', json_decode($updated->properties, true)['source']);
+        $this->assertSame(['body' => 'مشكلة'], json_decode($updated->old_values, true));
+        $this->assertSame(['body' => 'المكيّف في الصالة الثانية لا يعمل'], json_decode($updated->new_values, true));
+        $status = DB::table('audit_logs')->where(['tenant_id' => $club->id, 'event' => 'notes.status', 'subject_id' => $note->id])->first();
+        $this->assertSame('public', json_decode($status->properties, true)['source']);
+        $this->assertSame(['status' => 'new'], json_decode($status->old_values, true));
+        $this->assertSame(['status' => 'in_progress'], json_decode($status->new_values, true));
+    }
+
+    public function test_a_guest_still_cannot_delete(): void
     {
         $club = $this->split();
         $note = $this->note($club);
 
-        foreach (['patchJson', 'putJson', 'deleteJson'] as $method) {
-            $status = $this->{$method}(self::SITE.'/note/'.$note->id, ['status' => 'solved', 'body' => 'غيّرتها'])->status();
-            $this->assertContains($status, [404, 405], $method);
-        }
+        $this->assertContains($this->deleteJson(self::SITE.'/note/'.$note->id)->status(), [404, 405]);
+        $this->assertContains($this->putJson(self::SITE.'/note/'.$note->id, ['body' => 'غيّرتها', 'revision' => 1])->status(), [404, 405]);
         // The panel's own routes, as a guest: not signed in.
-        $this->patchJson(self::PANEL.'/note/'.$note->id, ['status' => 'solved'])->assertUnauthorized();
+        $this->patchJson(self::PANEL.'/note/'.$note->id, ['status' => 'solved', 'revision' => 1])->assertUnauthorized();
         $this->deleteJson(self::PANEL.'/note/'.$note->id)->assertUnauthorized();
+
+        $this->asTenant($club, fn () => $this->assertSame('مشكلة', $note->fresh()->body));
+    }
+
+    public function test_what_a_guest_sends_beyond_the_text_the_status_and_the_revision_is_ignored(): void
+    {
+        $club = $this->split();
+        $owner = $this->owner($club);
+        $note = $this->note($club);
+
+        $this->change($note, ['body' => 'نص جديد', 'revision' => 1, 'section' => 'training', 'created_by' => $owner->id, 'changed_by' => $owner->id, 'source' => 'public', 'tenant_id' => 999])->assertOk();
 
         $this->asTenant($club, function () use ($note) {
             $fresh = $note->fresh();
-            $this->assertSame(TeamNote::NEW, $fresh->status);
-            $this->assertSame('مشكلة', $fresh->body);
+            $this->assertSame(['admin', 'نص جديد', null, null, 'panel'], [$fresh->section, $fresh->body, $fresh->created_by, $fresh->changed_by, $fresh->source]);
         });
+    }
+
+    public function test_a_change_from_an_older_copy_is_refused_and_the_latest_row_given_back(): void
+    {
+        $club = $this->split();
+        $note = $this->note($club);
+
+        // Two phones opened the board at revision 1; the first saves.
+        $this->change($note, ['status' => 'solved', 'revision' => 1], '198.51.100.1')->assertOk();
+
+        $stale = $this->change($note, ['body' => 'نص من الهاتف الثاني', 'revision' => 1], '198.51.100.2')->assertStatus(409)->json();
+        $this->assertStringContainsString('قبل قليل', $stale['message']);
+        $this->assertSame(['body' => 'مشكلة', 'id' => $note->id, 'revision' => 2, 'section' => 'admin', 'status' => 'solved'], collect($stale['note'])->sortKeys()->all());
+        $this->change($note, ['status' => 'postponed', 'revision' => 1], '198.51.100.2')->assertStatus(409);
+        $this->asTenant($club, fn () => $this->assertSame([TeamNote::SOLVED, 'مشكلة', 2], [$note->fresh()->status, $note->fresh()->body, $note->fresh()->revision]));
+
+        // The same status the first phone set: nothing to refuse.
+        $this->change($note, ['status' => 'solved', 'revision' => 1], '198.51.100.2')->assertOk()->assertJsonPath('note.revision', 2);
+        // From the latest copy, it goes through.
+        $this->change($note, ['body' => 'نص من الهاتف الثاني', 'revision' => 2], '198.51.100.2')->assertOk()->assertJsonPath('note.revision', 3);
+        $this->change($note, ['status' => 'new'], '198.51.100.2')->assertUnprocessable()->assertJsonValidationErrors(['revision']);
+    }
+
+    public function test_a_public_change_is_validated_and_kept_as_plain_text(): void
+    {
+        $club = $this->split();
+        $note = $this->note($club);
+
+        $this->change($note, ['body' => '  اب  ', 'revision' => 1])->assertUnprocessable()->assertJsonValidationErrors(['body' => '3']);
+        $this->change($note, ['body' => '   ', 'revision' => 1])->assertUnprocessable()->assertJsonValidationErrors(['body']);
+        $this->change($note, ['body' => str_repeat('ب', 1001), 'revision' => 1])->assertUnprocessable()->assertJsonValidationErrors(['body' => '1000']);
+        $this->change($note, ['body' => ['مصفوفة'], 'revision' => 1])->assertUnprocessable()->assertJsonValidationErrors(['body']);
+        $this->change($note, ['status' => 'closed', 'revision' => 1])->assertUnprocessable()->assertJsonValidationErrors(['status' => 'الحالة']);
+        $this->change($note, ['revision' => 1])->assertUnprocessable();
+        // The hidden field a person never fills.
+        $this->change($note, ['status' => 'solved', 'revision' => 1, 'website' => 'http://spam.example'])->assertUnprocessable();
+        $this->asTenant($club, fn () => $this->assertSame([1, TeamNote::NEW], [$note->fresh()->revision, $note->fresh()->status]));
+
+        $html = $this->change($note, ['body' => "<b>عريض</b> <script>alert(1)</script>\u{0007}", 'revision' => 1, 'website' => ''])->assertOk()->json('note.body');
+        $this->assertSame('<b>عريض</b> <script>alert(1)</script>', $html);
+    }
+
+    public function test_public_changes_are_limited_per_address_apart_from_adding(): void
+    {
+        $club = $this->split();
+        $note = $this->note($club);
+        $revision = 1;
+        $flip = function (string $ip) use ($note, &$revision): TestResponse {
+            $status = $revision % 2 === 1 ? 'in_progress' : 'new';
+            $response = $this->change($note, ['status' => $status, 'revision' => $revision], $ip);
+            if ($response->status() === 200) {
+                $revision = $response->json('note.revision');
+            }
+
+            return $response;
+        };
+
+        for ($i = 1; $i <= 30; $i++) {
+            $flip('198.51.100.1')->assertOk();
+        }
+        $flip('198.51.100.1')->assertStatus(429);
+        $flip('198.51.100.2')->assertOk();
+        // Adding has its own counter.
+        $this->add(['body' => 'إضافة بعد التعديلات'], '198.51.100.1')->assertCreated();
+
+        // Three hundred a day from one address, however slowly.
+        for ($minute = 1; $minute <= 9; $minute++) {
+            $this->travel(61)->seconds();
+            for ($i = 1; $i <= 30; $i++) {
+                $flip('198.51.100.1')->assertOk();
+            }
+        }
+        $this->travel(61)->seconds();
+        $flip('198.51.100.1')->assertStatus(429);
+        $this->asTenant($club, fn () => $this->assertSame(302, $note->fresh()->revision));
+    }
+
+    public function test_another_clubs_note_cannot_be_changed_from_this_clubs_website(): void
+    {
+        $club = $this->split();
+        $other = $this->club('Other');
+        $theirs = $this->note($other, ['body' => 'سرّ النادي الآخر']);
+
+        $this->change($theirs, ['body' => 'من موقع نادٍ آخر', 'revision' => 1])->assertNotFound();
+        $this->patchJson('/c/'.$club->slug.'/note/'.$theirs->id, ['status' => 'solved', 'revision' => 1])->assertNotFound();
+
+        $this->asTenant($other, fn () => $this->assertSame(['سرّ النادي الآخر', TeamNote::NEW, 1], [$theirs->fresh()->body, $theirs->fresh()->status, $theirs->fresh()->revision]));
     }
 
     public function test_the_public_feed_shows_no_author_and_says_nothing_changed_until_something_did(): void
@@ -161,7 +304,7 @@ class TeamNotesPublicTest extends TestCase
             ->assertHeader('X-Robots-Tag', 'noindex, nofollow')
             ->assertDontSee('سارة الاستقبال')->assertDontSee('منى المديرة')
             ->assertJsonPath('changed', true)->json();
-        $this->assertSame([['id' => $note->id, 'section' => 'admin', 'body' => 'مشكلة', 'status' => 'solved']], $first['notes']);
+        $this->assertSame([['id' => $note->id, 'section' => 'admin', 'body' => 'مشكلة', 'status' => 'solved', 'revision' => 2]], $first['notes']);
         $this->assertSame(['changed', 'notes', 'v'], collect($first)->keys()->sort()->values()->all());
 
         $this->getJson(self::SITE.'/note/feed?v='.urlencode($first['v']))->assertOk()->assertExactJson(['v' => $first['v'], 'changed' => false]);
@@ -285,9 +428,16 @@ class TeamNotesPublicTest extends TestCase
         $this->assertArrayNotHasKey('author', $forReception);
         $this->assertArrayNotHasKey('source', $forReception);
 
-        // And managers still change its status there.
-        $this->actingAs($owner)->patchJson(self::PANEL.'/note/'.$id, ['status' => 'solved'])->assertOk()->assertJsonPath('note.status', 'solved');
-        $this->getJson(self::SITE.'/note/feed')->assertJsonPath('notes.0.status', 'solved');
+        // A guest changes it: the managers see that the last change came from the public link, and nobody else does.
+        $this->change($id, ['status' => 'in_progress', 'revision' => 1])->assertOk();
+        $row = collect($this->actingAs($owner)->getJson(self::PANEL.'/note/feed')->json('notes'))->firstWhere('id', $id);
+        $this->assertSame('public', $row['last_source']);
+        $this->assertNull($row['last_by']);
+        $this->assertArrayNotHasKey('last_source', collect($this->actingAs($reception)->getJson(self::PANEL.'/note/feed')->json('notes'))->firstWhere('id', $id));
+
+        // And reception (no notes.manage) changes its status there too; the public board shows it.
+        $this->actingAs($reception)->patchJson(self::PANEL.'/note/'.$id, ['status' => 'solved', 'revision' => 2])->assertOk()->assertJsonPath('note.status', 'solved');
+        $this->getJson(self::SITE.'/note/feed')->assertJsonPath('notes.0.status', 'solved')->assertJsonPath('notes.0.revision', 3);
     }
 
     public function test_the_panel_board_is_unchanged_for_signed_in_staff(): void
@@ -313,7 +463,7 @@ class TeamNotesPublicTest extends TestCase
 
         $this->get(self::PANEL.'/note')->assertStatus(302)->assertRedirect(self::SITE.'/note');
 
-        // The managers' link («للإدارة: تغيير الحالات»): through the sign-in, then back to the panel's board.
+        // The managers' link («للإدارة: تسجيل الدخول»): through the sign-in, then back to the panel's board.
         $this->get(self::PANEL.'/note?login=1')->assertRedirect(self::PANEL.'/login');
         $this->post(self::PANEL.'/login', ['email' => $reception->email, 'password' => 'password'])->assertRedirect(self::PANEL.'/note');
         $this->get(self::PANEL.'/note')->assertOk()->assertInertia(fn (Assert $page) => $page->component('Gym/Notes'));

@@ -9,9 +9,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * A problem on «ملاحظات الفريق» (/note, owner's request 2026-12-12): one line of text in one of four sections, and its
- * status. Every staff role adds one (notes.view); the owner and the manager change its text or status and delete it
- * (notes.manage). Who added it is kept and shown to those who manage the board only. `revision` grows with every change,
- * so the board's poll knows within a second that something changed (self::boardVersion).
+ * status. Every staff role adds one, edits its text and changes its status (notes.view; owner's decision 2026-12-13); the
+ * owner and the manager also delete it (notes.manage). Who added it, and who changed it last (changed_by / changed_source),
+ * are kept and shown to those who manage the board only. `revision` grows with every change: the board's poll knows
+ * within a second that something changed (self::boardVersion), and a change made from an older revision is refused
+ * (TeamNoteEditor), so two people never overwrite each other unknowingly.
  *
  * The board is also open without a sign-in at the website's /note (owner's decision, 2026-12-12, "fully open"): a
  * problem added there has no author, `source` = public, and a keyed hash of the sender's address (`ip_hash`) for tracing
@@ -48,11 +50,11 @@ class TeamNote extends Model
 
     protected $attributes = ['status' => self::NEW, 'revision' => 1, 'source' => self::FROM_PANEL];
 
-    protected $hidden = ['ip_hash'];
+    protected $hidden = ['ip_hash', 'changed_ip_hash'];
 
     protected function casts(): array
     {
-        return ['status_changed_at' => 'datetime', 'revision' => 'integer'];
+        return ['status_changed_at' => 'datetime', 'changed_at' => 'datetime', 'revision' => 'integer'];
     }
 
     protected static function booted(): void
@@ -101,5 +103,11 @@ class TeamNote extends Model
     public function statusChanger(): BelongsTo
     {
         return $this->belongsTo(User::class, 'status_changed_by');
+    }
+
+    /** The staff member who changed the text or the status last (none when it was the public link). */
+    public function changer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'changed_by');
     }
 }

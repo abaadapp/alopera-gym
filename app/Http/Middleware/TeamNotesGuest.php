@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * The panel's /note opened by someone not signed in (owner's request, 2026-12-12): the board is open to anyone on the
  * website's domain, so she is sent there (302) rather than asked for a password. The managers' link on that page
- * («للإدارة: تغيير الحالات», /note?login=1) goes through the sign-in instead and comes back to the panel's board.
+ * («للإدارة: تسجيل الدخول», /note?login=1) goes through the sign-in instead and comes back to the panel's board.
  * Signed-in staff, and every other /note route (the feed, the writes), are left to the panel's guards as before.
  */
 class TeamNotesGuest

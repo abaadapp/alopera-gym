@@ -3,6 +3,10 @@
  * what this page is still sending laid over it — a problem being added, a status or text being changed, a deletion —
  * so a change shows at once and goes back by itself if the server refuses it. A poll that set out before a write ended,
  * or while one is on its way, is dropped: its list may be older than what the page shows (the next one is not).
+ *
+ * Everyone edits a problem and changes its status (owner's decision, 2026-12-13). Each change carries the revision the
+ * page last saw of that note; if someone else saved first, the server refuses it (409) with the latest row, which the
+ * page shows at once with a word saying so — nobody overwrites another unknowingly.
  */
 export type NoteStatus = 'new' | 'in_progress' | 'solved' | 'postponed';
 
@@ -11,13 +15,18 @@ export interface TeamNote {
     section: string;
     body: string;
     status: NoteStatus;
-    /** The panel only (the public link sends id, section, text and status). */
+    /** Grows with every change; a change is sent from it (both boards send it). */
+    revision?: number;
+    /** The panel only (the public link sends id, section, text, status and revision). */
     created_at?: string | null;
     /** For those who manage the board only. */
     author?: string | null;
     status_by?: string | null;
     /** For those who manage the board only: the panel, or the public link on the website (no author). */
     source?: 'panel' | 'public';
+    /** For those who manage the board only: who changed it last — a staff member, or the public link (no name). */
+    last_source?: 'panel' | 'public' | null;
+    last_by?: string | null;
 }
 
 export interface PendingNote {
@@ -75,6 +84,56 @@ export function without(notes: TeamNote[], id: number): TeamNote[] {
 export function noteOrigin(note: TeamNote): string | null {
     if (note.source === 'public') return 'أُضيفت من الرابط العام';
     return note.author ? `أضافتها ${note.author}` : null;
+}
+
+/** Under a manager's problem: who changed it last, when anyone has. */
+export function lastChange(note: TeamNote): string | null {
+    if (note.last_source === 'public') return 'آخر تعديل من الرابط العام';
+    return note.last_source === 'panel' && note.last_by ? `آخر تعديل: ${note.last_by}` : null;
+}
+
+/** The newest revision this page has seen of each note (from its list, its poll, its own answers). */
+export type Revisions = Record<number, number>;
+
+/** The book with these notes' revisions in it; a revision only grows, so an older list never takes one back. */
+export function rememberRevisions(book: Revisions, notes: TeamNote[]): Revisions {
+    const next = { ...book };
+    for (const n of notes) next[n.id] = Math.max(next[n.id] ?? 0, n.revision ?? 1);
+    return next;
+}
+
+/** The revision a change of this note is sent from. */
+export function revisionFor(book: Revisions, note: TeamNote): number {
+    return Math.max(book[note.id] ?? 0, note.revision ?? 1);
+}
+
+export type WriteOutcome = 'saved' | 'stale' | 'gone' | 'refused';
+
+/** The server's answer to a change: saved; someone changed it first (409, with the latest row); deleted; or refused. */
+export function writeOutcome(status: number | null): WriteOutcome {
+    if (status !== null && status >= 200 && status < 300) return 'saved';
+    if (status === 409) return 'stale';
+    if (status === 404) return 'gone';
+    return 'refused';
+}
+
+/** What a refused-as-stale change says: the server's words, and the text she typed so it is not lost. */
+export function staleNotice(server: string | undefined, typed?: string): string {
+    const words = server || 'غيّر أحدٌ هذه المشكلة قبل قليل، فلم يُحفظ تغييرك. هذه آخر نسخة منها.';
+    return typed ? `${words} ما كتبتِه: «${typed}»` : words;
+}
+
+/** The overlay without this note's value, if it is still the one this change put there (a later change keeps its own). */
+export function dropIfSame<T>(map: Record<number, T>, id: number, value: T): Record<number, T> {
+    if (map[id] !== value) return map;
+    const next = { ...map };
+    delete next[id];
+    return next;
+}
+
+/** A note's own address: the panel's route, or the public page's template (…/note/__id__). */
+export function noteUrl(url: string | ((id: number) => string), id: number): string {
+    return typeof url === 'function' ? url(id) : url.replace('__id__', String(id));
 }
 
 /** The public link takes a problem of a few characters at least, counted after the spaces around it. */
