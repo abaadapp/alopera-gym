@@ -13,6 +13,7 @@ use App\Modules\Messaging\Models\Conversation;
 use App\Modules\Messaging\Models\Message;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 use Tests\Concerns\BuildsClubs;
@@ -21,6 +22,7 @@ use Tests\TestCase;
 /**
  * A new customer's sign-up from the WhatsApp assistant's link (owner's decision, 2026-12-05): the website's sign-up
  * page with the plan chosen and her number taken from the chat, locked; her details and a discount code are hers.
+ * Since 2026-12-11 the assistant registers her in the chat (WhatsAppSignupTest); a link sent before still works.
  */
 class WhatsAppJoinTest extends TestCase
 {
@@ -70,14 +72,20 @@ class WhatsAppJoinTest extends TestCase
         return $this->call('POST', route('webhooks.whatsapp'), [], [], [], ['HTTP_X_HUB_SIGNATURE_256' => 'sha256='.hash_hmac('sha256', $body, 'app-secret'), 'CONTENT_TYPE' => 'application/json'], $body)->assertOk();
     }
 
-    /** The token of the sign-up link the assistant sends a new customer for this plan. */
+    /**
+     * The token of a sign-up link the assistant sent a new customer for this plan before 2026-12-11 (it registers her in
+     * the chat since): such a link still works on the website while it lasts.
+     */
     private function linkToken(Tenant $club, MembershipPlan $plan): string
     {
         $this->receive(['type' => 'text', 'text' => ['body' => 'مرحبا']]);
         $this->receive(['type' => 'interactive', 'interactive' => ['type' => 'button_reply', 'button_reply' => ['id' => 'a:lang:ar', 'title' => 'عربي']]]);
-        $this->receive(['type' => 'interactive', 'interactive' => ['type' => 'button_reply', 'button_reply' => ['id' => 'a:buy:'.$plan->id, 'title' => 'اشتركي الآن']]]);
+        $token = Str::random(40);
+        $this->asTenant($club, fn () => Conversation::sole()->forceFill(['assistant' => array_merge(Conversation::sole()->assistant ?? [], [
+            'join_token' => $token, 'join_until' => now()->addDay()->toIso8601String(),
+        ])])->save());
 
-        return $this->asTenant($club, fn () => Conversation::sole()->assistant['join_token']);
+        return $token;
     }
 
     /** @param array<string, mixed> $overrides */

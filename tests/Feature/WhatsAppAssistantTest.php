@@ -82,7 +82,7 @@ class WhatsAppAssistantTest extends TestCase
         return ['type' => $message->type, 'body' => $message->body, 'interactive' => $message->template_params];
     }
 
-    public function test_a_new_customer_chooses_her_language_a_plan_and_gets_the_sign_up_link(): void
+    public function test_a_new_customer_chooses_her_language_a_plan_and_is_asked_her_name(): void
     {
         $club = $this->assistantClub();
         $plan = $this->plan($club, ['name' => 'الشهرية', 'price' => 25, 'is_public' => true]);
@@ -111,50 +111,32 @@ class WhatsAppAssistantTest extends TestCase
         $this->tap('a:plan:'.$plan->id, 'الشهرية');
         $this->assertContains('a:buy:'.$plan->id, array_column(array_column($this->lastSent($club)['interactive']['action']['buttons'], 'reply'), 'id'));
 
+        // A new number: her name, here in the chat (WhatsAppSignupTest goes on from there).
         $this->tap('a:buy:'.$plan->id, 'اشتركي الآن');
         $sent = $this->lastSent($club);
-        $this->assertSame('cta_url', $sent['interactive']['type']);
-        $this->assertSame('أكملي التسجيل والدفع', $sent['interactive']['action']['parameters']['display_text']);
-        $url = $sent['interactive']['action']['parameters']['url'];
-        $this->assertStringContainsString('/c/'.$club->slug.'/join?', $url);
-        $this->assertStringContainsString('plan='.$plan->id, $url);
-        $this->assertStringContainsString('25.000', $sent['body']);
-        $this->asTenant($club, function () use ($url) {
-            $this->assertSame(0, Member::count(), 'nobody is registered from the chat');
+        $this->assertSame('text', $sent['type']);
+        $this->assertStringContainsString('اكتبي اسمك الكامل', $sent['body']);
+        $this->assertStringContainsString('الشهرية', $sent['body']);
+        $this->asTenant($club, function () use ($plan) {
+            $this->assertSame(0, Member::count(), 'nobody is registered before she confirms her name');
             $this->assertSame(0, MembershipCheckout::count());
-            $state = Conversation::sole()->assistant;
-            $this->assertMatchesRegularExpression('/^[A-Za-z0-9]{40}$/', $state['join_token']);
-            $this->assertStringContainsString('wa='.$state['join_token'], $url);
+            $this->assertSame(['step' => 'name', 'item' => 'plan:'.$plan->id], array_intersect_key(Conversation::sole()->assistant, ['step' => 1, 'item' => 1]));
         });
     }
 
-    public function test_tapping_subscribe_again_within_a_day_sends_the_same_link(): void
-    {
-        $club = $this->assistantClub();
-        $plan = $this->plan($club, ['name' => 'الشهرية', 'price' => 25, 'is_public' => true]);
-
-        $this->say('مرحبا');
-        $this->tap('a:lang:ar', 'عربي');
-        $this->tap('a:buy:'.$plan->id, 'اشتركي الآن');
-        $first = $this->lastSent($club)['interactive']['action']['parameters']['url'];
-        $this->tap('a:buy:'.$plan->id, 'اشتركي الآن');
-
-        $this->assertSame($first, $this->lastSent($club)['interactive']['action']['parameters']['url']);
-    }
-
-    public function test_a_chat_left_waiting_for_her_name_gets_the_sign_up_link(): void
+    public function test_a_chat_left_waiting_for_her_name_before_this_change_goes_on_to_confirm_it(): void
     {
         $club = $this->assistantClub();
         $plan = $this->plan($club, ['name' => 'الشهرية', 'price' => 25, 'is_public' => true]);
         $this->say('مرحبا');
-        // A chat the assistant asked for her name before this change was deployed.
+        // A chat the assistant asked for her name before 2026-12-05 kept the plan's id only.
         $this->asTenant($club, fn () => Conversation::sole()->forceFill(['assistant' => ['lang' => 'ar', 'step' => 'name', 'plan' => $plan->id, 'at' => now()->toIso8601String()]])->save());
 
         $this->say('سارة');
 
-        $sent = $this->lastSent($club);
-        $this->assertSame('cta_url', $sent['interactive']['type']);
-        $this->assertStringContainsString('/join?', $sent['interactive']['action']['parameters']['url']);
+        $sent = $this->lastSent($club)['interactive'];
+        $this->assertSame(['a:confirm', 'a:rename'], array_column(array_column($sent['action']['buttons'], 'reply'), 'id'));
+        $this->assertStringContainsString('سارة', $sent['body']['text']);
         $this->asTenant($club, fn () => $this->assertSame(0, Member::count()));
     }
 
@@ -174,7 +156,7 @@ class WhatsAppAssistantTest extends TestCase
         $this->asTenant($club, fn () => $this->assertTrue(Conversation::sole()->assistant_paused_until->isFuture()));
     }
 
-    public function test_an_english_chat_gets_the_english_sign_up_page(): void
+    public function test_an_english_chat_is_asked_her_name_in_english(): void
     {
         $club = $this->assistantClub();
         $plan = $this->plan($club, ['name' => 'الشهرية', 'name_en' => 'Monthly', 'price' => 25, 'is_public' => true]);
@@ -184,8 +166,7 @@ class WhatsAppAssistantTest extends TestCase
         $this->tap('a:buy:'.$plan->id, 'Subscribe now');
 
         $sent = $this->lastSent($club);
-        $this->assertSame('Sign up & pay', $sent['interactive']['action']['parameters']['display_text']);
-        $this->assertStringContainsString('/en/join?', $sent['interactive']['action']['parameters']['url']);
+        $this->assertStringContainsString('type your full name', $sent['body']);
         $this->assertStringContainsString('Monthly', $sent['body']);
     }
 

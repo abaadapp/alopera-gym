@@ -1,6 +1,6 @@
 import { usePage } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
-import { Apple, BarChart3, Blocks, Boxes, Briefcase, CalendarCheck, CalendarDays, ClipboardList, Clock, DoorOpen, Dumbbell, FolderOpen, Globe, LayoutGrid, MessageCircle, Package, ScanLine, Settings, ShoppingBag, Store, Ticket, UserRound, Users, Wallet } from 'lucide-react';
+import { Apple, BarChart3, Blocks, Boxes, Briefcase, CalendarCheck, CalendarDays, ClipboardList, Clock, DoorOpen, Dumbbell, FolderOpen, Globe, LayoutGrid, MessageCircle, Package, ScanLine, Settings, ShoppingBag, StickyNote, Store, Ticket, UserRound, Users, Wallet } from 'lucide-react';
 import { useCan, useShared } from '@/hooks/useShared';
 
 /**
@@ -36,6 +36,8 @@ export const NAV: NavGroup[] = [
             { label: 'الاستقبال', icon: ScanLine, tabs: [{ label: 'الاستقبال', route: 'club.reception', permission: 'checkin.perform' }] },
             // Her own shifts and requests (2026-12-09): any account linked to an employee file.
             { label: 'دوامي', icon: Clock, tabs: [{ label: 'دوامي', route: 'club.my-shifts', employeeOnly: true }] },
+            // «ملاحظات الفريق» at /note (2026-12-12): every staff role adds problems; the owner and the manager decide them.
+            { label: 'الملاحظات', icon: StickyNote, tabs: [{ label: 'ملاحظات الفريق', route: 'club.team-notes.index', permission: 'notes.view' }] },
         ],
     },
     {
@@ -133,6 +135,8 @@ export const NAV: NavGroup[] = [
                     { label: 'روابط الدفع', route: 'club.payment-links.index', permission: 'payments.links', match: 'club.payment-links.*' },
                     { label: 'المستحقات', route: 'club.dues', permission: 'dues.view' },
                     { label: 'المصروفات', route: 'club.expenses.index', permission: 'expenses.manage', match: 'club.expenses.*' },
+                    // The bills paid on a schedule (2026-12-11): an alert before each and «دُفع», never recorded by itself.
+                    { label: 'المصاريف الثابتة', route: 'club.recurring-expenses.index', permission: 'expenses.manage', match: 'club.recurring-expenses.*' },
                     { label: 'ورديات الصندوق', route: 'club.cash-shifts.index', permission: ['cash_shifts.view', 'cash_shifts.manage'], match: 'club.cash-shifts.*' },
                     // Her own shift at the drawer (cash_shifts.own, 2026-12-09): the cashier, reception, the manager.
                     { label: 'ورديتي في الصندوق', route: 'club.my-cash-shift', permission: 'cash_shifts.own', match: 'club.cash-shifts.show' },
