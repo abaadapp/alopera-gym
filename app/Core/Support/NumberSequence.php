@@ -34,6 +34,7 @@ final class NumberSequence
         'payroll_payout' => ['prefix' => 'SP-', 'pad' => 5, 'yearly' => true],
         'cash_shift' => ['prefix' => 'SH-', 'pad' => 5, 'yearly' => true],
         'gift' => ['prefix' => 'GF-', 'pad' => 5, 'yearly' => true],
+        'fixed_asset' => ['prefix' => 'AST-', 'pad' => 4, 'yearly' => false],
     ];
 
     public static function next(string $key, ?int $tenantId = null): string
