@@ -12,13 +12,16 @@ import { useLocale, useT } from '@/lib/i18n';
 import { planAccess, say } from '@/lib/plan-access';
 import { healthAnswers, healthErrors, healthPayload, isHealthError, type HealthQuestion } from '@/lib/health';
 import type { PlanData } from './Plans';
-import type { SiteChrome } from '@/types/site';
+import type { PackageFeed, SiteChrome } from '@/types/site';
 
 interface Props {
     site: SiteInfo;
     seo: { title: string };
     plans: PlanData[];
     selected: number | null;
+    /** Nutrition packages, bought here with no gym membership (2026-12-15); `selectedPackage` from a package's card. */
+    packages: PackageFeed[];
+    selectedPackage: number | null;
     onlinePayments: boolean;
     payAtReception: boolean;
     /** From the WhatsApp assistant's link: the chat's number, shown and locked; `wa` is posted back with the form. */
@@ -31,7 +34,7 @@ interface Props {
 /** The four steps, and which fields each one holds (a server error sends the visitor back to its step). */
 const STEPS = ['الباقة', 'البيانات', 'الملخص', 'الدفع'] as const;
 const FIELD_STEP: Record<string, number> = {
-    membership_plan_id: 0,
+    membership_plan_id: 0, pt_package_id: 0,
     full_name: 1, phone: 1, email: 1, date_of_birth: 1, password: 1, password_confirmation: 1,
     coupon_code: 2, marketing_opt_in: 2, accept_terms: 2,
     pay_now: 3,
@@ -64,18 +67,22 @@ function FieldRow({ label, error, hint, required, children, className }: { label
 }
 
 /**
- * Sign-up in four steps, made for the phone first: the plan, her details, the summary, then payment.
+ * Sign-up in four steps, made for the phone first: the plan, her details, the summary, then payment. The first step
+ * offers the nutrition packages too, bought with no gym membership (2026-12-15).
  * A bar of steps stays under the header; on phones the total and the next button stay at the bottom of the
  * screen. Nothing is sent before the last step, and the server's checks stay the only ones that count.
  */
-export default function Join({ site, seo, plans, selected, onlinePayments, payAtReception, whatsappPhone, wa, healthQuestions }: Props) {
+export default function Join({ site, seo, plans, selected, packages = [], selectedPackage = null, onlinePayments, payAtReception, whatsappPhone, wa, healthQuestions }: Props) {
     const featuredTag = usePage<{ chrome?: SiteChrome }>().props.chrome?.featured_label;
     const currency = useCurrency();
     const t = useT();
     const english = useLocale() === 'en';
+    const preselectedPackage = selectedPackage && packages.some((p) => p.id === selectedPackage) ? selectedPackage : null;
     const preselected = selected && plans.some((p) => p.id === selected) ? selected : null;
     const form = useForm({
         membership_plan_id: (preselected ?? plans.find((p) => p.is_featured)?.id ?? plans[0]?.id ?? null) as number | null,
+        // A nutrition package instead of a plan: no gym membership needed.
+        pt_package_id: preselectedPackage as number | null,
         full_name: '',
         phone: whatsappPhone ?? '',
         email: '',
@@ -97,15 +104,18 @@ export default function Join({ site, seo, plans, selected, onlinePayments, payAt
 
     // What was typed survives the language switch (never the password); a plan no longer offered is not restored.
     // The WhatsApp link's number and token come from the server, never from what was saved.
-    useCarryOver('join', form.data, (saved) => form.setData((d) => ({ ...d, ...saved, membership_plan_id: plans.some((p) => p.id === saved.membership_plan_id) ? (saved.membership_plan_id as number) : d.membership_plan_id, ...(whatsappPhone ? { phone: whatsappPhone, wa: wa ?? '' } : {}) })));
+    useCarryOver('join', form.data, (saved) => form.setData((d) => ({ ...d, ...saved, membership_plan_id: plans.some((p) => p.id === saved.membership_plan_id) ? (saved.membership_plan_id as number) : d.membership_plan_id, pt_package_id: packages.some((p) => p.id === saved.pt_package_id) ? (saved.pt_package_id as number) : null, ...(whatsappPhone ? { phone: whatsappPhone, wa: wa ?? '' } : {}) })));
 
     // A plan chosen on the plans page opens on her details.
-    const [step, setStep] = useState(preselected ? 1 : 0);
+    const [step, setStep] = useState(preselected || preselectedPackage ? 1 : 0);
     const [local, setLocal] = useState<Record<string, string>>({});
     const top = useRef<HTMLDivElement>(null);
 
-    const plan = useMemo(() => plans.find((p) => p.id === form.data.membership_plan_id) ?? null, [plans, form.data.membership_plan_id]);
-    const total = plan ? Number(plan.price) + Number(plan.signup_fee) : 0;
+    const pkg = useMemo(() => packages.find((p) => p.id === form.data.pt_package_id) ?? null, [packages, form.data.pt_package_id]);
+    const plan = useMemo(() => (pkg ? null : plans.find((p) => p.id === form.data.membership_plan_id) ?? null), [pkg, plans, form.data.membership_plan_id]);
+    // What she buys: a plan, or a nutrition package on its own.
+    const chosen = plan ?? pkg;
+    const total = plan ? Number(plan.price) + Number(plan.signup_fee) : pkg ? Number(pkg.price) : 0;
     const payOnline = onlinePayments && form.data.pay_now;
     const errors = { ...local, ...(form.errors as Record<string, string>) };
 
@@ -124,7 +134,7 @@ export default function Join({ site, seo, plans, selected, onlinePayments, payAt
     /** Light checks before moving on, so she fixes a field where she typed it; the server checks everything again. */
     const check = (n: number): boolean => {
         const e: Record<string, string> = {};
-        if (n === 0 && !plan) e.membership_plan_id = t('اختاري باقة للمتابعة.');
+        if (n === 0 && !chosen) e.membership_plan_id = t('اختاري باقة للمتابعة.');
         if (n === 1) {
             if (!form.data.full_name.trim()) e.full_name = t('اكتبي اسمكِ الكامل.');
             if (!PHONE.test(form.data.phone.trim())) e.phone = t('اكتبي رقم هاتف صحيحًا (8 أرقام على الأقل).');
@@ -153,14 +163,14 @@ export default function Join({ site, seo, plans, selected, onlinePayments, payAt
         e.preventDefault();
         if (step < STEPS.length - 1) return next();
         if (![0, 1, 2].every((n) => check(n))) return;
-        form.transform((d) => ({ ...d, health: healthPayload(health), health_notes: healthNotes, health_ack: healthAck }));
+        form.transform((d) => ({ ...d, ...(d.pt_package_id ? { membership_plan_id: null, coupon_code: '' } : {}), health: healthPayload(health), health_notes: healthNotes, health_ack: healthAck }));
         form.post(route('site.join.store'), { preserveScroll: true });
     };
 
     const last = step === STEPS.length - 1;
     const primaryLabel = last ? (payOnline ? t('ادفعي الآن') : t('إتمام التسجيل')) : t('التالي');
 
-    if (plans.length === 0) {
+    if (plans.length === 0 && packages.length === 0) {
         return (
             <SiteLayout site={site} seoTitle={seo.title}>
                 <div className="mx-auto max-w-xl px-5 py-24 text-center">
@@ -220,14 +230,14 @@ export default function Join({ site, seo, plans, selected, onlinePayments, payAt
                             {errors.membership_plan_id && <p className="m-0 text-sm text-[#A33A22]">{errors.membership_plan_id}</p>}
                             <div className="flex flex-col gap-3" role="radiogroup" aria-label={t('الباقات')}>
                                 {plans.map((p) => {
-                                    const on = form.data.membership_plan_id === p.id;
+                                    const on = !pkg && form.data.membership_plan_id === p.id;
                                     return (
                                         <button
                                             key={p.id}
                                             type="button"
                                             role="radio"
                                             aria-checked={on}
-                                            onClick={() => set('membership_plan_id', p.id)}
+                                            onClick={() => { set('membership_plan_id', p.id); set('pt_package_id', null); }}
                                             className={cn('flex w-full cursor-pointer flex-col gap-3 rounded-[22px] border bg-white p-4 text-start transition sm:p-5',
                                                 on ? 'border-[var(--site-gold)] shadow-[0_10px_30px_rgba(26,22,18,0.08)] ring-2 ring-[var(--site-gold)]' : 'border-[rgba(26,22,18,0.1)] hover:border-[rgba(26,22,18,0.25)]')}
                                         >
@@ -251,6 +261,45 @@ export default function Join({ site, seo, plans, selected, onlinePayments, payAt
                                             {on && (p.features ?? []).filter(Boolean).length > 0 && (
                                                 <ul className="m-0 flex w-full list-none flex-col gap-1.5 border-t border-[rgba(26,22,18,0.08)] p-0 pt-3 ps-[34px]">
                                                     {(p.features ?? []).filter(Boolean).map((f, i) => <li key={i} className="flex gap-2.5 text-sm"><Diamond />{f}</li>)}
+                                                </ul>
+                                            )}
+                                        </button>
+                                    );
+                                })}
+                                {packages.length > 0 && (
+                                    <>
+                                        <h2 className="m-0 mt-4 text-xl font-bold">{t('باقات المتابعة الغذائية')}</h2>
+                                        <p className="m-0 -mt-1 text-[14px] text-[#5E5648]">{t('لا تحتاج اشتراكًا في النادي.')}</p>
+                                    </>
+                                )}
+                                {packages.map((p) => {
+                                    const on = pkg?.id === p.id;
+                                    return (
+                                        <button
+                                            key={`pkg-${p.id}`}
+                                            type="button"
+                                            role="radio"
+                                            aria-checked={on}
+                                            onClick={() => set('pt_package_id', p.id)}
+                                            className={cn('flex w-full cursor-pointer flex-col gap-3 rounded-[22px] border bg-white p-4 text-start transition sm:p-5',
+                                                on ? 'border-[var(--site-gold)] shadow-[0_10px_30px_rgba(26,22,18,0.08)] ring-2 ring-[var(--site-gold)]' : 'border-[rgba(26,22,18,0.1)] hover:border-[rgba(26,22,18,0.25)]')}
+                                        >
+                                            <span className="flex w-full items-start gap-3">
+                                                <span className={cn('mt-1 grid size-[22px] shrink-0 place-items-center rounded-full border-2', on ? 'border-[var(--site-gold)] bg-[var(--site-gold)]' : 'border-[rgba(26,22,18,0.25)]')}>
+                                                    {on && <Check className="size-3.5 text-[var(--site-ink)]" strokeWidth={3.5} />}
+                                                </span>
+                                                <span className="flex min-w-0 flex-1 flex-col">
+                                                    <span className="text-lg font-bold">{p.name}</span>
+                                                    {p.description && <span className="text-sm text-[#5E5648]">{p.description}</span>}
+                                                </span>
+                                                <span className="flex shrink-0 flex-col items-end">
+                                                    <span dir="ltr" className="text-[26px] leading-none font-bold [unicode-bidi:isolate]">{priceText(p.price)}</span>
+                                                    <span className="mt-1 text-xs text-[#7A7060]">{currencyLabel(currency)}{p.duration_label ? ` / ${p.duration_label}` : ''}</span>
+                                                </span>
+                                            </span>
+                                            {on && p.features.filter(Boolean).length > 0 && (
+                                                <ul className="m-0 flex w-full list-none flex-col gap-1.5 border-t border-[rgba(26,22,18,0.08)] p-0 pt-3 ps-[34px]">
+                                                    {p.features.filter(Boolean).map((f, i) => <li key={i} className="flex gap-2.5 text-sm"><Diamond />{f}</li>)}
                                                 </ul>
                                             )}
                                         </button>
@@ -310,7 +359,7 @@ export default function Join({ site, seo, plans, selected, onlinePayments, payAt
                         </section>
                     )}
 
-                    {step === 2 && plan && (
+                    {step === 2 && chosen && (
                         <section className="flex flex-col gap-5">
                             <header>
                                 <h1 className="m-0 text-[clamp(26px,6vw,36px)] leading-tight font-bold">{t('ملخص الاشتراك')}</h1>
@@ -318,18 +367,21 @@ export default function Join({ site, seo, plans, selected, onlinePayments, payAt
                             </header>
                             <div className="flex flex-col gap-4 rounded-[24px] bg-white p-5 ring-1 ring-[rgba(26,22,18,0.08)] sm:p-7">
                                 <SummaryBlock title={t('الباقة')} onEdit={() => go(0)} editLabel={t('تغيير')}>
-                                    <Row k={plan.name} v={money(plan.price, currency)} strong />
-                                    <Row k={t('المدة')} v={plan.duration_label} />
-                                    {Number(plan.signup_fee) > 0 && <Row k={t('رسوم التسجيل')} v={money(plan.signup_fee, currency)} />}
+                                    <Row k={chosen.name} v={money(chosen.price, currency)} strong />
+                                    {chosen.duration_label && <Row k={t('المدة')} v={chosen.duration_label} />}
+                                    {plan && Number(plan.signup_fee) > 0 && <Row k={t('رسوم التسجيل')} v={money(plan.signup_fee, currency)} />}
                                 </SummaryBlock>
                                 <SummaryBlock title={t('بياناتكِ')} onEdit={() => go(1)} editLabel={t('تعديل')}>
                                     <Row k={t('الاسم')} v={form.data.full_name} />
                                     <Row k={t('الهاتف')} v={<span dir="ltr" className="[unicode-bidi:isolate]">{form.data.phone}</span>} />
                                     {form.data.email && <Row k={t('البريد')} v={<span dir="ltr" className="break-all [unicode-bidi:isolate]">{form.data.email}</span>} />}
                                 </SummaryBlock>
-                                <FieldRow label={t('كود الخصم')} error={errors.coupon_code} hint={form.data.coupon_code ? t('يُطبّق كود الخصم عند إصدار الفاتورة.') : t('اختياري')}>
-                                    <input className={cn(input, 'text-start uppercase')} dir="ltr" value={form.data.coupon_code} onChange={(e) => form.setData('coupon_code', e.target.value.toUpperCase())} autoCapitalize="characters" autoComplete="off" />
-                                </FieldRow>
+                                {/* Discount codes are the plans' (a package has none). */}
+                                {plan && (
+                                    <FieldRow label={t('كود الخصم')} error={errors.coupon_code} hint={form.data.coupon_code ? t('يُطبّق كود الخصم عند إصدار الفاتورة.') : t('اختياري')}>
+                                        <input className={cn(input, 'text-start uppercase')} dir="ltr" value={form.data.coupon_code} onChange={(e) => form.setData('coupon_code', e.target.value.toUpperCase())} autoCapitalize="characters" autoComplete="off" />
+                                    </FieldRow>
+                                )}
                                 <div className="flex items-baseline justify-between gap-3 rounded-2xl bg-[#1A1612] px-5 py-4 text-white">
                                     <span className="text-base font-semibold">{t('الإجمالي')}</span>
                                     <span className="text-2xl font-bold num">{money(total, currency)}</span>
@@ -349,7 +401,7 @@ export default function Join({ site, seo, plans, selected, onlinePayments, payAt
                         </section>
                     )}
 
-                    {step === 3 && plan && (
+                    {step === 3 && chosen && (
                         <section className="flex flex-col gap-5">
                             <header>
                                 <h1 className="m-0 text-[clamp(26px,6vw,36px)] leading-tight font-bold">{t('الدفع')}</h1>
@@ -365,7 +417,7 @@ export default function Join({ site, seo, plans, selected, onlinePayments, payAt
                             </div>
                             {errors.pay_now && <p className="m-0 text-sm text-[#A33A22]">{errors.pay_now}</p>}
                             <div className="flex items-baseline justify-between gap-3 rounded-2xl bg-white px-5 py-4 ring-1 ring-[rgba(26,22,18,0.08)]">
-                                <span className="text-[15px] text-[#5E5648]">{plan.name}</span>
+                                <span className="text-[15px] text-[#5E5648]">{chosen.name}</span>
                                 <span className="text-xl font-bold num">{money(total, currency)}</span>
                             </div>
                             <p className="m-0 flex items-center justify-center gap-1.5 text-[13px] text-[#7A7060]"><Lock className="size-3.5" /> {t('بياناتكِ محمية، ولا نحفظ بيانات بطاقتكِ.')}</p>
@@ -379,15 +431,15 @@ export default function Join({ site, seo, plans, selected, onlinePayments, payAt
                                 <button type="button" onClick={back} className="inline-flex h-[54px] shrink-0 items-center justify-center gap-1.5 rounded-full border border-[rgba(26,22,18,0.2)] bg-white px-5 text-[15px] font-semibold transition-colors hover:border-[var(--site-ink)]">
                                     <ArrowRight className="size-4 ltr:rotate-180" /> {t('رجوع')}
                                 </button>
-                            ) : plan && (
+                            ) : chosen && (
                                 <span className="flex min-w-0 flex-col sm:hidden">
-                                    <span className="truncate text-xs text-[#7A7060]">{plan.name}</span>
+                                    <span className="truncate text-xs text-[#7A7060]">{chosen.name}</span>
                                     <span className="text-lg font-bold num">{money(total, currency)}</span>
                                 </span>
                             )}
                             <button
                                 type="submit"
-                                disabled={form.processing || (step === 0 && !plan)}
+                                disabled={form.processing || (step === 0 && !chosen)}
                                 className="inline-flex h-[54px] min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-[var(--site-gold)] px-6 text-base font-bold text-[var(--site-ink)] transition-colors hover:bg-[#DDB85C] disabled:cursor-not-allowed disabled:opacity-60 sm:ms-auto sm:max-w-xs"
                             >
                                 {form.processing ? t('جارٍ الإرسال…') : primaryLabel}

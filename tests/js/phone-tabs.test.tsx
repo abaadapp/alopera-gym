@@ -46,8 +46,11 @@ describe('the phone bottom bar', () => {
         expect(labels('trainer', trainer.filter((p) => p !== 'training.files'))).toEqual(['حصصي', 'تدريب شخصي', 'جدول النادي', 'المشتركين']);
     });
 
-    it('gives a nutritionist her subscribers alone', () => {
+    it('gives a nutritionist her subscribers first, then the members she registers (2026-12-15)', () => {
         expect(labels('nutritionist', ['nutrition.view'])).toEqual(['مشتركاتي']);
+        const nutritionist = ['nutrition.view', 'notes.view', 'members.view', 'members.manage', 'members.documents'];
+        expect(labels('nutritionist', nutritionist)).toEqual(['مشتركاتي', 'المشتركين']);
+        expect(labels('nutritionist', nutritionist, true, 9)).toEqual(['مشتركاتي', 'دوامي', 'المشتركين']);
     });
 
     it('never shows the till when the sales module is off', () => {

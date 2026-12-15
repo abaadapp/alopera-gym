@@ -3,6 +3,7 @@
 namespace App\Modules\Website\Content;
 
 use App\Core\Support\SiteLanguage;
+use App\Core\Tenancy\TenantContext;
 use App\Modules\Gym\Http\GymPresenter;
 use App\Modules\Gym\Models\MembershipPlan;
 use App\Modules\Gym\Models\PtPackage;
@@ -118,6 +119,10 @@ final class SiteCatalogue
             'whatsapp_group' => (bool) $p->whatsapp_group,
             // «إهداء الباقة» on a package the club offers as a gift (package gifts).
             'gift_url' => $this->gifts->buyPackage($p),
+            // A nutrition package is bought from the sign-up page with no gym membership (owner's decision, 2026-12-15),
+            // while the club takes sign-ups; a training package is still asked about.
+            'join_url' => $p->serviceKind() === 'nutrition' && app(TenantContext::class)->require()->setting('member_signup_enabled', true)
+                ? route('site.join', ['package' => $p->id]) : null,
         ];
     }
 

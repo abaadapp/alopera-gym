@@ -8,8 +8,8 @@ use App\Core\Tenancy\HomeGym;
 use App\Core\Tenancy\TenantContext;
 use App\Models\Role;
 use App\Models\User;
-use App\Modules\Gym\Models\Trainer;
 use App\Modules\Payroll\Models\Employee;
+use App\Modules\Payroll\Services\StaffPanelLink;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -96,10 +96,8 @@ class DemoLoginsToGym extends Command
                     $account->setRawAttributes(['password' => $demoAccount->getAuthPassword()] + $account->getAttributes());
                     $account->save();
                     $file->forceFill(['user_id' => $account->id])->save();
-                    // Her record in the training team (classes, clients) opens to her account.
-                    if ($file->trainer_id && ($trainer = Trainer::find($file->trainer_id)) && $trainer->user_id === null) {
-                        $trainer->forceFill(['user_id' => $account->id])->save();
-                    }
+                    // Her record in the training team (classes, clients) opens to her account (StaffPanelLink).
+                    app(StaffPanelLink::class)->sync($file->fresh());
                     $audit->log('user.created', $account, ['employee' => $file->name, 'role_id' => $roleId, 'from' => 'demo login']);
                 });
             });

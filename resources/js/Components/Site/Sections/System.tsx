@@ -309,10 +309,11 @@ function sessionsText(n: number, t: Translate, english: boolean): string {
 /**
  * Training and nutrition packages as the plans' cards (white, a faint ring): the price, the facts side by side so
  * packages compare at a glance (follow-up sessions, minutes, length), what each includes, and the WhatsApp group
- * note when the owner turned it on. Asking for one goes to the contact page, as before; a gift link shows when
- * package gifts are sold (none yet).
+ * note when the owner turned it on. A nutrition package is bought from the sign-up page with no gym membership
+ * (join_url, 2026-12-15); asking about one goes to the contact page, as before; a gift link shows when package gifts
+ * are sold.
  */
-export function PackagesGrid({ packages, currency, contactUrl }: { packages: PackageFeed[]; currency: string; contactUrl: string }) {
+export function PackagesGrid({ packages, currency, contactUrl, buttonLabel, join = true }: { packages: PackageFeed[]; currency: string; contactUrl: string; buttonLabel?: string; join?: boolean }) {
     const t = useT();
     const english = useLocale() === 'en';
     const giftable = packages.some((p) => p.gift_url);
@@ -352,6 +353,12 @@ export function PackagesGrid({ packages, currency, contactUrl }: { packages: Pac
                             </p>
                         )}
                         <div className="mt-2 flex flex-col gap-3">
+                            {/* A nutrition package is bought online with no gym membership (join_url); the others are asked about. */}
+                            {join && p.join_url && (
+                                <a href={p.join_url} className="inline-flex h-[52px] items-center justify-center rounded-full border border-[var(--site-gold)] bg-[var(--site-gold)] text-[15px] font-semibold text-[var(--site-ink)] transition-colors hover:border-[#DDB85C] hover:bg-[#DDB85C]">
+                                    {buttonLabel || t('اختاري الباقة')}
+                                </a>
+                            )}
                             {contactUrl && (
                                 <a href={contactUrl} className="inline-flex h-[52px] items-center justify-center rounded-full border border-[rgba(26,22,18,0.2)] bg-white text-[15px] font-semibold text-[var(--site-ink)] transition-colors hover:border-[var(--site-ink)] hover:bg-[var(--site-ink)] hover:text-white">
                                     {t('اسألي عن الباقة')}
@@ -409,7 +416,7 @@ export function Catalogue({ id, groups, currency, featuredLabel, buttonLabel, co
                     {subtitles[g.key] && <p className="-mt-3 mb-0 max-w-[640px] text-[16px] leading-7 whitespace-pre-line text-[#4A443A]">{subtitles[g.key]}</p>}
                     {g.kind === 'plans'
                         ? <PlansGrid plans={g.items} currency={currency} featuredLabel={featuredLabel} buttonLabel={buttonLabel} join={join} />
-                        : <PackagesGrid packages={g.items} currency={currency} contactUrl={contactUrl} />}
+                        : <PackagesGrid packages={g.items} currency={currency} contactUrl={contactUrl} buttonLabel={buttonLabel} join={join} />}
                     {/* What the home section left off is one tap away, on the plans page at the same group. */}
                     {allUrl && (g.total ?? 0) > g.items.length && (
                         <div className="flex justify-center">

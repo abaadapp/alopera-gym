@@ -6,6 +6,7 @@ use App\Core\Support\Images\ImageRejected;
 use App\Core\Support\Images\SpacesOriginals;
 use App\Core\Support\Images\SpacesSigner;
 use App\Core\Support\ImageStore;
+use App\Models\Role;
 use App\Models\Tenant;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Website\Models\SiteMedia;
@@ -330,7 +331,10 @@ class SpacesOriginalsTest extends TestCase
         $this->assertStringContainsString('X-Amz-Expires=60', $location);
         $this->assertStringContainsString('response-content-disposition=attachment', $location);
 
-        $this->actingAs($this->staff($club, 'nutritionist'))->get(route('club.members.photo', $member))->assertForbidden();
+        // A role without members.view (every built-in role now has it).
+        $noFiles = $this->staff($club, 'nutritionist');
+        $noFiles->forceFill(['role_id' => $this->asTenant($club, fn () => Role::create(['key' => 'no_files', 'name' => 'بلا ملفات', 'permissions' => ['nutrition.view']])->id)])->save();
+        $this->actingAs($noFiles->fresh())->get(route('club.members.photo', $member))->assertForbidden();
         $this->actingAs($this->owner($this->club('Other')))->get(route('club.members.photo', $member))->assertNotFound();
     }
 

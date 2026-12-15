@@ -86,6 +86,38 @@ class FairAssignmentTest extends TestCase
         $this->assertSame([$trainer->id], $this->sell($this->package(), 1));
     }
 
+    public function test_each_nutrition_package_is_shared_equally_between_the_nutritionists(): void
+    {
+        $marwa = $this->coach('مروة', 'nutritionist');
+        $duha = $this->coach('ضحى', 'nutritionist');
+        $general = $this->package('nutrition');
+        $monthly = $this->package('nutrition');
+
+        // مروة holds three of the monthly package (chosen at the desk): ضحى's turn would come on every package if
+        // nutrition were counted all together. Per package, the general one is still shared one for one.
+        $this->sell($monthly, 3, $marwa);
+        $given = $this->sell($general, 4);
+        $this->assertSame([2, 2], [count(array_keys($given, $marwa->id, true)), count(array_keys($given, $duha->id, true))]);
+        $this->assertNotSame($given[0], $given[1]);
+
+        // The monthly package: ضحى until she has as many of it.
+        $this->assertSame([$duha->id, $duha->id, $duha->id], $this->sell($monthly, 3));
+        $this->assertSame(['monthly' => [3, 3], 'general' => [2, 2]], $this->asTenant($this->club, fn () => [
+            'monthly' => [PtSubscription::where('pt_package_id', $monthly->id)->where('trainer_id', $marwa->id)->count(), PtSubscription::where('pt_package_id', $monthly->id)->where('trainer_id', $duha->id)->count()],
+            'general' => [PtSubscription::where('pt_package_id', $general->id)->where('trainer_id', $marwa->id)->count(), PtSubscription::where('pt_package_id', $general->id)->where('trainer_id', $duha->id)->count()],
+        ]));
+    }
+
+    public function test_training_still_counts_every_training_package_together(): void
+    {
+        $haneen = $this->coach('حنين');
+        $ola = $this->coach('علا');
+        $this->sell($this->package(), 2, $haneen);
+
+        // Another training package: علا has fewer training packages in hand, so both go to her.
+        $this->assertSame([$ola->id, $ola->id], $this->sell($this->package(), 2));
+    }
+
     public function test_an_inactive_coach_or_one_without_an_account_gets_none_while_others_sign_in(): void
     {
         $haneen = $this->coach('حنين');

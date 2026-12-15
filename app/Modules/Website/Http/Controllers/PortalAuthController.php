@@ -16,13 +16,17 @@ use App\Modules\Gym\Models\MemberNote;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Models\MembershipCheckout;
 use App\Modules\Gym\Models\MembershipPlan;
+use App\Modules\Gym\Models\PtPackage;
 use App\Modules\Gym\Services\MemberService;
 use App\Modules\Gym\Services\MembershipCheckouts;
 use App\Modules\Gym\Services\MembershipService;
+use App\Modules\Gym\Services\PtService;
 use App\Modules\Gym\Support\HealthQuestions;
 use App\Modules\Messaging\Services\WhatsAppAssistant;
 use App\Modules\Payments\Services\OnlinePaymentService;
+use App\Modules\Website\Content\SiteCatalogue;
 use App\Modules\Website\Http\RendersSite;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -37,6 +41,10 @@ use Symfony\Component\HttpFoundation\Response as HttpResponse;
 /**
  * Online sign-up (choose a plan, register, pay) and member portal sign-in.
  * The new member and her pending membership appear in the club panel at once.
+ *
+ * A nutrition package is chosen there too, with no gym membership (owner's decision, 2026-12-15): everyone may buy
+ * one. Paid online, the package is sold on its own invoice and paid on Paymob's page (PtService::sell, as the WhatsApp
+ * assistant sells it); ActivatePaidItems activates it once paid, nothing before. Paying at the desk sells nothing yet.
  */
 class PortalAuthController extends Controller
 {
@@ -51,6 +59,9 @@ class PortalAuthController extends Controller
         return $this->sitePage('join', 'Site/Join', [
             'plans' => MembershipPlan::public()->orderBy('sort')->get()->map(fn ($p) => GymPresenter::sitePlan($p)),
             'selected' => $request->integer('plan') ?: null,
+            // The nutrition packages on sale on the website, bought with no gym membership.
+            'packages' => self::nutritionPackages()->get()->map(fn (PtPackage $p) => app(SiteCatalogue::class)->package($p))->values(),
+            'selectedPackage' => $request->integer('package') ?: null,
             'onlinePayments' => $online->available(),
             'payAtReception' => (bool) $tenants->require()->setting('allow_pay_at_reception', true),
             'whatsappPhone' => $chat?->phone,
@@ -71,7 +82,9 @@ class PortalAuthController extends Controller
             $request->merge(['phone' => $chat->phone]);
         }
         $data = $request->validate([
-            'membership_plan_id' => ['required', TenantRule::exists('gym_membership_plans')->where('is_public', true)->where('is_active', true)->whereNull('deleted_at')],
+            'membership_plan_id' => ['required_without:pt_package_id', 'nullable', TenantRule::exists('gym_membership_plans')->where('is_public', true)->where('is_active', true)->whereNull('deleted_at')],
+            // Or a nutrition package on its own, with no gym membership (owner's decision, 2026-12-15).
+            'pt_package_id' => ['nullable', TenantRule::exists('gym_pt_packages')->where('service', 'nutrition')->where('is_public', true)->where('is_active', true)->whereNull('deleted_at')],
             'full_name' => ['required', 'string', 'max:160'],
             'phone' => ['required', 'string', 'max:32', Phone::mobileRule(SiteLanguage::word(Phone::INVALID_MOBILE))],
             'email' => ['nullable', 'email', 'max:255', TenantRule::unique('gym_members', 'email')],
@@ -94,7 +107,9 @@ class PortalAuthController extends Controller
         // The sale happens after the payment (owner's decision, 2026-11-24). Online, the plan is sold when Paymob
         // confirms the money (MembershipCheckouts): until then there is her account and nothing else — no membership,
         // no invoice, no message. Paying at the desk, the desk sells it when she pays: her choice is noted for it.
-        $plan = MembershipPlan::findOrFail($data['membership_plan_id']);
+        $package = ! empty($data['pt_package_id']) ? PtPackage::findOrFail($data['pt_package_id']) : null;
+        $plan = $package ? null : MembershipPlan::findOrFail($data['membership_plan_id']);
+        $chosen = $package?->name ?? $plan->name;
         $onlineWorks = $online->available();
         $payOnline = ($data['pay_now'] ?? true) && $onlineWorks;
         // «الدفع في الاستقبال» turned off in the club's settings is refused here too, as the sign-up page hides it (WEB-01);
@@ -103,7 +118,7 @@ class PortalAuthController extends Controller
             throw ValidationException::withMessages(['pay_now' => __('الدفع في الاستقبال غير متاح للتسجيل من الموقع. اختاري الدفع الإلكتروني.')]);
         }
 
-        [$member, $checkout] = DB::transaction(function () use ($data, $members, $memberships, $checkouts, $plan, $payOnline, $chat) {
+        [$member, $checkout] = DB::transaction(function () use ($data, $members, $memberships, $checkouts, $plan, $package, $chosen, $payOnline, $chat) {
             $member = $members->create([
                 'full_name' => $data['full_name'],
                 'phone' => $data['phone'],
@@ -124,14 +139,20 @@ class PortalAuthController extends Controller
             if (! $payOnline) {
                 // Nothing sold, but the choice is checked as its sale will check it (the plan, the coupon), so a code
                 // that would be refused at the desk is refused now.
-                $memberships->checkoutLines($member, $plan, false, ['coupon_code' => $data['coupon_code'] ?? null]);
+                if ($plan) {
+                    $memberships->checkoutLines($member, $plan, false, ['coupon_code' => $data['coupon_code'] ?? null]);
+                }
                 MemberNote::create([
                     'member_id' => $member->id, 'channel' => 'note', 'direction' => 'internal', 'follow_up_on' => today(),
-                    'body' => 'سجّلت من الموقع واختارت باقة «'.$plan->name.'»'.(filled($data['coupon_code'] ?? null) ? ' بكود الخصم '.$data['coupon_code'] : '')
-                        .'، وتدفع في الاستقبال. لم يُبَع شيء بعد: بِع لها الاشتراك عند الدفع.',
+                    'body' => 'سجّلت من الموقع واختارت باقة «'.$chosen.'»'.($plan && filled($data['coupon_code'] ?? null) ? ' بكود الخصم '.$data['coupon_code'] : '')
+                        .'، وتدفع في الاستقبال. لم يُبَع شيء بعد: بِع لها '.($package ? 'الباقة' : 'الاشتراك').' عند الدفع.',
                 ]);
 
                 return [$member, null];
+            }
+            // A nutrition package: its own invoice now, the package pending on it until it is paid in full.
+            if ($package) {
+                return [$member, app(PtService::class)->sell($member, $package, null, $member->branch_id)->invoice];
             }
 
             // Every check of the sale (the plan, the coupon…) is made now: a refusal undoes the account too.
@@ -142,22 +163,34 @@ class PortalAuthController extends Controller
         Auth::guard('member')->login($member);
         $request->session()->regenerate();
 
-        if ($checkout?->status === MembershipCheckout::COMPLETED) {
+        // The package's invoice (an Invoice), or the plan's checkout and its draft.
+        $invoice = $checkout instanceof MembershipCheckout ? $checkout->invoice : $checkout;
+        if (($checkout instanceof MembershipCheckout && $checkout->status === MembershipCheckout::COMPLETED) || ($package && $invoice && ! $invoice->fresh()->isOpen())) {
             return redirect()->route('portal.dashboard')->with('success', __('تم التسجيل وتفعيل اشتراكك. أهلًا بك!'));
         }
         // Nothing sold until she pays at the desk: whoever sells memberships is told, and the reception screen lists her.
         if (! $payOnline) {
-            rescue(fn () => app(StaffAlerts::class)->websiteSignup($member, $plan->name, $data['coupon_code'] ?? null));
+            rescue(fn () => app(StaffAlerts::class)->websiteSignup($member, $chosen, $plan ? ($data['coupon_code'] ?? null) : null));
         }
-        if ($checkout) {
+        if ($invoice) {
             try {
-                return Inertia::location($online->start($checkout->invoice, 'website')->checkout_url);
+                return Inertia::location($online->start($invoice, 'website')->checkout_url);
             } catch (BusinessRuleException) {
                 return redirect()->route('portal.dashboard')->with('success', __('تم إنشاء حسابك. تعذّر فتح صفحة الدفع الآن: أكملي الدفع من حسابك لتفعيل اشتراكك.'));
             }
         }
 
         return redirect()->route('portal.dashboard')->with('success', __('تم إنشاء حسابك. ادفعي في الاستقبال ليُفعَّل اشتراكك.'));
+    }
+
+    /**
+     * The nutrition packages anyone may buy from the website (public and on sale), in the price list's order.
+     *
+     * @return Builder<PtPackage>
+     */
+    private static function nutritionPackages(): Builder
+    {
+        return PtPackage::where('service', 'nutrition')->where('is_active', true)->where('is_public', true)->orderBy('sort')->orderBy('price')->orderBy('id');
     }
 
     public function login(): Response

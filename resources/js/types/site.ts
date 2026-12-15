@@ -177,6 +177,8 @@ export interface PackageFeed {
     whatsapp_group: boolean;
     /** A gift link, when package gifts are sold (GiftLinks::buyPackage); none yet. */
     gift_url?: string | null;
+    /** The sign-up page with this package chosen: nutrition packages, bought with no gym membership (2026-12-15). */
+    join_url?: string | null;
 }
 
 /** One group of the price list, in the server's order; a group is sent only with items. */

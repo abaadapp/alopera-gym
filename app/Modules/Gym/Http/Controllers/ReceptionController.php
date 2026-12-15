@@ -43,7 +43,7 @@ class ReceptionController extends Controller
             // Sign-ups from the website (or the WhatsApp assistant's link) that chose to pay here, of the last 30 days, not
             // sold anything yet (WEB-01): the note the sign-up wrote for the desk (no staff author, a follow-up day) marks them.
             'websiteSignups' => BranchContext::scope(Member::query())->whereIn('source', ['website', 'whatsapp'])
-                ->where('created_at', '>=', now()->subDays(30))->doesntHave('memberships')
+                ->where('created_at', '>=', now()->subDays(30))->doesntHave('memberships')->doesntHave('ptSubscriptions')
                 ->whereHas('notesLog', fn ($q) => $q->where('channel', 'note')->whereNull('user_id')->whereNotNull('follow_up_on'))
                 ->latest('id')->limit(10)->get(['id', 'full_name', 'phone', 'created_at'])
                 ->map(fn (Member $m) => ['member_id' => $m->id, 'member' => $m->full_name, 'phone' => $m->phone, 'at' => $m->created_at->toDateString()]),

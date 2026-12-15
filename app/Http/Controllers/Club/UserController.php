@@ -15,6 +15,7 @@ use App\Models\Branch;
 use App\Models\Role;
 use App\Models\User;
 use App\Modules\Payroll\Models\Employee;
+use App\Modules\Payroll\Services\StaffPanelLink;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -72,6 +73,8 @@ class UserController extends Controller
         $user->role_id = $data['role_id'];
         $user->branch_id = $data['branch_id'] ?? null;
         $user->save();
+        // A trainer's or nutritionist's account opens her panel: linked to her record in the team (StaffPanelLink).
+        app(StaffPanelLink::class)->syncAccount($user);
 
         $audit->log('user.created', $user, ['role_id' => $user->role_id]);
 
@@ -151,6 +154,7 @@ class UserController extends Controller
             Auth::guard('web')->setUser($user);
         }
 
+        app(StaffPanelLink::class)->syncAccount($user->fresh());
         $audit->log('user.updated', $user, old: $old, new: $user->only('role_id', 'is_active', 'email', 'custom_permissions'));
 
         return back()->with('success', 'تم حفظ المستخدم.');

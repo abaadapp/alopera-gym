@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
-import { Apple, CalendarClock, ChevronLeft, Link2Off, Loader2, Phone } from 'lucide-react';
+import { Apple, CalendarClock, ChevronLeft, Link2Off, Loader2, Phone, UserPlus } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
 import SessionActions from '@/Components/Gym/Nutrition/SessionActions';
-import { Badge, Card, CardHeader, EmptyState, PageHeader, Pagination, SearchInput, Tabs } from '@/Components/ui';
+import { Badge, Button, Card, CardHeader, EmptyState, PageHeader, Pagination, SearchInput, Tabs } from '@/Components/ui';
+import { useCan } from '@/hooks/useShared';
 import { date, dayName, phone as fmtPhone, time } from '@/lib/format';
 import type { Paginated } from '@/types';
 
@@ -57,6 +58,7 @@ export default function NutritionIndex({ subscriptions, counts, filters, all, li
     linked: boolean;
 }) {
     const busy = useNavigating();
+    const can = useCan();
     const total = Object.values(counts).reduce((a, b) => a + Number(b), 0);
     const tabs = TABS.map((key) => ({ key, label: key === 'all' ? 'الكل' : NUTRITION_STATUS[key][0], count: key === 'all' ? total : Number(counts[key] ?? 0) }));
 
@@ -65,7 +67,13 @@ export default function NutritionIndex({ subscriptions, counts, filters, all, li
             <PageHeader
                 title="مشتركات التغذية"
                 subtitle={all ? 'كل المشتركات في باقات التغذية' : 'المشتركات في باقات التغذية المسندة إليكِ'}
-                actions={<SearchInput value={filters.q} placeholder="ابحثي بالاسم أو الهاتف" extra={{ status: filters.status }} />}
+                actions={
+                    <>
+                        <SearchInput value={filters.q} placeholder="ابحثي بالاسم أو الهاتف" extra={{ status: filters.status }} />
+                        {/* A new client registered here (the members' own form), then sold her nutrition package from her profile. */}
+                        {can('members.manage') && <Button href={route('club.members.create')} icon={<UserPlus className="size-4" />}>تسجيل مشتركة</Button>}
+                    </>
+                }
             />
 
             {!linked ? (
