@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Core\Tenancy\SiteDomains;
 use App\Models\Tenant;
+use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Program;
 use App\Modules\Website\Models\SitePost;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -178,6 +179,24 @@ class WebsiteUrduTest extends TestCase
 
         $this->get($this->base($club, '/ur/portal/login'))->assertOk()->assertInertia(fn (AssertableInertia $p) => $p->component('Portal/Login')->where('locale', 'ur'));
         $this->get($this->base($club, '/ur/portal'))->assertRedirect(url($this->base($club, '/ur/portal/login')));
+    }
+
+    public function test_signing_up_on_the_urdu_site_keeps_urdu_on_her_file_and_the_desk_can_choose_it(): void
+    {
+        $club = $this->club();
+        $plan = $this->plan($club, ['is_public' => true]);
+        $form = ['membership_plan_id' => $plan->id, 'full_name' => 'Ayesha', 'phone' => '96890001133', 'password' => 'secret-pass-1', 'password_confirmation' => 'secret-pass-1', 'accept_terms' => '1', 'pay_now' => '0'] + $this->healthForm('no', true);
+        $this->post($this->base($club, '/ur/join'), $form)->assertSessionHasNoErrors();
+        $this->post($this->base($club, '/join'), ['phone' => '96890001134', 'full_name' => 'Sara'] + $form)->assertSessionHasNoErrors();
+
+        [$urdu, $arabic] = $this->asTenant($club, fn () => [Member::where('phone', '96890001133')->sole(), Member::where('phone', '96890001134')->sole()]);
+        $this->assertSame(['ur', 'en'], [$urdu->message_language, $urdu->messageLanguage()], 'Urdu kept; her WhatsApp messages go in English');
+        $this->assertSame(['ar', 'ar'], [$arabic->message_language, $arabic->messageLanguage()]);
+
+        // The desk chooses «اردو» on her file, and it stays.
+        $this->actingAs($this->owner($club))->put(route('club.members.update', $arabic), ['full_name' => 'Sara', 'phone' => '96890001134', 'gender' => 'female', 'status' => 'active', 'message_language' => 'ur'])->assertSessionHasNoErrors();
+        $this->assertSame('ur', $this->asTenant($club, fn () => $arabic->fresh()->message_language));
+        $this->actingAs($this->owner($club))->put(route('club.members.update', $arabic), ['full_name' => 'Sara', 'phone' => '96890001134', 'gender' => 'female', 'status' => 'active', 'message_language' => 'fr'])->assertSessionHasErrors('message_language');
     }
 
     public function test_every_phrase_with_english_has_its_urdu(): void

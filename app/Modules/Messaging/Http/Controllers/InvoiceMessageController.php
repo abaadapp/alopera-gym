@@ -34,7 +34,7 @@ class InvoiceMessageController extends Controller
         $waiting = Membership::whereIn('invoice_id', $invoices->pluck('id'))->where('status', Membership::PENDING)->pluck('invoice_id')->all();
 
         return response()->json([
-            'member' => ['id' => $member->id, 'label' => $member->full_name.' · '.$member->member_no, 'language' => $member->message_language ?: 'ar', 'opt_in' => (bool) $member->whatsapp_opt_in],
+            'member' => ['id' => $member->id, 'label' => $member->full_name.' · '.$member->member_no, 'language' => $member->messageLanguage(), 'opt_in' => (bool) $member->whatsapp_opt_in],
             'invoices' => $invoices->filter(fn (Invoice $i) => (float) $i->balance() > 0)->values()->map(fn (Invoice $i) => [
                 'id' => $i->id, 'number' => $i->number, 'issue_date' => $i->issue_date->toDateString(), 'balance' => $i->balance(),
                 'currency' => $i->currency, 'membership' => in_array($i->id, $waiting, true),
