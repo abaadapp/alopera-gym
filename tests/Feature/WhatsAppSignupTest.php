@@ -128,7 +128,7 @@ class WhatsAppSignupTest extends TestCase
         // The offers' group has nothing inside its window: it is not listed.
         $sent = $this->lastSent($club)['interactive'];
         $this->assertSame('list', $sent['type']);
-        $this->assertSame(['a:cat:regular', 'a:cat:training', 'a:cat:nutrition'], $this->choices($club));
+        $this->assertSame(['a:cat:regular', 'a:cat:training', 'a:cat:nutrition', 'a:gifts'], $this->choices($club));
         $this->assertSame('اشتراكات اللياقة', $sent['action']['sections'][0]['rows'][0]['title'], 'cut at a word to fit');
         $this->assertStringContainsString('اشتراكات اللياقة والأجهزة', $sent['action']['sections'][0]['rows'][0]['description']);
         $this->assertStringContainsString('25.000', $sent['action']['sections'][0]['rows'][0]['description']);
@@ -138,7 +138,7 @@ class WhatsAppSignupTest extends TestCase
 
         $this->tap('a:pkg:'.$nutrition->id);
         $card = $this->lastSent($club)['interactive'];
-        $this->assertSame(['a:buypkg:'.$nutrition->id, 'a:cat:nutrition', 'a:menu'], $this->choices($club));
+        $this->assertSame(['a:buypkg:'.$nutrition->id, 'a:gift:pkg:'.$nutrition->id, 'a:menu'], $this->choices($club));
         foreach (['ذهبية', '30.000', 'جلسات المتابعة: جلستان', 'مدة المتابعة: 3 أشهر', '✓ خطة غذائية أسبوعية', 'مجموعة واتساب'] as $text) {
             $this->assertStringContainsString($text, $card['body']['text']);
         }
@@ -151,10 +151,10 @@ class WhatsAppSignupTest extends TestCase
         // An offer inside its window: its group, and its last day on the card.
         $offer = $this->plan($club, ['name' => 'عرض الافتتاح', 'category' => 'offer', 'price' => 19, 'is_public' => true, 'offer_ends_on' => today()->addDays(5)]);
         $this->tap('a:subscribe');
-        $this->assertSame(['a:cat:regular', 'a:cat:offer', 'a:cat:training', 'a:cat:nutrition'], $this->choices($club));
+        $this->assertSame(['a:cat:regular', 'a:cat:offer', 'a:cat:training', 'a:cat:nutrition', 'a:gifts'], $this->choices($club));
         $this->tap('a:plan:'.$offer->id);
         $this->assertStringContainsString('العرض حتى '.today()->addDays(5)->format('Y-m-d'), $this->lastSent($club)['body']);
-        $this->assertSame(['a:buy:'.$offer->id, 'a:cat:offer', 'a:menu'], $this->choices($club));
+        $this->assertSame(['a:buy:'.$offer->id, 'a:gift:plan:'.$offer->id, 'a:menu'], $this->choices($club));
         $this->assertNotNull($regular);
     }
 
@@ -166,6 +166,8 @@ class WhatsAppSignupTest extends TestCase
         }
         $this->start();
         $this->tap('a:subscribe');
+        $this->assertSame(['a:cat:regular', 'a:gifts'], $this->choices($club), 'one section and gifting: the list, not the section');
+        $this->tap('a:cat:regular');
 
         $rows = $this->choices($club);
         $this->assertCount(10, $rows);

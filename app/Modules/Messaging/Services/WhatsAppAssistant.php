@@ -44,6 +44,9 @@ use Illuminate\Support\Str;
  *                    A plan is a MembershipCheckout (nothing sold before the money; its own page, reused while unpaid); a
  *                    training or nutrition package is an invoice with the package pending on it (PtService::sell, reused
  *                    while unpaid). Paid, ActivatePaidItems activates it and the payment message follows — never before.
+ *   gifting       → «🎁 إهداء» on a giftable item's card, and a row of its own under the sections (the giftable items
+ *                    as a list): the item's gift page on the club's website in her language, where she writes the
+ *                    recipient and pays (GiftSiteController; nothing is sold from the chat).
  *   talk to the team → the chat waits in the inbox for a person, and the assistant stays quiet for it.
  *
  * It answers only within the 24-hour window the customer opened and stays quiet while a person answers the chat
@@ -75,7 +78,7 @@ final class WhatsAppAssistant
         'مرحبا', 'مرحبتين', 'مرحب', 'هلا', 'هلا والله', 'هلو', 'اهلا', 'اهلين', 'اهلا وسهلا', 'هاي',
         'السلام عليكم', 'السلام عليكم ورحمه الله', 'السلام عليكم ورحمه الله وبركاته', 'سلام', 'سلام عليكم',
         'صباح الخير', 'مساء الخير', 'قائمه', 'القائمه', 'القائمه الرئيسيه', 'المنيو', 'منيو', 'ابدا', 'البدايه',
-        'hi', 'hello', 'hey', 'hii', 'salam', 'marhaba', 'menu', 'start',
+        'hi', 'hello', 'hey', 'hii', 'salam', 'marhaba', 'menu', 'start', 'aoa', 'assalam o alaikum', 'assalamualaikum', 'salaam',
     ];
 
     /** What asks for the language buttons again, in a chat that chose one before (normalized as MENU_WORDS). */
@@ -84,7 +87,7 @@ final class WhatsAppAssistant
     private const TEXT = [
         'welcome' => ['ar' => "أهلًا بكِ في :club 👋\nاختاري اللغة المفضلة\nChoose your preferred language\nاپنی پسندیدہ زبان منتخب کریں", 'en' => "Welcome to :club 👋\nاختاري اللغة المفضلة\nChoose your preferred language\nاپنی پسندیدہ زبان منتخب کریں", 'ur' => "خوش آمدید :club 👋\nاختاري اللغة المفضلة\nChoose your preferred language\nاپنی پسندیدہ زبان منتخب کریں"],
         'menu' => ['ar' => 'كيف نقدر نساعدك اليوم؟ اختاري من القائمة 👇', 'en' => 'How can we help you today? Choose from the menu 👇', 'ur' => 'آج ہم آپ کی کیا مدد کر سکتے ہیں؟ مینو سے منتخب کریں 👇'],
-        'subscribe' => ['ar' => 'الاشتراك والباقات', 'en' => 'Plans & subscribe', 'ur' => 'پیکجز اور رکنیت'],
+        'subscribe' => ['ar' => 'الباقات والإهداء', 'en' => 'Plans & gifts', 'ur' => 'پیکجز اور تحائف'],
         'info' => ['ar' => 'معلومات النادي', 'en' => 'Club info', 'ur' => 'کلب کی معلومات'],
         'info_q' => ['ar' => 'ماذا تريدين أن تعرفي؟ 👇', 'en' => 'What would you like to know? 👇', 'ur' => 'آپ کیا جاننا چاہتی ہیں؟ 👇'],
         'schedule' => ['ar' => 'جدول الحصص', 'en' => 'Class timetable', 'ur' => 'کلاسوں کا شیڈول'],
@@ -127,6 +130,14 @@ final class WhatsAppAssistant
         'map' => ['ar' => 'الموقع على الخريطة', 'en' => 'Open the map', 'ur' => 'نقشے پر مقام'],
         'contact_title' => ['ar' => 'تجديننا هنا:', 'en' => 'Find us here:', 'ur' => 'ہمیں یہاں تلاش کریں:'],
         'hours' => ['ar' => 'أوقات العمل:', 'en' => 'Opening hours:', 'ur' => 'اوقاتِ کار:'],
+        'gift' => ['ar' => '🎁 إهداء', 'en' => '🎁 Gift it', 'ur' => '🎁 تحفہ دیں'],
+        'gift_row' => ['ar' => '🎁 إهداء اشتراك أو باقة', 'en' => '🎁 Gift a plan or package', 'ur' => '🎁 پیکج تحفے میں دیں'],
+        'gift_row_d' => ['ar' => 'هدية لمن تحبين تصلها على واتساب', 'en' => 'A gift for someone you love, sent on WhatsApp', 'ur' => 'اپنے پیاروں کے لیے تحفہ، واٹس ایپ پر'],
+        'choose_gift' => ['ar' => 'ماذا تريدين أن تهدي؟ اختاري 👇', 'en' => 'What would you like to gift? Choose 👇', 'ur' => 'آپ کیا تحفے میں دینا چاہتی ہیں؟ منتخب کریں 👇'],
+        'gifts_button' => ['ar' => 'الهدايا', 'en' => 'Gifts', 'ur' => 'تحائف'],
+        'no_gifts' => ['ar' => 'لا توجد باقات متاحة للإهداء الآن. تواصلي معنا وسنساعدك.', 'en' => 'Nothing is available to gift right now. Contact us and we will help.', 'ur' => 'اس وقت تحفے کے لیے کچھ دستیاب نہیں۔ ہم سے رابطہ کریں، ہم مدد کریں گے۔'],
+        'gift_link' => ['ar' => "🎁 إهداء *:item*\n:amount\nاضغطي «إهداء الآن» واكتبي اسم المستلمة ورقم واتسابها، ثم ادفعي. تصلها هديتها على واتساب.", 'en' => "🎁 Gift *:item*\n:amount\nTap «Gift now», enter her name and WhatsApp number, then pay. She receives her gift on WhatsApp.", 'ur' => "🎁 *:item* تحفے میں دیں\n:amount\n«ابھی تحفہ دیں» دبائیں، وصول کنندہ کا نام اور واٹس ایپ نمبر لکھیں، پھر ادائیگی کریں۔ تحفہ اسے واٹس ایپ پر ملے گا۔"],
+        'gift_now' => ['ar' => 'إهداء الآن', 'en' => 'Gift now', 'ur' => 'ابھی تحفہ دیں'],
         'phone' => ['ar' => 'الهاتف:', 'en' => 'Phone:', 'ur' => 'فون:'],
     ];
 
@@ -241,6 +252,8 @@ final class WhatsAppAssistant
             'pkg' => $this->card($conversation, $lang, 'pkg', (int) $arg),
             'buy' => $this->buy($conversation, $lang, 'plan', (int) $arg),
             'buypkg' => $this->buy($conversation, $lang, 'pkg', (int) $arg),
+            'gifts' => $this->gifts($conversation, $lang, max(1, (int) $arg)),
+            'gift' => $this->giftLink($conversation, $lang, ...self::ref((string) $arg)),
             'confirm' => $this->confirmName($conversation, $state, $lang),
             'rename' => $this->askName($conversation, $lang, self::itemRef($state)),
             'info' => $this->info($conversation, $lang),
@@ -289,7 +302,7 @@ final class WhatsAppAssistant
 
             return;
         }
-        if (count($groups) === 1) {
+        if (count($groups) === 1 && self::giftable() === []) {
             $this->group($conversation, $lang, $groups[0]['key'], 1);
 
             return;
@@ -299,6 +312,10 @@ final class WhatsAppAssistant
 
             return ['a:cat:'.$g['key'], SiteLanguage::word($g['title']), self::t('from', $lang, ['amount' => $lowest.' '.self::currency($lang)])];
         }, $groups));
+        // Gifting (owner's request, 2026-12-15): the website's gift page for what the club offers as a gift.
+        if (self::giftable() !== [] && count($rows) < self::LIST_ROWS) {
+            $rows[] = ['a:gifts', self::t('gift_row', $lang), self::t('gift_row_d', $lang)];
+        }
         $this->list($conversation, self::t('choose_group', $lang), self::t('groups_button', $lang), $rows);
     }
 
@@ -372,11 +389,64 @@ final class WhatsAppAssistant
 
             return implode("\n", $lines);
         });
+        // «إهداء» in place of «باقة أخرى» on what the club offers as a gift (three buttons at most): the list she chose
+        // from stays in the chat to tap again.
         $this->buttons($conversation, $body, [
             [($kind === 'plan' ? 'a:buy:' : 'a:buypkg:').$item->id, self::t('buy', $lang)],
-            ['a:cat:'.self::groupOf($item), self::t('other_plan', $lang)],
+            $item->giftable ? ['a:gift:'.$kind.':'.$item->id, self::t('gift', $lang)] : ['a:cat:'.self::groupOf($item), self::t('other_plan', $lang)],
             ['a:menu', self::t('back', $lang)],
         ]);
+    }
+
+    /* ---------- gifting: the website's gift page (GiftSiteController), in her language ---------- */
+
+    /**
+     * What the club offers as a gift, as the website lists it (SiteCatalogue::sellable, giftable only).
+     *
+     * @return list<MembershipPlan|PtPackage>
+     */
+    private static function giftable(): array
+    {
+        return collect(SiteCatalogue::sellable())->flatMap(fn (array $g) => $g['items']->filter(fn ($item) => (bool) $item->giftable)->all())->values()->all();
+    }
+
+    /** The giftable items: a list of ten rows (nine and «المزيد» while more remain). */
+    private function gifts(Conversation $conversation, string $lang, int $page): void
+    {
+        $items = self::giftable();
+        if ($items === []) {
+            $this->text($conversation, self::t('no_gifts', $lang));
+
+            return;
+        }
+        $rows = SiteLanguage::in($lang, fn () => array_map(fn ($item) => $item instanceof MembershipPlan
+            ? ['a:gift:plan:'.$item->id, SiteLanguage::pick($item->name, $item->name_en), self::amount($item->price, $lang).' · '.$item->siteDurationLabel()]
+            : ['a:gift:pkg:'.$item->id, SiteLanguage::pick($item->name, $item->name_en), self::amount($item->price, $lang).' · '.self::packageSummary($item, $lang)], $items));
+        $per = self::LIST_ROWS - 1;
+        $page = max(1, min($page, (int) ceil(max(1, count($rows) - 1) / $per)));
+        $rest = array_slice($rows, ($page - 1) * $per);
+        $shown = count($rest) <= self::LIST_ROWS ? $rest : [...array_slice($rest, 0, $per), ['a:gifts:'.($page + 1), self::t('more', $lang), self::t('more_d', $lang)]];
+        $this->list($conversation, self::t('choose_gift', $lang), self::t('gifts_button', $lang), $shown);
+    }
+
+    /** «إهداء»: the item's gift page on the club's website, where she writes the recipient and pays. */
+    private function giftLink(Conversation $conversation, string $lang, string $kind, int $id): void
+    {
+        $item = $this->item($kind, $id);
+        if (! $item || ! $item->giftable) {
+            $this->gifts($conversation, $lang, 1);
+
+            return;
+        }
+        $slug = $this->tenants->require()->slug;
+        $url = $item instanceof MembershipPlan
+            ? route('site.gift.create', ['club' => $slug, 'plan' => $item->id])
+            : route('site.gift.package.create', ['club' => $slug, 'package' => $item->id]);
+        $body = self::t('gift_link', $lang, [
+            'item' => SiteLanguage::in($lang, fn () => SiteLanguage::pick($item->name, $item->name_en)),
+            'amount' => self::amount($item->price, $lang),
+        ]);
+        $this->link($conversation, $body, self::t('gift_now', $lang), self::inLanguage($url, $lang));
     }
 
     /* ---------- subscribing: her name (if she is new), then the payment page ---------- */
@@ -573,7 +643,7 @@ final class WhatsAppAssistant
             'plan' => SiteLanguage::in($lang, fn () => SiteLanguage::pick($item->name, $item->name_en)),
             'amount' => self::amount($amount, $lang),
         ]).($renewal ? "\n".self::t('renews', $lang) : '');
-        $this->link($conversation, $body, self::t('pay_button', $lang), $url);
+        $this->link($conversation, $body, self::t('pay_button', $lang), self::inLanguage($url, $lang));
     }
 
     /** Sign-up from the chat needs the club's sign-up open and online payment working; else the team takes the chat. */
@@ -645,7 +715,7 @@ final class WhatsAppAssistant
         $lines = $sessions->isEmpty() ? [self::t('no_classes', $lang)] : [self::t('schedule_title', $lang), ...$sessions->map(fn (ClassSession $s) => '• '
             .SiteLanguage::in($lang, fn () => $s->starts_at->locale($lang)->translatedFormat('l')).' '.$s->starts_at->format('H:i').' — '
             .SiteLanguage::in($lang, fn () => SiteLanguage::pick($s->program?->name, $s->program?->name_en)))->all()];
-        $url = SiteLanguage::in($lang, fn () => route('site.schedule', ['club' => $this->tenants->require()->slug]));
+        $url = self::inLanguage(route('site.schedule', ['club' => $this->tenants->require()->slug]), $lang);
         $this->link($conversation, implode("\n", $lines), self::t('full_schedule', $lang), $url);
     }
 
@@ -685,6 +755,16 @@ final class WhatsAppAssistant
     }
 
     /* ---------- helpers ---------- */
+
+    /** A website address in her language: /en/…, /ur/… (SiteLanguage::path); Arabic as it is. */
+    private static function inLanguage(string $url, string $lang): string
+    {
+        $parts = parse_url($url);
+        $path = SiteLanguage::path($parts['path'] ?? '/', $lang);
+
+        return (isset($parts['scheme'], $parts['host']) ? $parts['scheme'].'://'.$parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '') : '')
+            .$path.(isset($parts['query']) ? '?'.$parts['query'] : '');
+    }
 
     /** A plan or package still on sale (as the website lists it), by kind ('plan' | 'pkg') and id. */
     private function item(string $kind, int $id): MembershipPlan|PtPackage|null
@@ -772,7 +852,8 @@ final class WhatsAppAssistant
     {
         $text = mb_strtolower($text);
         $text = (string) preg_replace('/[\x{064B}-\x{065F}\x{0670}\x{0640}]/u', '', $text); // diacritics, tatweel
-        $text = strtr($text, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه', 'ى' => 'ي']);
+        // Urdu letters as their Arabic ones: «السلام علیکم» is «السلام عليكم».
+        $text = strtr($text, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه', 'ى' => 'ي', 'ی' => 'ي', 'ک' => 'ك', 'ہ' => 'ه', 'ۃ' => 'ه', 'ے' => 'ي']);
         $text = (string) preg_replace('/[\p{P}\p{S}\x{200B}-\x{200F}\x{FE0F}]+/u', ' ', $text);
 
         return trim((string) preg_replace('/\s+/u', ' ', $text));
