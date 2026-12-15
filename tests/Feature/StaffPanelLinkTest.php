@@ -175,6 +175,7 @@ class StaffPanelLinkTest extends TestCase
         $lone = $this->staff($club, 'nutritionist', ['name' => 'سلمى']);
 
         (require database_path('migrations/2026_12_15_000100_nutritionists_register_clients_and_see_theirs.php'))->up();
+        $this->artisan('gym:link-staff-accounts')->assertSuccessful();
 
         $this->asTenant($club, function () use ($role, $marwa, $user, $lone) {
             $role = $role->fresh();

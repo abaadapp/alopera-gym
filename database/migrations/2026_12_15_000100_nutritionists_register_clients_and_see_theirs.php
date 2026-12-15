@@ -2,11 +2,6 @@
 
 use App\Core\Auth\SystemRoles;
 use App\Core\Auth\SystemRoleSync;
-use App\Core\Tenancy\TenantContext;
-use App\Models\Role;
-use App\Models\Tenant;
-use App\Models\User;
-use App\Modules\Payroll\Services\StaffPanelLink;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
@@ -18,9 +13,8 @@ use Illuminate\Support\Facades\DB;
  *    role earlier stays off (SystemRoleSync::plan, the rule of `php artisan gym:sync-roles`); its description, while
  *    still the old default, becomes the new one. Custom roles and personal lists are not touched; each change is in
  *    the audit trail.
- * 2. Every trainer's and nutritionist's account already there is linked to her own record in the team
- *    (StaffPanelLink::syncAccount, with nothing created): the accounts given from the demo had none, and an account
- *    saved before had an empty record of its own while her clients sat on the record the owner made in «المدربات».
+ * 2. Linking the accounts already there to their own records in the team is `php artisan gym:link-staff-accounts`,
+ *    run once after the deploy: a migration calls no other code (scripts/migration-risk.php).
  */
 return new class extends Migration
 {
@@ -44,14 +38,6 @@ return new class extends Migration
             $this->audit($role->tenant_id, 'roles.synced', $role->id, null, null, ['role' => $role->key, 'added' => $added, 'removed' => []]);
         });
 
-        $tenants = app(TenantContext::class);
-        Tenant::query()->orderBy('id')->each(function (Tenant $tenant) use ($tenants) {
-            $tenants->run($tenant, function () use ($tenant) {
-                $roles = Role::whereIn('key', [SystemRoles::TRAINER, SystemRoles::NUTRITIONIST])->pluck('id');
-                User::ofTenant($tenant->id)->with('role')->whereIn('role_id', $roles)->where('is_active', true)->orderBy('id')
-                    ->each(fn (User $user) => app(StaffPanelLink::class)->syncAccount($user, create: false));
-            });
-        });
     }
 
     public function down(): void
