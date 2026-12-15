@@ -6,8 +6,10 @@ use App\Models\Tenant;
 use App\Models\TenantIntegration;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\MembershipCheckout;
+use App\Modules\Gym\Models\PtPackage;
 use App\Modules\Messaging\Models\Conversation;
 use App\Modules\Messaging\Models\Message;
+use App\Modules\Messaging\Services\WhatsAppAssistant;
 use App\Modules\Messaging\Services\WhatsAppService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -101,8 +103,10 @@ class WhatsAppAssistantTest extends TestCase
         $this->tap('a:info', 'معلومات النادي');
         $this->assertSame(['a:schedule', 'a:contact', 'a:menu'], array_column(array_column($this->lastSent($club)['interactive']['action']['buttons'], 'reply'), 'id'));
 
-        // Up to three plans: buttons, each one's price in the message.
-        $this->tap('a:subscribe', 'الاشتراك والباقات');
+        // The sections, and gifting under them (2026-12-15); up to three plans: buttons, each one's price in the message.
+        $this->tap('a:subscribe', 'الباقات والإهداء');
+        $this->assertSame(['a:cat:regular', 'a:gifts'], array_column($this->lastSent($club)['interactive']['action']['sections'][0]['rows'], 'id'));
+        $this->tap('a:cat:regular', 'اشتراكات');
         $sent = $this->lastSent($club)['interactive'];
         $this->assertSame('button', $sent['type']);
         $this->assertSame([['id' => 'a:plan:'.$plan->id, 'title' => 'الشهرية']], array_column($sent['action']['buttons'], 'reply'));
@@ -122,6 +126,66 @@ class WhatsAppAssistantTest extends TestCase
             $this->assertSame(0, MembershipCheckout::count());
             $this->assertSame(['step' => 'name', 'item' => 'plan:'.$plan->id], array_intersect_key(Conversation::sole()->assistant, ['step' => 1, 'item' => 1]));
         });
+    }
+
+    public function test_gifting_from_the_chat_opens_the_items_gift_page_in_her_language_and_every_link_is_in_it(): void
+    {
+        $club = $this->assistantClub();
+        $plan = $this->plan($club, ['name' => 'الشهري الشامل', 'name_en' => 'Monthly All-in', 'price' => 30, 'is_public' => true]);
+        $kept = $this->plan($club, ['name' => 'يومي', 'price' => 3, 'is_public' => true, 'giftable' => false]);
+        $package = $this->asTenant($club, fn () => PtPackage::create(['name' => 'التغذية العامة', 'service' => 'nutrition', 'sessions_count' => 0, 'price' => 2]));
+
+        $this->say('مرحبا');
+        $this->tap('a:lang:ar', 'عربي');
+        $this->assertSame('الباقات والإهداء', $this->lastSent($club)['interactive']['action']['buttons'][0]['reply']['title']);
+        $this->tap('a:subscribe', 'الباقات والإهداء');
+        $rows = $this->lastSent($club)['interactive']['action']['sections'][0]['rows'];
+        $this->assertSame('a:gifts', end($rows)['id']);
+
+        // Only what the club offers as a gift.
+        $this->tap('a:gifts', 'إهداء');
+        $ids = array_column($this->lastSent($club)['interactive']['action']['sections'][0]['rows'], 'id');
+        $this->assertEqualsCanonicalizing(['a:gift:plan:'.$plan->id, 'a:gift:pkg:'.$package->id], $ids);
+
+        $this->tap('a:gift:plan:'.$plan->id, 'الشهري الشامل');
+        $sent = $this->lastSent($club);
+        $this->assertSame('cta_url', $sent['interactive']['type']);
+        $this->assertSame('إهداء الآن', $sent['interactive']['action']['parameters']['display_text']);
+        $this->assertStringContainsString('30.000', $sent['body']);
+        $url = $sent['interactive']['action']['parameters']['url'];
+        $this->assertStringEndsWith('/c/'.$club->slug.'/gift/plan/'.$plan->id, $url);
+        $this->get(parse_url($url, PHP_URL_PATH))->assertOk();
+
+        // On the card: «إهداء» for a giftable item, «باقة أخرى» for the rest.
+        $this->tap('a:plan:'.$plan->id, 'الشهري الشامل');
+        $this->assertSame(['a:buy:'.$plan->id, 'a:gift:plan:'.$plan->id, 'a:menu'], array_column(array_column($this->lastSent($club)['interactive']['action']['buttons'], 'reply'), 'id'));
+        $this->tap('a:plan:'.$kept->id, 'يومي');
+        $this->assertSame(['a:buy:'.$kept->id, 'a:cat:regular', 'a:menu'], array_column(array_column($this->lastSent($club)['interactive']['action']['buttons'], 'reply'), 'id'));
+        $this->tap('a:gift:plan:'.$kept->id, 'يومي'); // an old button of an item no longer giftable: the list again
+        $this->assertSame('list', $this->lastSent($club)['interactive']['type']);
+
+        // In Urdu: the package's gift page, the timetable and the payment page open in Urdu.
+        $this->say('زبان');
+        $this->tap('a:lang:ur', 'اردو');
+        $this->tap('a:gift:pkg:'.$package->id, 'التغذية العامة');
+        $url = $this->lastSent($club)['interactive']['action']['parameters']['url'];
+        $this->assertStringEndsWith('/c/'.$club->slug.'/ur/gift/package/'.$package->id, $url);
+        $this->get(parse_url($url, PHP_URL_PATH))->assertOk();
+        $this->assertSame('ابھی تحفہ دیں', $this->lastSent($club)['interactive']['action']['parameters']['display_text']);
+        $this->tap('a:schedule', 'کلاسوں کا شیڈول');
+        $this->assertStringContainsString('/c/'.$club->slug.'/ur/', $this->lastSent($club)['interactive']['action']['parameters']['url']);
+        $member = $this->member($club, ['phone' => self::PHONE]);
+        $this->tap('a:buy:'.$plan->id, 'ابھی رکنیت لیں');
+        $pay = $this->lastSent($club)['interactive']['action']['parameters']['url'];
+        $this->assertStringContainsString('/c/'.$club->slug.'/ur/', $pay);
+        $this->get(parse_url($pay, PHP_URL_PATH))->assertOk();
+    }
+
+    public function test_an_urdu_greeting_opens_the_menu(): void
+    {
+        foreach (['السلام علیکم', 'السلام علیکم ورحمۃ اللہ', 'AOA', 'Assalam o Alaikum'] as $greeting) {
+            $this->assertTrue(WhatsAppAssistant::isMenuWord($greeting), $greeting);
+        }
     }
 
     public function test_a_chat_left_waiting_for_her_name_before_this_change_goes_on_to_confirm_it(): void
@@ -180,7 +244,7 @@ class WhatsAppAssistantTest extends TestCase
         $this->tap('a:lang:ur', 'اردو');
         $menu = $this->lastSent($club);
         $this->assertStringContainsString('آج ہم آپ کی کیا مدد', $menu['body']);
-        $this->assertSame(['پیکجز اور رکنیت', 'کلب کی معلومات', 'عملے سے بات کریں'], array_column(array_column($menu['interactive']['action']['buttons'], 'reply'), 'title'));
+        $this->assertSame(['پیکجز اور تحائف', 'کلب کی معلومات', 'عملے سے بات کریں'], array_column(array_column($menu['interactive']['action']['buttons'], 'reply'), 'title'));
 
         $this->tap('a:buy:'.$plan->id, 'ابھی رکنیت لیں');
         $this->assertStringContainsString('اپنا پورا نام', $this->lastSent($club)['body']);
@@ -227,7 +291,8 @@ class WhatsAppAssistantTest extends TestCase
         }
         $this->say('مرحبا');
         $this->tap('a:lang:ar', 'عربي');
-        $this->tap('a:subscribe', 'الاشتراك والباقات');
+        $this->tap('a:subscribe', 'الباقات والإهداء');
+        $this->tap('a:cat:regular', 'اشتراكات');
         $sent = $this->lastSent($club)['interactive'];
         $this->assertSame('list', $sent['type']);
         $this->assertCount(4, $sent['action']['sections'][0]['rows']);
