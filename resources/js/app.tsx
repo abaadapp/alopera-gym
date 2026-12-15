@@ -26,7 +26,9 @@ function revealFirstError() {
         const field = document.querySelector<HTMLElement>('[aria-invalid="true"]');
         if (!field) return;
         const r = field.getBoundingClientRect();
-        if (r.top < 0 || r.bottom > window.innerHeight) field.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        // Under a sticky header (the website's, on a phone) counts as out of view: a checkbox there could not be seen.
+        const covered = document.querySelector('header.sticky')?.getBoundingClientRect().bottom ?? 0;
+        if (r.top < covered || r.bottom > window.innerHeight) field.scrollIntoView({ block: 'center', behavior: 'smooth' });
         field.focus({ preventScroll: true });
     }, 50);
 }

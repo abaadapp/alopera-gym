@@ -134,7 +134,7 @@ const NEW_MEMBER_NOTICE = 'سيتم إنشاء ملف مشترك تلقائيً�
 
 interface NewMemberNotices {
     whatsapp_opt_in: boolean;
-    message_language: 'ar' | 'en';
+    message_language: 'ar' | 'en' | 'ur';
     send_invoice: boolean;
     welcome: boolean;
 }
@@ -494,9 +494,10 @@ export default function InvoiceCreate({ products, catalog_truncated, addons, ser
                                         {errors['new_member.welcome'] && <p className="text-[12px] text-[#b91c1c]">{errors['new_member.welcome']}</p>}
                                     </div>
                                     <Field label="لغة الرسائل" error={errors['new_member.message_language']}>
-                                        <Select value={notices.message_language} onChange={(e) => setNotices((n) => ({ ...n, message_language: e.target.value as 'ar' | 'en' }))}>
+                                        <Select value={notices.message_language} onChange={(e) => setNotices((n) => ({ ...n, message_language: e.target.value as 'ar' | 'en' | 'ur' }))}>
                                             <option value="ar">العربية</option>
                                             <option value="en">English</option>
+                                            <option value="ur">اردو</option>
                                         </Select>
                                     </Field>
                                 </div>
@@ -504,7 +505,7 @@ export default function InvoiceCreate({ products, catalog_truncated, addons, ser
                                     {!notices.whatsapp_opt_in && <li>الإرسال عبر واتساب يتطلب موافقة العميل أولًا.</li>}
                                     {!whatsapp.on && <li>واتساب غير مفعّل للنادي: تُحفظ الموافقة ولا تُرسل رسائل.</li>}
                                     {whatsapp.on && !whatsapp.welcome && <li>رسالة الترحيب معطّلة من إعدادات أتمتة واتساب.</li>}
-                                    {notices.welcome && notices.message_language === 'en' && <li>رسالة الترحيب لها قالب عربي فقط حاليًا، فتُرسل بالعربية. رسالة الفاتورة تُرسل بالإنجليزية متى كان قالبها معتمدًا.</li>}
+                                    {notices.welcome && notices.message_language !== 'ar' && <li>رسالة الترحيب لها قالب عربي فقط حاليًا، فتُرسل بالعربية. رسالة الفاتورة تُرسل بالإنجليزية متى كان قالبها معتمدًا.</li>}
                                 </ul>
                             </section>
                         )}

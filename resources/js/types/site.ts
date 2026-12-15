@@ -180,9 +180,10 @@ export interface PackageFeed {
 }
 
 /** One group of the price list, in the server's order; a group is sent only with items. */
+/** `total`: everything the group sells, also what the home section's «أقصى عدد» left off (absent on older feeds). */
 export type CatalogueGroup =
-    | { key: string; kind: 'plans'; title: string; items: PlanFeed[] }
-    | { key: string; kind: 'packages'; title: string; items: PackageFeed[] };
+    | { key: string; kind: 'plans'; title: string; total?: number; items: PlanFeed[] }
+    | { key: string; kind: 'packages'; title: string; total?: number; items: PackageFeed[] };
 
 export interface TrainerFeed {
     id: number;
