@@ -30,7 +30,7 @@ use Illuminate\Support\Str;
 
 /**
  * The WhatsApp assistant (owner's decision, 2026-11-28): customer service and a subscription bought from the chat, with
- * reply buttons and lists — in Arabic or English.
+ * reply buttons and lists — in Arabic, English or Urdu (2026-12-15; Urdu reads her messages in English, Member::messageLanguage).
  *
  *   a message      → her language (once), then the menu's three buttons: plans and subscribing, the club's details
  *                    (three more: the timetable, location and hours, back), talk to the team
@@ -58,6 +58,9 @@ final class WhatsAppAssistant
     /** A step the customer was in (writing her name) is forgotten after this long. */
     private const STEP_MINUTES = 30;
 
+    /** The chat's languages: one button each on the first message. */
+    private const LANGUAGES = ['ar', 'en', 'ur'];
+
     /** A list holds ten rows: nine items and «المزيد» when a group has more. */
     private const LIST_ROWS = 10;
 
@@ -75,53 +78,56 @@ final class WhatsAppAssistant
         'hi', 'hello', 'hey', 'hii', 'salam', 'marhaba', 'menu', 'start',
     ];
 
+    /** What asks for the language buttons again, in a chat that chose one before (normalized as MENU_WORDS). */
+    private const LANGUAGE_WORDS = ['اللغه', 'لغه', 'تغيير اللغه', 'language', 'lang', 'زبان', 'اردو', 'urdu'];
+
     private const TEXT = [
-        'welcome' => ['ar' => "أهلًا بكِ في :club 👋\nاختاري اللغة المفضلة\nChoose your preferred language", 'en' => "Welcome to :club 👋\nاختاري اللغة المفضلة\nChoose your preferred language"],
-        'menu' => ['ar' => 'كيف نقدر نساعدك اليوم؟ اختاري من القائمة 👇', 'en' => 'How can we help you today? Choose from the menu 👇'],
-        'subscribe' => ['ar' => 'الاشتراك والباقات', 'en' => 'Plans & subscribe'],
-        'info' => ['ar' => 'معلومات النادي', 'en' => 'Club info'],
-        'info_q' => ['ar' => 'ماذا تريدين أن تعرفي؟ 👇', 'en' => 'What would you like to know? 👇'],
-        'schedule' => ['ar' => 'جدول الحصص', 'en' => 'Class timetable'],
-        'contact' => ['ar' => 'الموقع وأوقات العمل', 'en' => 'Location and hours'],
-        'human' => ['ar' => 'التحدث مع موظفة', 'en' => 'Talk to our team'],
-        'choose_group' => ['ar' => 'ماذا تبحثين عنه؟ اختاري القسم 👇', 'en' => 'What are you looking for? Choose a section 👇'],
-        'groups_button' => ['ar' => 'الأقسام', 'en' => 'Sections'],
-        'choose_plan' => ['ar' => 'اختاري الباقة التي تناسبك 👇', 'en' => 'Choose the plan that suits you 👇'],
-        'plans_button' => ['ar' => 'الباقات', 'en' => 'Plans'],
-        'more' => ['ar' => 'المزيد', 'en' => 'More'],
-        'more_d' => ['ar' => 'باقات أخرى في هذا القسم', 'en' => 'More in this section'],
-        'from' => ['ar' => 'من :amount', 'en' => 'From :amount'],
-        'no_plans' => ['ar' => 'لا توجد باقات متاحة للاشتراك الآن. تواصلي معنا وسنساعدك.', 'en' => 'No plans are available right now. Contact us and we will help.'],
-        'buy' => ['ar' => 'اشتركي الآن', 'en' => 'Subscribe now'],
-        'other_plan' => ['ar' => 'باقة أخرى', 'en' => 'Another plan'],
-        'back' => ['ar' => 'القائمة الرئيسية', 'en' => 'Main menu'],
-        'offer_until' => ['ar' => '⏳ العرض حتى :date', 'en' => '⏳ Offer ends :date'],
-        'signup_fee' => ['ar' => 'رسوم تسجيل لمرة واحدة:', 'en' => 'One-time joining fee:'],
-        'follow_ups' => ['ar' => 'جلسات المتابعة:', 'en' => 'Follow-up sessions:'],
-        'no_sessions' => ['ar' => 'بلا جلسات متابعة', 'en' => 'No follow-up sessions'],
-        'minutes' => ['ar' => ':count دقيقة للجلسة', 'en' => ':count min per session'],
-        'follow_length' => ['ar' => 'مدة المتابعة:', 'en' => 'Follow-up length:'],
-        'validity' => ['ar' => 'الصلاحية:', 'en' => 'Valid for:'],
-        'wa_group' => ['ar' => '💬 تُضاف المشتركة إلى مجموعة واتساب تفاعلية مع أخصائيات التغذية طوال فترة الاشتراك', 'en' => '💬 You join an interactive WhatsApp group with our nutritionists for the whole subscription'],
-        'ask_name' => ['ar' => "رائع ✅ اخترتِ :item\nلإكمال اشتراكك اكتبي اسمك الكامل هنا (بالعربية أو الإنجليزية) 👇", 'en' => "Great ✅ You chose :item\nTo complete your subscription, type your full name here (Arabic or English) 👇"],
-        'bad_name' => ['ar' => 'اكتبي الاسم بالحروف فقط، عربية أو إنجليزية، من حرفين إلى 80 حرفًا. مثال: سارة أحمد البلوشي 👇', 'en' => 'Please type your name in letters only, Arabic or English, 2 to 80 characters. Example: Sara Ahmed 👇'],
-        'confirm_name' => ['ar' => "اسمك: *:name*\nهل الاسم صحيح؟", 'en' => "Your name: *:name*\nIs this correct?"],
-        'confirm' => ['ar' => 'تأكيد', 'en' => 'Confirm'],
-        'rename' => ['ar' => 'تعديل الاسم', 'en' => 'Edit name'],
-        'pay' => ['ar' => "تمام :name ✅\n:plan — :amount\nاضغطي «ادفعي الآن» لإتمام الدفع بأمان. يتفعّل اشتراكك فور الدفع، وتصلك الفاتورة هنا.", 'en' => "All set :name ✅\n:plan — :amount\nTap «Pay now» to pay securely. Your subscription starts as soon as you pay, and the invoice reaches you here."],
-        'pay_button' => ['ar' => 'ادفعي الآن', 'en' => 'Pay now'],
-        'renews' => ['ar' => 'يبدأ التجديد بعد نهاية اشتراكك الحالي، فلا تخسرين أي يوم.', 'en' => 'The renewal starts after your current membership ends, so you lose no day.'],
-        'cannot' => ['ar' => "تعذّر إكمال الاشتراك من هنا: :why\nسيتواصل معكِ فريقنا.", 'en' => "We could not complete the subscription here: :why\nOur team will contact you."],
-        'known' => ['ar' => 'رقمك مسجّل لدينا، وسيتواصل معكِ فريقنا هنا لإكمال الاشتراك.', 'en' => 'Your number is already registered with us. Our team will contact you here to complete it.'],
-        'offline' => ['ar' => 'الدفع الإلكتروني غير متاح الآن. سيتواصل معكِ فريقنا لإكمال الاشتراك.', 'en' => 'Online payment is not available right now. Our team will contact you to complete it.'],
-        'human_ok' => ['ar' => 'تم ✅ ستردّ عليكِ موظفة قريبًا هنا في المحادثة.', 'en' => 'Done ✅ A member of our team will reply here shortly.'],
-        'schedule_title' => ['ar' => 'حصص الأيام القادمة:', 'en' => 'Classes in the coming days:'],
-        'no_classes' => ['ar' => 'لا توجد حصص مجدولة في الأيام القادمة.', 'en' => 'No classes are scheduled in the coming days.'],
-        'full_schedule' => ['ar' => 'الجدول الكامل', 'en' => 'Full timetable'],
-        'map' => ['ar' => 'الموقع على الخريطة', 'en' => 'Open the map'],
-        'contact_title' => ['ar' => 'تجديننا هنا:', 'en' => 'Find us here:'],
-        'hours' => ['ar' => 'أوقات العمل:', 'en' => 'Opening hours:'],
-        'phone' => ['ar' => 'الهاتف:', 'en' => 'Phone:'],
+        'welcome' => ['ar' => "أهلًا بكِ في :club 👋\nاختاري اللغة المفضلة\nChoose your preferred language\nاپنی پسندیدہ زبان منتخب کریں", 'en' => "Welcome to :club 👋\nاختاري اللغة المفضلة\nChoose your preferred language\nاپنی پسندیدہ زبان منتخب کریں", 'ur' => "خوش آمدید :club 👋\nاختاري اللغة المفضلة\nChoose your preferred language\nاپنی پسندیدہ زبان منتخب کریں"],
+        'menu' => ['ar' => 'كيف نقدر نساعدك اليوم؟ اختاري من القائمة 👇', 'en' => 'How can we help you today? Choose from the menu 👇', 'ur' => 'آج ہم آپ کی کیا مدد کر سکتے ہیں؟ مینو سے منتخب کریں 👇'],
+        'subscribe' => ['ar' => 'الاشتراك والباقات', 'en' => 'Plans & subscribe', 'ur' => 'پیکجز اور رکنیت'],
+        'info' => ['ar' => 'معلومات النادي', 'en' => 'Club info', 'ur' => 'کلب کی معلومات'],
+        'info_q' => ['ar' => 'ماذا تريدين أن تعرفي؟ 👇', 'en' => 'What would you like to know? 👇', 'ur' => 'آپ کیا جاننا چاہتی ہیں؟ 👇'],
+        'schedule' => ['ar' => 'جدول الحصص', 'en' => 'Class timetable', 'ur' => 'کلاسوں کا شیڈول'],
+        'contact' => ['ar' => 'الموقع وأوقات العمل', 'en' => 'Location and hours', 'ur' => 'مقام اور اوقات'],
+        'human' => ['ar' => 'التحدث مع موظفة', 'en' => 'Talk to our team', 'ur' => 'عملے سے بات کریں'],
+        'choose_group' => ['ar' => 'ماذا تبحثين عنه؟ اختاري القسم 👇', 'en' => 'What are you looking for? Choose a section 👇', 'ur' => 'آپ کیا تلاش کر رہی ہیں؟ سیکشن منتخب کریں 👇'],
+        'groups_button' => ['ar' => 'الأقسام', 'en' => 'Sections', 'ur' => 'سیکشنز'],
+        'choose_plan' => ['ar' => 'اختاري الباقة التي تناسبك 👇', 'en' => 'Choose the plan that suits you 👇', 'ur' => 'اپنے لیے موزوں پیکج منتخب کریں 👇'],
+        'plans_button' => ['ar' => 'الباقات', 'en' => 'Plans', 'ur' => 'پیکجز'],
+        'more' => ['ar' => 'المزيد', 'en' => 'More', 'ur' => 'مزید'],
+        'more_d' => ['ar' => 'باقات أخرى في هذا القسم', 'en' => 'More in this section', 'ur' => 'اس سیکشن میں مزید پیکجز'],
+        'from' => ['ar' => 'من :amount', 'en' => 'From :amount', 'ur' => ':amount سے'],
+        'no_plans' => ['ar' => 'لا توجد باقات متاحة للاشتراك الآن. تواصلي معنا وسنساعدك.', 'en' => 'No plans are available right now. Contact us and we will help.', 'ur' => 'اس وقت رکنیت کے لیے کوئی پیکج دستیاب نہیں۔ ہم سے رابطہ کریں، ہم مدد کریں گے۔'],
+        'buy' => ['ar' => 'اشتركي الآن', 'en' => 'Subscribe now', 'ur' => 'ابھی رکنیت لیں'],
+        'other_plan' => ['ar' => 'باقة أخرى', 'en' => 'Another plan', 'ur' => 'دوسرا پیکج'],
+        'back' => ['ar' => 'القائمة الرئيسية', 'en' => 'Main menu', 'ur' => 'مین مینو'],
+        'offer_until' => ['ar' => '⏳ العرض حتى :date', 'en' => '⏳ Offer ends :date', 'ur' => '⏳ پیشکش :date تک'],
+        'signup_fee' => ['ar' => 'رسوم تسجيل لمرة واحدة:', 'en' => 'One-time joining fee:', 'ur' => 'ایک بار رجسٹریشن فیس:'],
+        'follow_ups' => ['ar' => 'جلسات المتابعة:', 'en' => 'Follow-up sessions:', 'ur' => 'فالو اپ سیشنز:'],
+        'no_sessions' => ['ar' => 'بلا جلسات متابعة', 'en' => 'No follow-up sessions', 'ur' => 'کوئی فالو اپ سیشن نہیں'],
+        'minutes' => ['ar' => ':count دقيقة للجلسة', 'en' => ':count min per session', 'ur' => 'فی سیشن :count منٹ'],
+        'follow_length' => ['ar' => 'مدة المتابعة:', 'en' => 'Follow-up length:', 'ur' => 'فالو اپ کی مدت:'],
+        'validity' => ['ar' => 'الصلاحية:', 'en' => 'Valid for:', 'ur' => 'میعاد:'],
+        'wa_group' => ['ar' => '💬 تُضاف المشتركة إلى مجموعة واتساب تفاعلية مع أخصائيات التغذية طوال فترة الاشتراك', 'en' => '💬 You join an interactive WhatsApp group with our nutritionists for the whole subscription', 'ur' => '💬 رکنیت کے پورے عرصے میں آپ غذائی ماہرین کے ساتھ ایک انٹرایکٹو واٹس ایپ گروپ میں شامل ہوں گی'],
+        'ask_name' => ['ar' => "رائع ✅ اخترتِ :item\nلإكمال اشتراكك اكتبي اسمك الكامل هنا (بالعربية أو الإنجليزية) 👇", 'en' => "Great ✅ You chose :item\nTo complete your subscription, type your full name here (Arabic or English) 👇", 'ur' => "بہت خوب ✅ آپ نے :item منتخب کیا\nرکنیت مکمل کرنے کے لیے یہاں اپنا پورا نام لکھیں (عربی، انگریزی یا اردو میں) 👇"],
+        'bad_name' => ['ar' => 'اكتبي الاسم بالحروف فقط، عربية أو إنجليزية، من حرفين إلى 80 حرفًا. مثال: سارة أحمد البلوشي 👇', 'en' => 'Please type your name in letters only, Arabic or English, 2 to 80 characters. Example: Sara Ahmed 👇', 'ur' => 'براہ کرم نام صرف حروف میں لکھیں، 2 سے 80 حروف تک۔ مثال: Sara Ahmed 👇'],
+        'confirm_name' => ['ar' => "اسمك: *:name*\nهل الاسم صحيح؟", 'en' => "Your name: *:name*\nIs this correct?", 'ur' => "آپ کا نام: *:name*\nکیا نام درست ہے؟"],
+        'confirm' => ['ar' => 'تأكيد', 'en' => 'Confirm', 'ur' => 'تصدیق'],
+        'rename' => ['ar' => 'تعديل الاسم', 'en' => 'Edit name', 'ur' => 'نام میں ترمیم'],
+        'pay' => ['ar' => "تمام :name ✅\n:plan — :amount\nاضغطي «ادفعي الآن» لإتمام الدفع بأمان. يتفعّل اشتراكك فور الدفع، وتصلك الفاتورة هنا.", 'en' => "All set :name ✅\n:plan — :amount\nTap «Pay now» to pay securely. Your subscription starts as soon as you pay, and the invoice reaches you here.", 'ur' => "ٹھیک ہے :name ✅\n:plan — :amount\nمحفوظ ادائیگی کے لیے «ابھی ادائیگی کریں» دبائیں۔ ادائیگی ہوتے ہی آپ کی رکنیت شروع ہو جائے گی، اور انوائس آپ کو یہیں ملے گی۔"],
+        'pay_button' => ['ar' => 'ادفعي الآن', 'en' => 'Pay now', 'ur' => 'ابھی ادائیگی کریں'],
+        'renews' => ['ar' => 'يبدأ التجديد بعد نهاية اشتراكك الحالي، فلا تخسرين أي يوم.', 'en' => 'The renewal starts after your current membership ends, so you lose no day.', 'ur' => 'تجدید آپ کی موجودہ رکنیت ختم ہونے کے بعد شروع ہوگی، اس لیے آپ کا کوئی دن ضائع نہیں ہوگا۔'],
+        'cannot' => ['ar' => "تعذّر إكمال الاشتراك من هنا: :why\nسيتواصل معكِ فريقنا.", 'en' => "We could not complete the subscription here: :why\nOur team will contact you.", 'ur' => "یہاں سے رکنیت مکمل نہیں ہو سکی: :why\nہماری ٹیم آپ سے رابطہ کرے گی۔"],
+        'known' => ['ar' => 'رقمك مسجّل لدينا، وسيتواصل معكِ فريقنا هنا لإكمال الاشتراك.', 'en' => 'Your number is already registered with us. Our team will contact you here to complete it.', 'ur' => 'آپ کا نمبر ہمارے پاس پہلے سے رجسٹرڈ ہے۔ ہماری ٹیم رکنیت مکمل کرنے کے لیے یہیں آپ سے رابطہ کرے گی۔'],
+        'offline' => ['ar' => 'الدفع الإلكتروني غير متاح الآن. سيتواصل معكِ فريقنا لإكمال الاشتراك.', 'en' => 'Online payment is not available right now. Our team will contact you to complete it.', 'ur' => 'آن لائن ادائیگی اس وقت دستیاب نہیں۔ ہماری ٹیم رکنیت مکمل کرنے کے لیے آپ سے رابطہ کرے گی۔'],
+        'human_ok' => ['ar' => 'تم ✅ ستردّ عليكِ موظفة قريبًا هنا في المحادثة.', 'en' => 'Done ✅ A member of our team will reply here shortly.', 'ur' => 'ہو گیا ✅ ہماری ٹیم کی ایک رکن جلد ہی یہیں جواب دے گی۔'],
+        'schedule_title' => ['ar' => 'حصص الأيام القادمة:', 'en' => 'Classes in the coming days:', 'ur' => 'آنے والے دنوں کی کلاسیں:'],
+        'no_classes' => ['ar' => 'لا توجد حصص مجدولة في الأيام القادمة.', 'en' => 'No classes are scheduled in the coming days.', 'ur' => 'آنے والے دنوں میں کوئی کلاس شیڈول نہیں۔'],
+        'full_schedule' => ['ar' => 'الجدول الكامل', 'en' => 'Full timetable', 'ur' => 'مکمل شیڈول'],
+        'map' => ['ar' => 'الموقع على الخريطة', 'en' => 'Open the map', 'ur' => 'نقشے پر مقام'],
+        'contact_title' => ['ar' => 'تجديننا هنا:', 'en' => 'Find us here:', 'ur' => 'ہمیں یہاں تلاش کریں:'],
+        'hours' => ['ar' => 'أوقات العمل:', 'en' => 'Opening hours:', 'ur' => 'اوقاتِ کار:'],
+        'phone' => ['ar' => 'الهاتف:', 'en' => 'Phone:', 'ur' => 'فون:'],
     ];
 
     public function __construct(
@@ -165,7 +171,13 @@ final class WhatsAppAssistant
     {
         $word = self::normalize($text);
 
-        return preg_match('/^[0-9٠-٩۰-۹]$/u', $word) === 1 || in_array($word, self::MENU_WORDS, true);
+        return preg_match('/^[0-9٠-٩۰-۹]$/u', $word) === 1 || in_array($word, self::MENU_WORDS, true) || self::isLanguageWord($text);
+    }
+
+    /** «اللغة», «language», «زبان»: the language buttons again. */
+    public static function isLanguageWord(string $text): bool
+    {
+        return in_array(self::normalize($text), self::LANGUAGE_WORDS, true);
     }
 
     /**
@@ -185,7 +197,7 @@ final class WhatsAppAssistant
         }
 
         $state = (array) ($conversation->assistant ?? []);
-        $lang = in_array($state['lang'] ?? null, ['ar', 'en'], true) ? $state['lang'] : null;
+        $lang = in_array($state['lang'] ?? null, self::LANGUAGES, true) ? $state['lang'] : null;
 
         if ($ours) {
             return $this->choose($conversation, $state, $lang ?? 'ar', substr($choice, 2));
@@ -202,7 +214,7 @@ final class WhatsAppAssistant
             return true;
         }
 
-        if ($lang === null) {
+        if ($lang === null || self::isLanguageWord($text)) {
             $this->languages($conversation, $tenant);
         } else {
             $this->menu($conversation, $lang);
@@ -221,7 +233,7 @@ final class WhatsAppAssistant
         }
 
         match ($what) {
-            'lang' => $this->remember($conversation, ['lang' => $arg === 'en' ? 'en' : 'ar'], fn () => $this->menu($conversation, $arg === 'en' ? 'en' : 'ar')),
+            'lang' => $this->remember($conversation, ['lang' => $picked = in_array($arg, self::LANGUAGES, true) ? $arg : 'ar'], fn () => $this->menu($conversation, $picked)),
             'menu' => $this->menu($conversation, $lang),
             'subscribe', 'plans' => $this->groups($conversation, $lang), // 'plans': a menu sent before 2026-12-02
             'cat' => $this->group($conversation, $lang, ...self::page((string) $arg)),
@@ -243,7 +255,7 @@ final class WhatsAppAssistant
 
     private function languages(Conversation $conversation, Tenant $tenant): void
     {
-        $this->buttons($conversation, self::t('welcome', 'ar', ['club' => $tenant->name]), [['a:lang:ar', 'عربي'], ['a:lang:en', 'English']]);
+        $this->buttons($conversation, self::t('welcome', 'ar', ['club' => $tenant->name]), [['a:lang:ar', 'عربي'], ['a:lang:en', 'English'], ['a:lang:ur', 'اردو']]);
     }
 
     /** The main menu: three reply buttons (WhatsApp's most); the club's details are one more tap away. */
@@ -794,6 +806,9 @@ final class WhatsAppAssistant
         if ($lang === 'en') {
             return $n === 1 ? '1 session' : $n.' sessions';
         }
+        if ($lang === 'ur') {
+            return $n.' سیشن';
+        }
 
         return match (true) {
             $n === 1 => 'جلسة واحدة',
@@ -883,6 +898,6 @@ final class WhatsAppAssistant
 
     private static function currency(string $lang): string
     {
-        return $lang === 'en' ? 'OMR' : 'ر.ع';
+        return $lang === 'ar' ? 'ر.ع' : 'OMR';
     }
 }

@@ -318,7 +318,7 @@ class WhatsAppSignupTest extends TestCase
         });
 
         $this->say('مرحبا!');
-        $this->assertSame(['a:lang:ar', 'a:lang:en'], $this->choices($club));
+        $this->assertSame(['a:lang:ar', 'a:lang:en', 'a:lang:ur'], $this->choices($club));
         $this->tap('a:lang:ar');
         $this->say('١');
         $this->assertSame(['a:subscribe', 'a:info', 'a:human'], $this->choices($club));

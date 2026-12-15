@@ -90,7 +90,7 @@ class WhatsAppAssistantTest extends TestCase
         $this->say('السلام عليكم');
         $sent = $this->lastSent($club);
         $this->assertSame('button', $sent['interactive']['type']);
-        $this->assertSame(['a:lang:ar', 'a:lang:en'], array_column(array_column($sent['interactive']['action']['buttons'], 'reply'), 'id'));
+        $this->assertSame(['a:lang:ar', 'a:lang:en', 'a:lang:ur'], array_column(array_column($sent['interactive']['action']['buttons'], 'reply'), 'id'));
 
         $this->tap('a:lang:ar', 'عربي');
         $menu = $this->lastSent($club)['interactive'];
@@ -168,6 +168,36 @@ class WhatsAppAssistantTest extends TestCase
         $sent = $this->lastSent($club);
         $this->assertStringContainsString('type your full name', $sent['body']);
         $this->assertStringContainsString('Monthly', $sent['body']);
+    }
+
+    public function test_in_urdu_the_chat_is_in_urdu_her_file_keeps_urdu_and_the_language_word_brings_the_choice_back(): void
+    {
+        $club = $this->assistantClub();
+        $plan = $this->plan($club, ['name' => 'الشهرية', 'name_en' => 'Monthly', 'price' => 25, 'is_public' => true]);
+
+        $this->say('hi');
+        $this->assertStringContainsString('اپنی پسندیدہ زبان منتخب کریں', $this->lastSent($club)['body']);
+        $this->tap('a:lang:ur', 'اردو');
+        $menu = $this->lastSent($club);
+        $this->assertStringContainsString('آج ہم آپ کی کیا مدد', $menu['body']);
+        $this->assertSame(['پیکجز اور رکنیت', 'کلب کی معلومات', 'عملے سے بات کریں'], array_column(array_column($menu['interactive']['action']['buttons'], 'reply'), 'title'));
+
+        $this->tap('a:buy:'.$plan->id, 'ابھی رکنیت لیں');
+        $this->assertStringContainsString('اپنا پورا نام', $this->lastSent($club)['body']);
+        $this->assertStringContainsString('Monthly', $this->lastSent($club)['body'], 'no Urdu name: the English one');
+        $this->say('Ayesha Khan');
+        $this->tap('a:confirm', 'تصدیق');
+        $this->asTenant($club, fn () => $this->assertSame(['ur', 'en'], [Member::sole()->message_language, Member::sole()->messageLanguage()]));
+
+        // A chat that chose before: a greeting is the menu, «اللغة» / «language» the three languages again.
+        $this->say('مرحبا');
+        $this->assertSame('a:subscribe', $this->lastSent($club)['interactive']['action']['buttons'][0]['reply']['id']);
+        foreach (['اللغة', 'Language', 'زبان'] as $word) {
+            $this->say($word);
+            $this->assertSame(['a:lang:ar', 'a:lang:en', 'a:lang:ur'], array_column(array_column($this->lastSent($club)['interactive']['action']['buttons'], 'reply'), 'id'), $word);
+        }
+        $this->tap('a:lang:ar', 'عربي');
+        $this->assertStringContainsString('كيف نقدر نساعدك', $this->lastSent($club)['body']);
     }
 
     public function test_a_member_renews_straight_to_the_payment_link_in_her_language(): void
