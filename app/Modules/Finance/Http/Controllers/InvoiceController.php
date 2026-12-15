@@ -688,7 +688,7 @@ class InvoiceController extends Controller
 
         // The invoice's own values, in the member's language (the approved Arabic template when hers is not approved);
         // refused for an invoice with no live payment link, as before (InvoiceMessage::refusal).
-        $sent = app(InvoiceMessage::class)->sendByHand($member, $invoice, (string) ($member->message_language ?: 'ar'));
+        $sent = app(InvoiceMessage::class)->sendByHand($member, $invoice, $member->messageLanguage());
 
         return $sent['error'] !== null
             ? back()->with('error', 'لم تُرسل الفاتورة: '.$sent['error'])
