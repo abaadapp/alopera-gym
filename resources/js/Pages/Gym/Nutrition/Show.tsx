@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { router } from '@inertiajs/react';
-import { CalendarClock, CalendarPlus, ClipboardPen, Copy, Phone, Plus, Printer } from 'lucide-react';
+import { CalendarClock, CalendarPlus, ClipboardPen, Copy, FileText, Phone, Plus, Printer } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
 import MeasurementsTab, { Signed } from '@/Components/Gym/Nutrition/MeasurementsTab';
 import PlanEditor from '@/Components/Gym/Nutrition/PlanEditor';
@@ -9,6 +9,7 @@ import ProfileForm from '@/Components/Gym/Nutrition/ProfileForm';
 import SessionActions from '@/Components/Gym/Nutrition/SessionActions';
 import { changeSince, emptyPlan, GOALS, planFrom, type Measurement, type Plan, type PlanForm, type Profile } from '@/Components/Gym/Nutrition/nutritionLabels';
 import { BackLink, Badge, Button, Card, EmptyState, Field, Input, Notice, PageHeader, StatCard, StatGrid, Tabs } from '@/Components/ui';
+import { useCan } from '@/hooks/useShared';
 import { date, dayName, phone as fmtPhone, time, WEEKDAYS } from '@/lib/format';
 import { NUTRITION_STATUS, type NutritionRow } from './Index';
 
@@ -52,6 +53,7 @@ type Props = {
 export default function NutritionShow(props: Props) {
     const { subscription: s, access, measurements, next_session, can_run, can_close, today } = props;
     const writable = access === 'write';
+    const can = useCan();
     const [label, tone] = NUTRITION_STATUS[s.status] ?? [s.status, 'gray'];
     const [tab, setTab] = useState<Tab>(props.profile ? 'measurements' : 'profile');
 
@@ -61,7 +63,15 @@ export default function NutritionShow(props: Props) {
                 back={<BackLink href={route('club.nutrition.index')}>مشتركات التغذية</BackLink>}
                 title={s.member?.name ?? '—'}
                 subtitle={<span className="flex flex-wrap items-center gap-2">{s.package}<Badge tone={tone}>{label}</Badge>{props.profile && <Badge tone="blue">{GOALS[props.profile.goal] ?? props.profile.goal}</Badge>}</span>}
-                actions={s.member?.phone ? <Button variant="outline" external href={`tel:+${s.member.phone}`} icon={<Phone className="size-4" />}><span className="num" dir="ltr">{fmtPhone(s.member.phone)}</span></Button> : undefined}
+                actions={
+                    <>
+                        {s.member?.phone && <Button variant="outline" external href={`tel:+${s.member.phone}`} icon={<Phone className="size-4" />}><span className="num" dir="ltr">{fmtPhone(s.member.phone)}</span></Button>}
+                        {/* Her files (reports, tests): the member's documents, uploaded from her profile. */}
+                        {can('members.view') && can('members.documents') && (
+                            <Button variant="outline" href={route('club.members.show', { member: s.member_id, tab: 'documents' })} icon={<FileText className="size-4" />}>الملفات</Button>
+                        )}
+                    </>
+                }
             />
 
             {!writable && <Notice tone="amber" className="mb-4">اشتراكها معكِ منتهٍ: الملف للقراءة فقط.</Notice>}

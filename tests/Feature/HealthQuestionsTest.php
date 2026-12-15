@@ -150,10 +150,11 @@ class HealthQuestionsTest extends TestCase
                 ->where('member.health.answers.1.answer', 'yes')->where('member.health.answers.1.detail', 'ركبة'));
             $this->actingAs($this->staff($club, $role))->getJson(route('club.members.health', $member))->assertOk()->assertJsonPath('answers.injury.detail', 'ركبة');
         }
-        // Whoever may not open the member's file gets neither.
-        $nutritionist = $this->staff($club, 'nutritionist');
-        $this->actingAs($nutritionist)->get(route('club.members.show', $member))->assertForbidden();
-        $this->actingAs($nutritionist)->getJson(route('club.members.health', $member))->assertForbidden();
+        // Whoever may not open the member's file gets neither (a list without members.view).
+        $outsider = $this->staff($club, 'nutritionist');
+        $outsider->forceFill(['custom_permissions' => ['nutrition.view', 'notes.view']])->save();
+        $this->actingAs($outsider)->get(route('club.members.show', $member))->assertForbidden();
+        $this->actingAs($outsider)->getJson(route('club.members.health', $member))->assertForbidden();
     }
 
     public function test_the_payment_link_asks_her_health_before_paying_and_saves_it_as_hers(): void

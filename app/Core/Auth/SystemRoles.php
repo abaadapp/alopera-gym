@@ -114,8 +114,11 @@ final class SystemRoles
             ],
             self::NUTRITIONIST => [
                 'name' => 'أخصائية التغذية',
-                'description' => 'المشتركات في باقات التغذية المسندة إليها فقط: الاسم والهاتف والباقة والتواريخ والحالة وجلسات المتابعة المتبقية، دون بيانات مالية.',
-                'permissions' => ['nutrition.view', 'notes.view'],
+                'description' => 'مشتركاتها في باقات التغذية وملف كل منهن (التشخيص والقياسات والخطة الغذائية)، وتسجيل مشتركة جديدة، ورفع ملفات المشتركة في مستنداتها. البيع والتحصيل للاستقبال.',
+                // Her clients (owner's request, 2026-12-15): she registers a new one (members.manage; her profile opens
+                // after it: members.view, as the trainer's) and keeps her files in the member's documents
+                // (members.documents). Selling the package and taking its money stay with the desk.
+                'permissions' => ['nutrition.view', 'notes.view', 'members.view', 'members.manage', 'members.documents'],
                 'home' => 'club.nutrition.index',
             ],
             self::CASHIER => [

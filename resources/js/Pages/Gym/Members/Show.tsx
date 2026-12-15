@@ -205,7 +205,8 @@ export default function MemberShow(props: Props) {
     const { member, memberships } = props;
     const can = useCan();
     const currency = useCurrency();
-    const [tab, setTab] = useState<TabKey>('memberships');
+    // «الملفات» from the nutrition file opens her documents (?tab=documents); a tab she cannot see falls back to the first (shown).
+    const [tab, setTab] = useState<TabKey>(() => (new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search).get('tab') as TabKey | null) ?? 'memberships');
     const [deleting, setDeleting] = useState(false);
     const [sellOpen, setSellOpen] = useState(false);
     const [qrOpen, setQrOpen] = useState(false);
@@ -232,6 +233,7 @@ export default function MemberShow(props: Props) {
         if (can('members.manage')) list.push({ key: 'access', label: 'وسائل الدخول', count: props.credentials.length });
         return list;
     }, [can, memberships.length, props]);
+    const shown: TabKey = tabs.some((t) => t.key === tab) ? tab : 'memberships';
 
     const removal = useDialogRequest();
     const deleteMember = () => removal.send('delete', route('club.members.destroy', member.id), () => setDeleting(false));
@@ -343,18 +345,18 @@ export default function MemberShow(props: Props) {
                 </div>
 
                 <Card padded={false} className="min-w-0 overflow-hidden lg:col-span-2">
-                    <div className="px-5"><Tabs tabs={tabs} value={tab} onChange={setTab} /></div>
+                    <div className="px-5"><Tabs tabs={tabs} value={shown} onChange={setTab} /></div>
                     <div className="p-5">
                         <FlatCards>
-                            {tab === 'memberships' && <MembershipsTab {...props} onSell={() => setSellOpen(true)} />}
-                            {tab === 'finance' && <FinanceTab {...props} />}
-                            {tab === 'attendance' && <AttendanceTab {...props} />}
-                            {tab === 'pt' && <PtTab {...props} />}
-                            {tab === 'loyalty' && 'balance' in props.loyalty && <LoyaltyTab memberId={member.id} loyalty={props.loyalty} />}
-                            {tab === 'documents' && <DocumentsTab {...props} />}
-                            {tab === 'crm' && <CrmTab {...props} />}
-                            {tab === 'whatsapp' && <WhatsAppTab {...props} />}
-                            {tab === 'access' && <AccessTab {...props} />}
+                            {shown === 'memberships' && <MembershipsTab {...props} onSell={() => setSellOpen(true)} />}
+                            {shown === 'finance' && <FinanceTab {...props} />}
+                            {shown === 'attendance' && <AttendanceTab {...props} />}
+                            {shown === 'pt' && <PtTab {...props} />}
+                            {shown === 'loyalty' && 'balance' in props.loyalty && <LoyaltyTab memberId={member.id} loyalty={props.loyalty} />}
+                            {shown === 'documents' && <DocumentsTab {...props} />}
+                            {shown === 'crm' && <CrmTab {...props} />}
+                            {shown === 'whatsapp' && <WhatsAppTab {...props} />}
+                            {shown === 'access' && <AccessTab {...props} />}
                         </FlatCards>
                     </div>
                 </Card>

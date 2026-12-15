@@ -58,6 +58,7 @@ final class SystemRoleSync
     private const OLD_DESCRIPTIONS = [
         SystemRoles::RECEPTION => 'تسجيل الدخول والحجوزات وبيع العضويات والمنتجات وتحصيل الدفعات وتسليم طلبات الموقع.',
         SystemRoles::TRAINER => 'حصصه وجلساته الفردية وتسجيل حضور أعضائه.',
+        SystemRoles::NUTRITIONIST => 'المشتركات في باقات التغذية المسندة إليها فقط: الاسم والهاتف والباقة والتواريخ والحالة وجلسات المتابعة المتبقية، دون بيانات مالية.',
     ];
 
     public function __construct(

@@ -87,8 +87,10 @@ class StaffRolesTest extends TestCase
             // Nutritionist: her page only.
             'nutritionist: her page' => ['nutritionist', 'club.nutrition.index', 200],
             'nutritionist: no dashboard' => ['nutritionist', 'club.dashboard', 302],
-            'nutritionist: no members' => ['nutritionist', 'club.members.index', 403],
-            'nutritionist: no member search' => ['nutritionist', 'club.members.search', 403],
+            // She registers her clients (owner's request, 2026-12-15): the members' list and search, as the trainer.
+            'nutritionist: members' => ['nutritionist', 'club.members.index', 200],
+            'nutritionist: member search' => ['nutritionist', 'club.members.search', 200],
+            'nutritionist: registers a member' => ['nutritionist', 'club.members.create', 200],
             'nutritionist: no member export' => ['nutritionist', 'club.members.export', 403],
             'nutritionist: no memberships' => ['nutritionist', 'club.memberships.index', 403],
             'nutritionist: no personal training' => ['nutritionist', 'club.pt.index', 403],
@@ -271,14 +273,12 @@ class StaffRolesTest extends TestCase
         $this->actingAs($user)->get(route('club.nutrition.show', $colleagues->id))->assertNotFound();
         $this->actingAs($user)->get(route('club.nutrition.show', $trainingSub->id))->assertNotFound();
 
-        // No member profile, search, export or JSON reaches any member — hers neither (her page has what she needs).
+        // She registers her clients (owner's request, 2026-12-15): member profiles open to her as to the trainer, with
+        // their documents; never the members' export, nor any money.
         foreach ([$mine, $notMine, $outsider] as $member) {
-            $this->actingAs($user)->get(route('club.members.show', $member))->assertForbidden();
-            $this->actingAs($user)->get(route('club.members.photo', $member))->assertForbidden();
-            $this->actingAs($user)->get(route('club.members.edit', $member))->assertForbidden();
+            $this->actingAs($user)->get(route('club.members.show', $member))->assertOk();
         }
-        $this->actingAs($user)->getJson(route('club.members.search', ['q' => 'مشتركة']))->assertForbidden();
-        $this->actingAs($user)->getJson(route('club.search', ['q' => 'مشتركة']))->assertOk()->assertExactJson(['groups' => []]);
+        $this->actingAs($user)->getJson(route('club.members.search', ['q' => 'مشتركة']))->assertOk();
         $this->actingAs($user)->get(route('club.members.export'))->assertForbidden();
         $this->actingAs($user)->get(route('club.memberships.export'))->assertForbidden();
         $this->actingAs($user)->get(route('club.reports.export', 'finance'))->assertForbidden();

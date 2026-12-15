@@ -82,4 +82,14 @@ describe('the price list on the website', () => {
         // One group: no row of chips.
         expect(container.querySelector('nav[aria-label="مجموعات الأسعار"]')).toBeNull();
     });
+
+    it('leads a nutrition package to the sign-up, with no membership, and leaves a training package to be asked about (2026-12-15)', () => {
+        const { container } = show([
+            { key: 'training', kind: 'packages', title: 'التدريب الشخصي', items: [pkg(4, 'تدريب')] },
+            { key: 'nutrition', kind: 'packages', title: 'باقات المتابعة الغذائية', items: [pkg(5, 'التغذية العامة', { service: 'nutrition', price: '2.000', join_url: '/join?package=5' })] },
+        ]);
+        const joins = [...container.querySelectorAll('a')].filter((a) => a.getAttribute('href')?.startsWith('/join'));
+        expect(joins.map((a) => a.getAttribute('href'))).toEqual(['/join?package=5']);
+        expect(container.querySelectorAll('a[href="/site.contact"], a[href="/contact"]').length).toBe(2);
+    });
 });

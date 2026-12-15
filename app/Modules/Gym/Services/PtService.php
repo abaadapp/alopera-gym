@@ -3,6 +3,7 @@
 namespace App\Modules\Gym\Services;
 
 use App\Core\Audit\AuditLogger;
+use App\Core\Notifications\StaffAlerts;
 use App\Core\Support\BusinessRuleException;
 use App\Core\Tenancy\BranchContext;
 use App\Modules\Finance\Models\Invoice;
@@ -89,6 +90,10 @@ final class PtService
                 'price' => $price,
                 'created_by' => Auth::guard('web')->id(),
             ]);
+            // A website sign-up that waited for the desk is no longer waiting (StaffAlerts::websiteSignup).
+            if (! $gift) {
+                app(StaffAlerts::class)->websiteSignupSold($member->id);
+            }
 
             return [$subscription, [
                 'description' => $gift

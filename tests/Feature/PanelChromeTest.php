@@ -305,7 +305,11 @@ class PanelChromeTest extends TestCase
         $this->assertSame(['أحمد البلوشي'], array_column($search($owner, '٩١٢٣٤')['members']['items'], 'label'), 'Arabic-Indic digits search phones');
 
         $this->assertTrue($search($this->staff($club, 'reception'), 'احمد')->has('members'));
-        $this->assertTrue($search($this->staff($club, 'nutritionist'), 'احمد')->isEmpty(), 'the nutritionist (no members.view) sees no members');
+        $outsider = $this->staff($club, 'nutritionist');
+        $outsider->forceFill(['custom_permissions' => ['nutrition.view', 'notes.view']])->save();
+        $this->assertTrue($search($outsider, 'احمد')->isEmpty(), 'a list without members.view sees no members');
+        // The nutritionist registers her clients (2026-12-15): she finds members, as the trainer does.
+        $this->assertTrue($search($this->staff($club, 'nutritionist'), 'احمد')->has('members'));
         $this->actingAs($this->staff($club, 'trainer'))->getJson(route('club.search', ['q' => 'a']))->assertOk()->assertJson(['groups' => []]);
     }
 
