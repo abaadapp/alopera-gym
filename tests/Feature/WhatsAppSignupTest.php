@@ -235,11 +235,11 @@ class WhatsAppSignupTest extends TestCase
         $this->say('Sara Ahmed');
         $this->assertStringContainsString('Sara Ahmed', $this->lastSent($club)['body']);
 
-        // «القائمة» is not a name: the menu, and the wait for her name is over.
+        // «القائمة» is not a name: the languages first, and the wait for her name is over.
         $this->say('القائمة');
-        $this->assertSame(['a:subscribe', 'a:info', 'a:human'], $this->choices($club));
+        $this->assertSame(['a:lang:ar', 'a:lang:en', 'a:lang:ur'], $this->choices($club));
         $this->say('Layla Said');
-        $this->assertSame(['a:subscribe', 'a:info', 'a:human'], $this->choices($club));
+        $this->assertSame(['a:lang:ar', 'a:lang:en', 'a:lang:ur'], $this->choices($club));
         $this->asTenant($club, fn () => $this->assertSame(0, Member::count()));
     }
 
@@ -323,9 +323,9 @@ class WhatsAppSignupTest extends TestCase
         $this->assertSame(['a:lang:ar', 'a:lang:en', 'a:lang:ur'], $this->choices($club));
         $this->tap('a:lang:ar');
         $this->say('١');
-        $this->assertSame(['a:subscribe', 'a:info', 'a:human'], $this->choices($club));
+        $this->assertSame(['a:lang:ar', 'a:lang:en', 'a:lang:ur'], $this->choices($club));
         $this->say('1');
-        $this->assertSame(['a:subscribe', 'a:info', 'a:human'], $this->choices($club));
+        $this->assertSame(['a:lang:ar', 'a:lang:en', 'a:lang:ur'], $this->choices($club));
 
         // Another keyword keeps its auto-reply.
         $this->say('كم الأسعار؟');

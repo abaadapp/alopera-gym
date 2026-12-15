@@ -253,9 +253,12 @@ class WhatsAppAssistantTest extends TestCase
         $this->tap('a:confirm', 'تصدیق');
         $this->asTenant($club, fn () => $this->assertSame(['ur', 'en'], [Member::sole()->message_language, Member::sole()->messageLanguage()]));
 
-        // A chat that chose before: a greeting is the menu, «اللغة» / «language» the three languages again.
+        // A chat that chose before: every typed message starts with the language again (owner's decision, 2026-12-15);
+        // «القائمة الرئيسية» inside the chat is the menu in her language.
         $this->say('مرحبا');
-        $this->assertSame('a:subscribe', $this->lastSent($club)['interactive']['action']['buttons'][0]['reply']['id']);
+        $this->assertSame('a:lang:ar', $this->lastSent($club)['interactive']['action']['buttons'][0]['reply']['id']);
+        $this->tap('a:menu', 'مین مینو');
+        $this->assertStringContainsString('آج ہم آپ کی کیا مدد', $this->lastSent($club)['body']);
         foreach (['اللغة', 'Language', 'زبان'] as $word) {
             $this->say($word);
             $this->assertSame(['a:lang:ar', 'a:lang:en', 'a:lang:ur'], array_column(array_column($this->lastSent($club)['interactive']['action']['buttons'], 'reply'), 'id'), $word);
