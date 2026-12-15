@@ -271,7 +271,7 @@ export function PlansGrid({ plans, currency, featuredLabel, buttonLabel, join = 
                             )}
                             {/* «إهداء هذه الباقة» (#192); the same empty row on the others, so the cards stay alike. */}
                             {giftable && (
-                                <div className="flex h-7 items-center justify-center">
+                                <div className="-my-2 flex min-h-11 items-center justify-center">
                                     {p.gift_url && <GiftLink href={p.gift_url} dark={featured} />}
                                 </div>
                             )}
@@ -283,12 +283,17 @@ export function PlansGrid({ plans, currency, featuredLabel, buttonLabel, join = 
     );
 }
 
-/** «إهداء هذه الباقة», under a card's button. */
+/**
+ * «إهداء هذه الباقة», under a card's button. The underlined words look small, but the link is a whole finger high
+ * (44px): on a phone the 24px line was easy to miss and to tap the card's button instead.
+ */
 function GiftLink({ href, dark = false, pkg = false }: { href: string; dark?: boolean; pkg?: boolean }) {
     const t = useT();
     return (
-        <a href={href} className={cn('inline-flex items-center gap-1.5 border-b pb-0.5 text-[13px] font-medium transition-colors', dark ? 'border-[var(--site-gold)]/60 text-[var(--site-gold)] hover:border-[#DDB85C] hover:text-[#DDB85C]' : 'border-[var(--site-ink)]/25 text-[var(--site-ink)] hover:border-[var(--site-accent)] hover:text-[var(--site-accent)]')}>
-            <span aria-hidden>🎁</span> {t(pkg ? 'إهداء الباقة' : 'إهداء هذه الباقة')}
+        <a href={href} className={cn('group inline-flex min-h-11 items-center px-3 text-[14px] font-medium transition-colors', dark ? 'text-[var(--site-gold)] hover:text-[#DDB85C]' : 'text-[var(--site-ink)] hover:text-[var(--site-accent)]')}>
+            <span className={cn('inline-flex items-center gap-1.5 border-b pb-0.5', dark ? 'border-[var(--site-gold)]/60 group-hover:border-[#DDB85C]' : 'border-[var(--site-ink)]/25 group-hover:border-[var(--site-accent)]')}>
+                <span aria-hidden>🎁</span> {t(pkg ? 'إهداء الباقة' : 'إهداء هذه الباقة')}
+            </span>
         </a>
     );
 }
@@ -352,7 +357,7 @@ export function PackagesGrid({ packages, currency, contactUrl }: { packages: Pac
                                     {t('اسألي عن الباقة')}
                                 </a>
                             )}
-                            {giftable && <div className="flex h-7 items-center justify-center">{p.gift_url && <GiftLink href={p.gift_url} pkg />}</div>}
+                            {giftable && <div className="-my-2 flex min-h-11 items-center justify-center">{p.gift_url && <GiftLink href={p.gift_url} pkg />}</div>}
                         </div>
                     </article>
                 );
@@ -366,7 +371,7 @@ export function PackagesGrid({ packages, currency, contactUrl }: { packages: Pac
  * personal training, nutrition. A group comes only with items; with more than one, a row of chips leads to each.
  * `titles` and `subtitles` put the owner's words on a group's heading (the plans page's «التدريب الشخصي» and its line).
  */
-export function Catalogue({ id, groups, currency, featuredLabel, buttonLabel, contactUrl, join = true, titles = {}, subtitles = {} }: {
+export function Catalogue({ id, groups, currency, featuredLabel, buttonLabel, contactUrl, join = true, titles = {}, subtitles = {}, allUrl = '', tone = 'white' }: {
     id: string;
     groups: CatalogueGroup[];
     currency: string;
@@ -376,6 +381,9 @@ export function Catalogue({ id, groups, currency, featuredLabel, buttonLabel, co
     join?: boolean;
     titles?: Record<string, string | null | undefined>;
     subtitles?: Record<string, string | null | undefined>;
+    /** The plans page: a group that «أقصى عدد» cut short links to all of it there (the home section). */
+    allUrl?: string;
+    tone?: SectionProps['section']['tone'];
 }) {
     const t = useT();
     const anchor = (key: string) => `${id}-${key}`;
@@ -402,6 +410,12 @@ export function Catalogue({ id, groups, currency, featuredLabel, buttonLabel, co
                     {g.kind === 'plans'
                         ? <PlansGrid plans={g.items} currency={currency} featuredLabel={featuredLabel} buttonLabel={buttonLabel} join={join} />
                         : <PackagesGrid packages={g.items} currency={currency} contactUrl={contactUrl} />}
+                    {/* What the home section left off is one tap away, on the plans page at the same group. */}
+                    {allUrl && (g.total ?? 0) > g.items.length && (
+                        <div className="flex justify-center">
+                            <MoreLink href={`${allUrl}#prices-${g.key}`} label={t('عرض كل الباقات (:count)', { count: g.total ?? 0 })} tone={tone} />
+                        </div>
+                    )}
                 </div>
             ))}
         </div>
@@ -418,7 +432,7 @@ export function Plans({ section, joined }: SectionProps) {
         <SectionShell section={section} joined={joined}>
             <div className="flex flex-col gap-10 lg:gap-12">
                 <SectionHeading eyebrow={str(d.eyebrow)} title={str(d.title)} subtitle={str(d.subtitle)} tone={section.tone} align="center" />
-                <Catalogue id={section.id} groups={groups} currency={str(section.feed?.currency) || 'OMR'} featuredLabel={str(d.featured_label)} buttonLabel={str(d.button_label)} contactUrl={url(section.feed?.contact_url)} />
+                <Catalogue id={section.id} groups={groups} currency={str(section.feed?.currency) || 'OMR'} featuredLabel={str(d.featured_label)} buttonLabel={str(d.button_label)} contactUrl={url(section.feed?.contact_url)} allUrl={url(section.feed?.all_url)} tone={section.tone} />
                 {more && <div className="flex justify-center"><MoreLink href={more.href} label={more.label} tone={section.tone} /></div>}
             </div>
         </SectionShell>
