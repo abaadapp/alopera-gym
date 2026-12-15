@@ -41,7 +41,8 @@ class Member extends Authenticatable implements Billable
     public const STATUS_LABELS = [self::ACTIVE => 'نشط', self::INACTIVE => 'غير نشط', self::BLOCKED => 'موقوف'];
 
     /** The languages a member may prefer WhatsApp messages in (a template approved in it is sent; else the Arabic one). */
-    public const MESSAGE_LANGUAGES = ['ar' => 'العربية', 'en' => 'English'];
+    /** Her language. WhatsApp templates are Arabic or English: an Urdu reader gets the English one (messageLanguage). */
+    public const MESSAGE_LANGUAGES = ['ar' => 'العربية', 'en' => 'English', 'ur' => 'اردو'];
 
     protected $table = 'gym_members';
 
@@ -278,5 +279,14 @@ class Member extends Authenticatable implements Billable
     public function billingEmail(): ?string
     {
         return $this->email;
+    }
+
+    /** The language of her WhatsApp messages: Arabic or English; Urdu is sent in English, as on the Urdu website. */
+    public function messageLanguage(): string
+    {
+        return match ((string) $this->message_language) {
+            'en', 'ur' => 'en',
+            default => 'ar',
+        };
     }
 }
