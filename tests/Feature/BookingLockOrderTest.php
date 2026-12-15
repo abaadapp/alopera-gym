@@ -37,7 +37,7 @@ class BookingLockOrderTest extends TestCase
         foreach ([$other, $third, $fourth] as $m) {
             $this->activeMembership($club, $m, $plan);
         }
-        $booking = $this->asTenant($club, fn () => app(BookingService::class)->book($her, $session, 'portal'));
+        $booking = $this->asTenant($club, fn () => app(BookingService::class)->book($her, $session, 'reception'));
         $this->asTenant($club, fn () => app(BookingService::class)->book($other, $session));
         $this->assertSame(2, $this->asTenant($club, fn () => $session->fresh()->booked_count));
 
@@ -90,7 +90,7 @@ class BookingLockOrderTest extends TestCase
         $session = $this->classSession($club, null, ['capacity' => 5]);
         $member = $this->member($club);
         $this->activeMembership($club, $member);
-        $booking = $this->asTenant($club, fn () => app(BookingService::class)->book($member, $session, 'portal'));
+        $booking = $this->asTenant($club, fn () => app(BookingService::class)->book($member, $session, 'reception'));
 
         $results = $this->concurrently([
             // The member cancels in the portal; slowed down right after her booking row is locked.

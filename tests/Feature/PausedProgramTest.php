@@ -114,7 +114,7 @@ class PausedProgramTest extends TestCase
         [$booked, $late] = [$this->member($club), $this->member($club)];
         $membership = $this->activeMembership($club, $booked, $this->plan($club, ['sessions_limit' => 8]));
         $this->activeMembership($club, $late);
-        $kept = $this->asTenant($club, fn () => app(BookingService::class)->book($booked, $session, 'portal'));
+        $kept = $this->asTenant($club, fn () => app(BookingService::class)->book($booked, $session, 'reception'));
         $usedBefore = $membership->fresh()->sessions_used;
 
         $this->pause($club, $zumba);
@@ -222,7 +222,8 @@ class PausedProgramTest extends TestCase
             $this->assertSame(0, $paused->fresh()->booked_count);
         });
 
-        // An active program's class books as it always did, from the portal and from the desk.
+        // An active program's class books as it always did, from the portal (from 06:00 on its day) and from the desk.
+        $this->travelTo($active->starts_at->setTime(6, 0));
         $this->actingAs($member, 'member')->post(route('portal.classes.book', ['club' => $club->slug, 'session' => $active->id]))->assertSessionHasNoErrors();
         $this->actingAs($reception)->post(route('club.bookings.store', $active), ['member_id' => $other->id])->assertSessionHasNoErrors();
         $this->assertSame(2, $this->asTenant($club, fn () => $active->fresh()->booked_count));
@@ -240,7 +241,7 @@ class PausedProgramTest extends TestCase
         ];
         $member = $this->member($club, ['password' => 'secret123']);
         $membership = $this->activeMembership($club, $member, $this->plan($club, ['sessions_limit' => 8]));
-        [$first, $second, $third] = array_map(fn ($s) => $this->asTenant($club, fn () => app(BookingService::class)->book($member, $s, 'portal')), [$one, $two, $three]);
+        [$first, $second, $third] = array_map(fn ($s) => $this->asTenant($club, fn () => app(BookingService::class)->book($member, $s, 'reception')), [$one, $two, $three]);
         $this->assertSame(3, $membership->fresh()->sessions_used);
 
         $this->pause($club, $zumba);
@@ -290,7 +291,7 @@ class PausedProgramTest extends TestCase
         [$member, $late] = [$this->member($club), $this->member($club)];
         $this->activeMembership($club, $member, $this->plan($club, ['sessions_limit' => 8]));
         $this->activeMembership($club, $late);
-        $this->asTenant($club, fn () => app(BookingService::class)->book($member, $session, 'portal'));
+        $this->asTenant($club, fn () => app(BookingService::class)->book($member, $session, 'reception'));
         $tables = ['invoices', 'invoice_items', 'payments', 'payment_allocations', 'credit_notes', 'gym_memberships',
             'gym_membership_events', 'gym_membership_freezes', 'gym_accounts', 'gym_journal_entries', 'gym_journal_lines'];
         $snapshot = fn () => collect($tables)->mapWithKeys(fn ($t) => [$t => DB::table($t)->orderBy('id')->get()->map(fn ($row) => (array) $row)->all()])->all();
@@ -321,7 +322,7 @@ class PausedProgramTest extends TestCase
 
         $this->assertSame(0, $this->generate($mine));
         $this->assertGreaterThan(0, $this->generate($theirs));
-        $this->asTenant($theirs, fn () => app(BookingService::class)->book($theirMember, $theirClass, 'portal'));
+        $this->asTenant($theirs, fn () => app(BookingService::class)->book($theirMember, $theirClass, 'reception'));
         $this->assertSame(1, $theirClass->fresh()->booked_count);
     }
 }

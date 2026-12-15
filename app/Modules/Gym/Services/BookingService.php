@@ -4,6 +4,7 @@ namespace App\Modules\Gym\Services;
 
 use App\Core\Audit\AuditLogger;
 use App\Core\Support\BusinessRuleException;
+use App\Core\Support\ClubTime;
 use App\Core\Tenancy\TenantContext;
 use App\Modules\Gym\Events\BookingCancelled;
 use App\Modules\Gym\Events\BookingConfirmed;
@@ -12,6 +13,7 @@ use App\Modules\Gym\Models\ClassSession;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Models\Program;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -21,10 +23,38 @@ use Illuminate\Support\Facades\DB;
  * Class bookings. Capacity is enforced under a row lock on the session, so
  * the last seat can only be taken once even when the website and the front
  * desk book at the same instant.
+ *
+ * The owner's rules (2026-12-15): a member books a class from 06:00 (club time) on the class's own day — the front desk
+ * (bookings.manage) may book earlier, as it may past the booking window; one class a day per member, from the portal or
+ * the desk alike (a cancelled booking does not count); she cancels until the class starts.
  */
 final class BookingService
 {
     public const SOURCES = ['reception', 'portal', 'website', 'trainer'];
+
+    /** The hour, club time, at which a class opens for members on its own day. */
+    public const OPENS_AT_HOUR = 6;
+
+    /** When members may start booking this class: 06:00 on its day (club time); midnight for a class at or before 06:00. */
+    public static function opensAt(ClassSession $session): CarbonImmutable
+    {
+        [$day] = self::clubDay($session);
+        $opens = $day->setTime(self::OPENS_AT_HOUR, 0);
+
+        return $opens->lt($session->starts_at) ? $opens : $day;
+    }
+
+    /**
+     * The club day of a class (Asia/Muscat): its start and the next day's start.
+     *
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    public static function clubDay(ClassSession $session): array
+    {
+        $day = CarbonImmutable::instance($session->starts_at)->setTimezone(ClubTime::zone())->startOfDay();
+
+        return [$day, $day->addDay()];
+    }
 
     public function __construct(
         private readonly TenantContext $tenants,
@@ -50,6 +80,9 @@ final class BookingService
             }
             if ($session->starts_at->lte(now())) {
                 $this->fail('session.started', 'بدأت الحصة، لا يمكن الحجز.');
+            }
+            if (! $byStaff && now()->lt(self::opensAt($session))) {
+                $this->fail('session.not_open', 'يُفتح حجز الحصة الساعة 6 صباحًا من يوم الحصة.');
             }
             $window = (int) $tenant->setting('booking_window_days', 14);
             if (! $byStaff && $session->starts_at->gt(now()->addDays($window))) {
@@ -77,6 +110,11 @@ final class BookingService
             if ($overlap) {
                 $this->fail('booking.overlap', 'لدى المشترك حجز آخر في نفس الوقت.');
             }
+            // One class a day. Two bookings of hers for the same day wait for each other on the memberships covering that
+            // day (usableMembership locks them), so the second reads the first once it has committed.
+            if ($this->bookedThatDay($member, $session)) {
+                $this->fail('booking.daily_limit', 'لدى المشترك حصة محجوزة في هذا اليوم؛ المسموح حصة واحدة في اليوم.');
+            }
 
             $consumes = $membership->sessions_total !== null;
             if ($consumes) {
@@ -99,6 +137,18 @@ final class BookingService
 
             return $booking;
         });
+    }
+
+    /** Whether the member holds another booking (not cancelled) on a class of the same club day. */
+    public function bookedThatDay(Member $member, ClassSession $session): bool
+    {
+        [$from, $to] = self::clubDay($session);
+
+        return Booking::where('member_id', $member->id)->where('status', '!=', Booking::CANCELLED)
+            ->where('class_session_id', '!=', $session->id)
+            ->whereHas('session', fn ($q) => $q->where('status', '!=', ClassSession::CANCELLED)
+                ->where('starts_at', '>=', $from)->where('starts_at', '<', $to))
+            ->exists();
     }
 
     /** The membership that pays for this booking, or a clear refusal. */
@@ -151,8 +201,9 @@ final class BookingService
     }
 
     /**
-     * Cancel a booking. Members must cancel before the cutoff to get the
-     * session back; staff can always cancel and restore.
+     * Cancel a booking. A member cancels until her class starts: the seat is freed and she may book again; the class
+     * counted on her plan comes back when she cancels before the club's cutoff (booking_cancel_cutoff_hours; 0 = until
+     * the start), not after it. Staff can always cancel and restore.
      */
     public function cancel(Booking $booking, bool $byStaff, ?string $reason = null): Booking
     {
@@ -168,12 +219,12 @@ final class BookingService
                 $this->fail('booking.not_active', 'الحجز غير قابل للإلغاء.');
             }
 
-            $cutoff = $session->starts_at->subHours((int) $tenant->setting('booking_cancel_cutoff_hours', 3));
-            if (! $byStaff && now()->gte($cutoff)) {
-                $this->fail('booking.cutoff', 'انتهى وقت إلغاء الحجز. تواصل مع الاستقبال.');
+            if (! $byStaff && $session->starts_at->lte(now())) {
+                $this->fail('booking.started', 'بدأت الحصة، لا يمكن إلغاء الحجز.');
             }
+            $cutoff = $session->starts_at->subHours((int) $tenant->setting('booking_cancel_cutoff_hours', 3));
 
-            $this->release($booking, $session, $reason);
+            $this->release($booking, $session, $reason, $byStaff || now()->lt($cutoff));
             BookingCancelled::dispatch($booking, $reason);
 
             return $booking;
@@ -509,7 +560,7 @@ final class BookingService
         return $absent;
     }
 
-    private function release(Booking $booking, ClassSession $session, ?string $reason): void
+    private function release(Booking $booking, ClassSession $session, ?string $reason, bool $refund = true): void
     {
         $booking->forceFill([
             'status' => Booking::CANCELLED,
@@ -521,7 +572,7 @@ final class BookingService
             $session->decrement('booked_count');
         }
 
-        if ($booking->consumed_session && $booking->membership_id) {
+        if ($refund && $booking->consumed_session && $booking->membership_id) {
             Membership::whereKey($booking->membership_id)->where('sessions_used', '>', 0)->decrement('sessions_used');
             $booking->forceFill(['consumed_session' => false])->save();
         }

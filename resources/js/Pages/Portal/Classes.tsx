@@ -10,7 +10,11 @@ import { bookingStatus, label } from '@/lib/labels';
 import { DayChips, groupByDay, SessionLine, type SessionData } from '../Site/Schedule';
 import type { MembershipData } from './Dashboard';
 
-type PortalSession = SessionData & { booking_id: number | null };
+/**
+ * A class with what she may do with it (from the server, by the club's clock): booking opens at 06:00 on its day
+ * (`opens_at`, `is_open`) and closes when it starts (`started`); one class a day (`day_taken`: she has another that day).
+ */
+type PortalSession = SessionData & { booking_id: number | null; opens_at: string; is_open: boolean; started: boolean; day_taken: boolean };
 
 interface Props {
     site: SiteInfo;
@@ -18,10 +22,11 @@ interface Props {
     sessions: PortalSession[];
     membership: MembershipData | null;
     cutoffHours: number;
-    history: { id: number; status: string; program: string | null; starts_at: string | null }[];
+    /** Her bookings on classes that have not ended (a class that has ended leaves the list; its record stays). */
+    bookings: { id: number; status: string; session_id: number; program: string | null; trainer: string | null; starts_at: string }[];
 }
 
-export default function Classes({ site, seo, sessions, membership, cutoffHours, history }: Props) {
+export default function Classes({ site, seo, sessions, membership, cutoffHours, bookings }: Props) {
     const t = useT();
     const days = useMemo(() => groupByDay(sessions), [sessions]);
     const [active, setActive] = useState(days[0]?.[0] ?? '');
@@ -46,7 +51,10 @@ export default function Classes({ site, seo, sessions, membership, cutoffHours, 
         });
     };
 
-    const canCancel = (s: PortalSession) => new Date(s.starts_at.replace(' ', 'T')).getTime() - Date.now() > cutoffHours * 3600 * 1000;
+    // She cancels until the class starts; the class comes back to her plan before the cutoff only (the server decides both).
+    const canCancel = (s: PortalSession) => !s.started;
+    const refunds = (s: PortalSession) => new Date(s.starts_at.replace(' ', 'T')).getTime() - Date.now() > cutoffHours * 3600 * 1000;
+    const muted = (text: string) => <span className="rounded-full border border-line px-4 py-2 text-xs text-muted">{text}</span>;
 
     return (
         <PortalLayout site={site} title={seo.title}>
@@ -66,10 +74,15 @@ export default function Classes({ site, seo, sessions, membership, cutoffHours, 
                         <p className="text-amber-700">{t('لا يوجد اشتراك نشط حاليًا — الحجز يتطلب اشتراكًا ساريًا بتاريخ الحصة.')}</p>
                     )}
                 </div>
-                <p className="flex items-start gap-2 rounded-2xl bg-brand-50/70 p-4 text-sm text-brand-900">
+                <div className="flex items-start gap-2 rounded-2xl bg-brand-50/70 p-4 text-sm text-brand-900">
                     <Info className="mt-0.5 size-4 shrink-0" />
-                    <span>{rich(t('يمكنك إلغاء الحجز قبل الحصة بـ :hours ساعات على الأقل لاستعادة الحصة.', { unit: cutoffHours === 1 ? 'hour' : 'hours' }), { hours: <span className="num font-semibold">{cutoffHours}</span> })}</span>
-                </p>
+                    <div className="space-y-1">
+                        <p>{t('يُفتح حجز كل حصة الساعة 6 صباحًا من يومها، وحصة واحدة في اليوم. يمكنك الإلغاء حتى بدء الحصة ثم الحجز من جديد.')}</p>
+                        {cutoffHours > 0 && (
+                            <p>{rich(t('يمكنك إلغاء الحجز قبل الحصة بـ :hours ساعات على الأقل لاستعادة الحصة.', { unit: cutoffHours === 1 ? 'hour' : 'hours' }), { hours: <span className="num font-semibold">{cutoffHours}</span> })}</p>
+                        )}
+                    </div>
+                </div>
             </div>
 
             {days.length === 0 ? (
@@ -95,9 +108,17 @@ export default function Classes({ site, seo, sessions, membership, cutoffHours, 
                                         </span>
                                     ) : membership?.books_classes === false ? (
                                         // No «Book» for a membership without classes (the server refuses it too, membership.gym_only).
-                                        <span className="rounded-full border border-line px-4 py-2 text-xs text-muted">{t('غير مشمولة')}</span>
+                                        muted(t('غير مشمولة'))
+                                    ) : s.started ? (
+                                        muted(t('بدأت الحصة'))
                                     ) : s.is_full ? (
-                                        <span className="rounded-full border border-line px-4 py-2 text-xs text-muted">{t('مكتملة')}</span>
+                                        muted(t('مكتملة'))
+                                    ) : !s.is_open ? (
+                                        // The server refuses it too (session.not_open): the time it opens, not a button.
+                                        muted(t('يُفتح الحجز :time', { time: `${s.opens_at.slice(0, 10) === s.date ? '' : `${dayName(s.opens_at)} `}${time(s.opens_at)}` }))
+                                    ) : s.day_taken ? (
+                                        // One class a day (booking.daily_limit).
+                                        muted(t('لديك حصة في هذا اليوم'))
                                     ) : (
                                         <Button size="sm" className="rounded-full" loading={busy === s.id} onClick={() => book(s)}>{t('احجزي')}</Button>
                                     )
@@ -108,17 +129,18 @@ export default function Classes({ site, seo, sessions, membership, cutoffHours, 
                 </>
             )}
 
-            {history.length > 0 && (
+            {bookings.length > 0 && (
                 <section className="mt-10">
-                    <h2 className="mb-3 font-display text-lg font-semibold">{t('سجل حجوزاتي')}</h2>
+                    <h2 className="mb-3 font-display text-lg font-semibold">{t('حجوزاتي')}</h2>
                     <ul className="divide-y divide-line rounded-2xl border border-line bg-white">
-                        {history.map((b) => {
+                        {bookings.map((b) => {
                             const [statusLabel, tone] = label(bookingStatus, b.status);
                             return (
                                 <li key={b.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
                                     <span>
                                         <span className="font-medium">{b.program}</span>
-                                        {b.starts_at && <span className="text-muted"> · {dayName(b.starts_at)} {time(b.starts_at)}</span>}
+                                        <span className="text-muted"> · {dayName(b.starts_at)} {time(b.starts_at)}</span>
+                                        {b.trainer && <span className="block text-xs text-muted">{b.trainer}</span>}
                                     </span>
                                     <Badge tone={tone}>{t(statusLabel)}</Badge>
                                 </li>
@@ -139,7 +161,7 @@ export default function Classes({ site, seo, sessions, membership, cutoffHours, 
                     </>
                 }
             >
-                {cancelling && (
+                {cancelling && (refunds(cancelling) || membership?.sessions_left == null ? (
                     <p className="text-sm text-muted">
                         {rich(t('هل تريد إلغاء حجز :program يوم :day الساعة :time؟ ستُعاد الحصة إلى رصيدك.'), {
                             program: <span className="font-medium text-ink">{cancelling.program}</span>,
@@ -147,7 +169,16 @@ export default function Classes({ site, seo, sessions, membership, cutoffHours, 
                             time: time(cancelling.time),
                         })}
                     </p>
-                )}
+                ) : (
+                    // After the cutoff the seat is freed but the class stays counted on her plan (the server does the same).
+                    <p className="text-sm text-muted">
+                        {rich(t('هل تريد إلغاء حجز :program يوم :day الساعة :time؟ فات وقت استعادة الحصة، فلن تُعاد إلى رصيدك.'), {
+                            program: <span className="font-medium text-ink">{cancelling.program}</span>,
+                            day: dayName(cancelling.date),
+                            time: time(cancelling.time),
+                        })}
+                    </p>
+                ))}
             </Modal>
         </PortalLayout>
     );
