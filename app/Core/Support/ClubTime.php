@@ -24,10 +24,14 @@ final class ClubTime
         return self::local($at)->translatedFormat('l j F');
     }
 
+    /** The club's time zone (Asia/Muscat): the club's day starts and ends by it. */
+    public static function zone(): string
+    {
+        return app(TenantContext::class)->get()?->timezone ?: config('app.timezone');
+    }
+
     private static function local(CarbonInterface $at): CarbonInterface
     {
-        $zone = app(TenantContext::class)->get()?->timezone ?: config('app.timezone');
-
-        return $at->toImmutable()->setTimezone($zone)->locale('ar');
+        return $at->toImmutable()->setTimezone(self::zone())->locale('ar');
     }
 }

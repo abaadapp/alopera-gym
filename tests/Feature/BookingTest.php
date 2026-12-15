@@ -121,19 +121,26 @@ class BookingTest extends TestCase
         });
     }
 
-    public function test_members_cannot_cancel_after_the_cutoff_but_staff_can(): void
+    /** After the cutoff a member still cancels until the class starts (2026-12-15): the seat is freed, the class not given back. */
+    public function test_members_cancel_after_the_cutoff_without_the_class_back_and_staff_restore_it(): void
     {
         $club = $this->club();
         $club->update(['settings' => ['booking_cancel_cutoff_hours' => 3]]);
-        $member = $this->member($club);
-        $this->activeMembership($club, $member);
+        [$member, $other] = [$this->member($club), $this->member($club)];
+        $plan = $this->plan($club, ['sessions_limit' => 5]);
+        $hers = $this->activeMembership($club, $member, $plan);
+        $theirs = $this->activeMembership($club, $other, $plan);
         $soon = $this->classSession($club, null, ['starts_at' => now()->addHours(2)]);
 
-        $this->asTenant($club->fresh(), function () use ($member, $soon) {
+        $this->asTenant($club->fresh(), function () use ($member, $other, $hers, $theirs, $soon) {
             $booking = $this->book($member, $soon);
-            $this->assertRule('booking.cutoff', fn () => app(BookingService::class)->cancel($booking, false));
-            app(BookingService::class)->cancel($booking, true);
+            app(BookingService::class)->cancel($booking, false);
             $this->assertSame(Booking::CANCELLED, $booking->fresh()->status);
+            $this->assertSame(1, $hers->fresh()->sessions_used);
+
+            $staffCancelled = $this->book($other, $soon);
+            app(BookingService::class)->cancel($staffCancelled, true);
+            $this->assertSame(0, $theirs->fresh()->sessions_used);
             $this->assertSame(0, $soon->fresh()->booked_count);
         });
     }
@@ -270,14 +277,16 @@ class BookingTest extends TestCase
         $member = $this->member($club, ['password' => 'secret123']);
         $this->activeMembership($club, $member);
         $open = $this->classSession($club, null, ['capacity' => 5]);
-        $full = $this->classSession($club, null, ['capacity' => 1, 'starts_at' => now()->addDays(2)->setTime(10, 0)]);
+        $full = $this->classSession($club, null, ['capacity' => 1, 'starts_at' => now()->addDay()->setTime(10, 0)]);
         $other = $this->member($club);
         $this->activeMembership($club, $other);
         $this->asTenant($club, fn () => $this->book($other, $full));
 
+        // From 06:00 on the classes' day (ClassBookingRulesTest).
+        $this->travelTo($open->starts_at->setTime(6, 0));
         $this->actingAs($member, 'member');
         $this->post(route('portal.classes.book', ['club' => $club->slug, 'session' => $open->id]))->assertSessionHasNoErrors();
-        $this->post(route('portal.classes.book', ['club' => $club->slug, 'session' => $full->id]))->assertSessionHasErrors('booking');
+        $this->post(route('portal.classes.book', ['club' => $club->slug, 'session' => $full->id]))->assertSessionHasErrors(['booking' => 'اكتملت مقاعد هذه الحصة.']);
 
         $this->assertSame(1, $this->asTenant($club, fn () => Booking::where('member_id', $member->id)->where('status', 'booked')->count()));
     }

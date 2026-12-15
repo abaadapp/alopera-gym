@@ -69,7 +69,8 @@ class PlanPermissionsTest extends TestCase
         return $this->asTenant($club, fn () => app(AccessControlService::class)->evaluate($member->fresh()));
     }
 
-    private function book(Tenant $club, Member $member, ClassSession $session, string $source = 'portal'): Booking
+    /** By the desk unless said otherwise: a member books only from 06:00 on the class's day (ClassBookingRulesTest). */
+    private function book(Tenant $club, Member $member, ClassSession $session, string $source = 'reception'): Booking
     {
         return $this->asTenant($club, fn () => app(BookingService::class)->book($member->fresh(), $session, $source));
     }
@@ -227,7 +228,8 @@ class PlanPermissionsTest extends TestCase
             'invoices' => Invoice::orderBy('id')->get(['id', 'total', 'paid_total', 'status'])->toArray(),
             'bookings' => Booking::orderBy('id')->get(['id', 'status', 'membership_id', 'consumed_session'])->toArray(),
         ]));
-        $this->assertSame(Booking::BOOKED, $this->book($club, $old, $this->tonight($club, ['starts_at' => today()->setTime(19, 0)]))->status);
+        // Tomorrow: one class a day (ClassBookingRulesTest).
+        $this->assertSame(Booking::BOOKED, $this->book($club, $old, $this->classSession($club, null, ['starts_at' => today()->addDay()->setTime(19, 0)]))->status);
         $this->assertTrue($this->door($club, $old)->allowed);
 
         // A new sale: door only.

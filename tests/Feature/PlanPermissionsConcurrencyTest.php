@@ -44,7 +44,7 @@ class PlanPermissionsConcurrencyTest extends TestCase
 
     private function booking(Tenant $club, Member $member, ClassSession $session): \Closure
     {
-        return fn () => $this->asTenant($club, fn () => app(BookingService::class)->book($member->fresh(), $session, 'portal')->id);
+        return fn () => $this->asTenant($club, fn () => app(BookingService::class)->book($member->fresh(), $session, 'reception')->id);
     }
 
     public function test_two_bookings_at_once_on_the_last_class_of_the_credit_book_one(): void
