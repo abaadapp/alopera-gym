@@ -33,7 +33,7 @@ final class SiteCatalogue
     /**
      * @param  int|null  $limit  at most this many items in each group (the home section's «أقصى عدد»): a group is never left out for it
      * @param  bool  $programs  the programs a plan books (the plans page lists them)
-     * @return list<array{key: string, kind: string, title: string, items: list<array<string, mixed>>}>
+     * @return list<array{key: string, kind: string, title: string, total: int, items: list<array<string, mixed>>}>
      */
     public function groups(?int $limit = null, bool $programs = false): array
     {
@@ -43,6 +43,9 @@ final class SiteCatalogue
             'key' => $group['key'],
             'kind' => $group['kind'],
             'title' => SiteLanguage::word($group['title']),
+            // Everything the group sells, also what «أقصى عدد» left off the home section: the section then links to the
+            // rest on /plans, so no published plan is out of reach (a plan sorted fourth was missing from the home page).
+            'total' => $group['items']->count(),
             'items' => $group['items']->when($limit, fn ($c) => $c->take($limit))
                 ->map(fn ($item) => $group['kind'] === 'plans' ? $this->plan($item, $giftsOnline, $programs) : $this->package($item))->values()->all(),
         ], self::sellable($programs));

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Head, router, useForm } from '@inertiajs/react';
-import { Check, CheckCircle2, Clock, Copy, CreditCard, Lock, MessageCircle, Pencil, RefreshCw, Smartphone } from 'lucide-react';
+import { Check, CheckCircle2, Clock, Copy, CreditCard, Lock, MessageCircle, Pencil, RefreshCw, Share2, Smartphone } from 'lucide-react';
 import SiteLayout, { type SiteInfo } from '@/Layouts/SiteLayout';
 import { GiftTermsList, displayPhone, isWhatsAppNumber, normalizePhone, type GiftCardData, type GiftTermsData } from '@/Components/Site/Gift';
 import { phrase } from '@/Components/Site/ui';
@@ -8,6 +8,7 @@ import { useCurrency } from '@/hooks/useShared';
 import { cn } from '@/lib/cn';
 import { date, money, time } from '@/lib/format';
 import { useT } from '@/lib/i18n';
+import { typesOnGlass } from '@/lib/touch';
 import { GiftAlert, GiftField, giftInput } from './GiftBuy';
 
 /** What the server says about the recipient's number (GiftWhatsApp::verification). */
@@ -51,14 +52,24 @@ export default function GiftVerify({ site, seo, gift, token, recipient_phone, ve
     const currency = useCurrency();
     const [editing, setEditing] = useState(false);
     const [copied, setCopied] = useState(false);
+    // No clipboard here (an in-app browser, an old phone): the link is shown to copy by hand.
+    const [manual, setManual] = useState(false);
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
     useEffect(() => () => clearTimeout(timer.current), []);
 
-    // Waiting for her message: ask again every 5 seconds (only the state), stop once it is decided.
+    // Waiting for her message: ask again every 5 seconds (only the state), stop once it is decided. Also at once when
+    // the page comes back into view: a phone stops the timer while the buyer is in WhatsApp, and back from it she
+    // would otherwise look at the old state.
     useEffect(() => {
         if (v.state !== 'waiting') return;
-        const id = setInterval(() => router.reload({ only: ['verification', 'can_pay'] }), 5000);
-        return () => clearInterval(id);
+        const refresh = () => router.reload({ only: ['verification', 'can_pay'] });
+        const id = setInterval(refresh, 5000);
+        const back = () => document.visibilityState === 'visible' && refresh();
+        document.addEventListener('visibilitychange', back);
+        return () => {
+            clearInterval(id);
+            document.removeEventListener('visibilitychange', back);
+        };
     }, [v.state]);
 
     const phone = useForm({ recipient_phone: '' });
@@ -70,12 +81,24 @@ export default function GiftVerify({ site, seo, gift, token, recipient_phone, ve
     const pay = useForm({});
     const code = useForm({});
 
+    // On a phone the buyer sends the link to the recipient from the system's share sheet (WhatsApp, to her chat):
+    // «فتح واتساب» there opens the buyer's own WhatsApp, whose number is not the one to confirm.
+    const shareable = typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typesOnGlass();
     const copy = async () => {
         if (!v.link) return;
+        if (shareable) {
+            try {
+                await navigator.share({ text: `${t('لتأكيد رقمكِ، افتحي هذا الرابط وأرسلي الرسالة الجاهزة من واتساب:')}\n${v.link}` });
+                return;
+            } catch (e) {
+                if ((e as { name?: string })?.name === 'AbortError') return; // she closed the sheet
+            }
+        }
         try {
             await navigator.clipboard.writeText(v.link);
         } catch {
-            return; // no clipboard: the link is shown below to copy by hand
+            setManual(true); // the link is shown below to copy by hand
+            return;
         }
         setCopied(true);
         clearTimeout(timer.current);
@@ -156,9 +179,16 @@ export default function GiftVerify({ site, seo, gift, token, recipient_phone, ve
                                             </a>
                                         )}
                                         <button type="button" onClick={copy} className="inline-flex h-[52px] items-center justify-center gap-2 rounded-full border border-[rgba(26,22,18,0.2)] bg-white px-5 text-[15px] font-semibold hover:border-[var(--site-ink)]">
-                                            {copied ? <Check className="size-4 text-emerald-600" /> : <Copy className="size-4" />} {copied ? t('نُسخ الرابط') : t('نسخ رابط التأكيد')}
+                                            {copied ? <Check className="size-4 text-emerald-600" /> : shareable ? <Share2 className="size-4" /> : <Copy className="size-4" />}
+                                            {copied ? t('نُسخ الرابط') : shareable ? t('إرسال رابط التأكيد للمستلمة') : t('نسخ رابط التأكيد')}
                                         </button>
                                     </div>
+                                    {/* The link itself, to copy by hand where the browser gave no clipboard (in-app browsers on phones). */}
+                                    {v.link && manual && (
+                                        <GiftField label={t('انسخ الرابط وأرسله للمستلمة:')}>
+                                            <input className={cn(giftInput, 'h-11 text-start')} dir="ltr" readOnly value={v.link} onFocus={(e) => e.currentTarget.select()} autoFocus />
+                                        </GiftField>
+                                    )}
                                     <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-[#7A7060]" aria-live="polite">
                                         <Clock className="size-3.5" />
                                         {t('بانتظار رسالة المستلمة…')}

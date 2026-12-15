@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { SiteChrome } from '@/types/site';
 
 const chrome: SiteChrome = {
@@ -278,6 +278,13 @@ describe('the recipient\'s WhatsApp number (#192)', () => {
         expect(text).toContain('صحة شكل الرقم لا تعني أن له حسابًا على واتساب');
     });
 
+    it('shows the confirmation link itself, to copy by hand, when a phone\'s browser gives no clipboard', async () => {
+        const { container } = page(verification());
+        expect(container.querySelector('input[readonly]')).toBeNull();
+        fireEvent.click(screen.getByText('نسخ رابط التأكيد'));
+        await waitFor(() => expect((container.querySelector('input[readonly]') as HTMLInputElement | null)?.value).toBe('https://wa.me/96824000000?text=x'));
+    });
+
     it('offers the payment once her message confirmed the number, and says it cannot be done when WhatsApp is off', () => {
         page(verification({ state: 'verified', code: null, text: null, link: null, verified_at: '2026-11-17T12:00:00+04:00' }), true);
         expect(screen.getByText('تم تأكيد الرقم برسالة من المستلمة. بعد تأكيد الدفع نرسل لها الهدية على واتساب.')).toBeTruthy();
@@ -289,7 +296,8 @@ describe('the recipient\'s WhatsApp number (#192)', () => {
     });
 
     it('has the English of the confirmation page', () => {
-        for (const text of ['تأكيد رقم واتساب المستلمة', 'كيف تؤكد المستلمة رقمها', 'فتح واتساب وإرسال الرسالة', 'نسخ رابط التأكيد', 'بانتظار رسالة المستلمة…',
+        for (const text of ['تأكيد رقم واتساب المستلمة', 'كيف تؤكد المستلمة رقمها', 'فتح واتساب وإرسال الرسالة', 'نسخ رابط التأكيد', 'إرسال رابط التأكيد للمستلمة', 'انسخ الرابط وأرسله للمستلمة:',
+            'لتأكيد رقمكِ، افتحي هذا الرابط وأرسلي الرسالة الجاهزة من واتساب:', 'بانتظار رسالة المستلمة…',
             'يظهر الدفع بعد تأكيد رقم المستلمة.', 'ادفع :amount وأهدِ الآن', 'تم تأكيد الرقم برسالة من المستلمة. بعد تأكيد الدفع نرسل لها الهدية على واتساب.',
             'صحة شكل الرقم لا تعني أن له حسابًا على واتساب: يتأكد ذلك فقط عندما تصلنا رسالة من الرقم نفسه.']) expect(hasEnglish(text), text).toBe(true);
     });
