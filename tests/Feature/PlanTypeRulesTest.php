@@ -55,7 +55,8 @@ class PlanTypeRulesTest extends TestCase
         return $this->asTenant($club, fn () => app(AccessControlService::class)->evaluate($member->fresh()));
     }
 
-    private function book(Tenant $club, Member $member, ClassSession $session, string $source = 'portal'): Booking
+    /** By the desk unless said otherwise: a member books only from 06:00 on the class's day (ClassBookingRulesTest). */
+    private function book(Tenant $club, Member $member, ClassSession $session, string $source = 'reception'): Booking
     {
         return $this->asTenant($club, fn () => app(BookingService::class)->book($member->fresh(), $session, $source));
     }

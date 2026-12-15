@@ -55,7 +55,7 @@ class PausedProgramConcurrencyTest extends TestCase
             function (string $dir) use ($club, $member, $session) {
                 self::waitFor("$dir/paused");
 
-                return $this->asTenant($club, fn () => app(BookingService::class)->book($member, $session, 'portal')->id);
+                return $this->asTenant($club, fn () => app(BookingService::class)->book($member, $session, 'reception')->id);
             },
         ]);
 
@@ -88,7 +88,7 @@ class PausedProgramConcurrencyTest extends TestCase
                     }
                 });
 
-                return $this->asTenant($club, fn () => app(BookingService::class)->book($member, $session, 'portal')->id);
+                return $this->asTenant($club, fn () => app(BookingService::class)->book($member, $session, 'reception')->id);
             },
             // Staff pause the program meanwhile: the pause waits for the booking, then is saved.
             function (string $dir) use ($club, $zumba) {
@@ -116,7 +116,7 @@ class PausedProgramConcurrencyTest extends TestCase
         [$booked, $late] = [$this->member($club), $this->member($club)];
         $membership = $this->activeMembership($club, $booked, $this->plan($club, ['sessions_limit' => 8]));
         $this->activeMembership($club, $late);
-        $existing = $this->asTenant($club, fn () => app(BookingService::class)->book($booked, $session, 'portal'));
+        $existing = $this->asTenant($club, fn () => app(BookingService::class)->book($booked, $session, 'reception'));
         $this->assertSame(1, $membership->fresh()->sessions_used);
 
         $results = $this->concurrently([
@@ -131,7 +131,7 @@ class PausedProgramConcurrencyTest extends TestCase
             function (string $dir) use ($club, $late, $session) {
                 self::waitFor("$dir/paused");
 
-                return $this->asTenant($club, fn () => app(BookingService::class)->book($late, $session, 'portal')->id);
+                return $this->asTenant($club, fn () => app(BookingService::class)->book($late, $session, 'reception')->id);
             },
         ]);
 

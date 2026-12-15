@@ -3,6 +3,7 @@
 namespace App\Modules\Website\Http\Controllers;
 
 use App\Core\Support\BusinessRuleException;
+use App\Core\Support\ClubTime;
 use App\Core\Support\Phone;
 use App\Core\Support\SiteLanguage;
 use App\Core\Tenancy\TenantContext;
@@ -72,7 +73,7 @@ class PortalController extends Controller
             'current' => $current ? $this->membership($current) : null,
             'next' => $next ? $this->membership($next) : null,
             'upcoming' => Booking::with(['session.program:id,name,name_en,color', 'session.trainer:id,name,name_en'])->where('member_id', $member->id)
-                ->where('status', Booking::BOOKED)->whereHas('session', fn ($q) => $q->where('starts_at', '>', now()))
+                ->where('status', Booking::BOOKED)->whereHas('session', fn ($q) => $q->where('ends_at', '>', now()))
                 ->get()->sortBy(fn ($b) => $b->session->starts_at)->values()->take(5)
                 ->map(fn ($b) => ['id' => $b->id, 'session' => GymPresenter::siteSession($b->session)]),
             // A membership bought online whose payment did not go through: nothing is sold yet; she may pay it here.
@@ -224,21 +225,49 @@ class PortalController extends Controller
         $start = CarbonImmutable::now();
         $window = (int) $tenant->setting('booking_window_days', 14);
 
-        $myBookings = Booking::where('member_id', $member->id)->where('status', Booking::BOOKED)->pluck('id', 'class_session_id');
+        $zone = ClubTime::zone();
+
+        // Her bookings (not cancelled) from today on, by the club's day: the days she has a class (one a day, an ended
+        // one today included); those on classes that have not ended are «حجوزاتي» and carry the cancel button. A class
+        // that has ended leaves the lists; its booking stays on record.
+        $mine = Booking::with(['session.program:id,name,name_en,name_ur', 'session.trainer:id,name,name_en,name_ur'])->where('member_id', $member->id)
+            ->where('status', '!=', Booking::CANCELLED)
+            ->whereHas('session', fn ($q) => $q->where('status', '!=', ClassSession::CANCELLED)->where('starts_at', '>=', $start->setTimezone($zone)->startOfDay()))
+            ->get()->sortBy(fn (Booking $b) => $b->session->starts_at)->values();
+        $live = $mine->filter(fn (Booking $b) => $b->session->ends_at->gt($start))->values();
+        $myBookings = $live->where('status', Booking::BOOKED)->pluck('id', 'class_session_id');
+        $bookedDays = $mine->groupBy(fn (Booking $b) => $b->session->starts_at->setTimezone($zone)->toDateString())
+            ->map(fn ($day) => $day->pluck('class_session_id')->all());
 
         return $this->page('Portal/Classes', [
-            'sessions' => ClassSession::with(['program:id,name,name_en,color', 'trainer:id,name,name_en'])
-                ->where('status', ClassSession::SCHEDULED)->where('starts_at', '>', $start)->where('starts_at', '<', $start->addDays($window))
+            // Until each class ends: one she has not booked can be booked from 06:00 on its day until it starts.
+            'sessions' => ClassSession::with(['program:id,name,name_en,name_ur,color', 'trainer:id,name,name_en,name_ur'])
+                ->where('status', ClassSession::SCHEDULED)->where('ends_at', '>', $start)->where('starts_at', '<', $start->addDays($window))
                 ->whereHas('program', fn ($q) => $q->where('is_active', true))
                 ->orderBy('starts_at')->get()
-                ->map(fn ($s) => GymPresenter::siteSession($s) + ['booking_id' => $myBookings[$s->id] ?? null]),
+                ->map(function (ClassSession $s) use ($myBookings, $bookedDays, $start, $zone) {
+                    $opens = BookingService::opensAt($s);
+                    $day = $s->starts_at->setTimezone($zone)->toDateString();
+
+                    return GymPresenter::siteSession($s) + [
+                        'booking_id' => $myBookings[$s->id] ?? null,
+                        'opens_at' => $opens->setTimezone($zone)->format('Y-m-d H:i'),
+                        'is_open' => $start->gte($opens),
+                        'started' => $s->starts_at->lte($start),
+                        'day_taken' => array_diff($bookedDays[$day] ?? [], [$s->id]) !== [],
+                    ];
+                }),
             'membership' => ($m = Membership::where('member_id', $member->id)
                 ->whereIn('status', [Membership::ACTIVE, Membership::FROZEN, Membership::SCHEDULED])
                 ->orderByRaw("case status when 'active' then 0 when 'frozen' then 1 else 2 end")->orderBy('starts_on')->first())
                 ? GymPresenter::membership($m) : null,
             'cutoffHours' => (int) $tenant->setting('booking_cancel_cutoff_hours', 3),
-            'history' => Booking::with('session.program:id,name,name_en')->where('member_id', $member->id)->latest('id')->limit(20)->get()
-                ->map(fn ($b) => ['id' => $b->id, 'status' => $b->status, 'program' => SiteLanguage::pick($b->session?->program?->name, $b->session?->program?->name_en, $b->session?->program?->name_ur), 'starts_at' => $b->session?->starts_at->format('Y-m-d H:i')]),
+            'bookings' => $live->map(fn (Booking $b) => [
+                'id' => $b->id, 'status' => $b->status, 'session_id' => $b->class_session_id,
+                'program' => SiteLanguage::pick($b->session->program?->name, $b->session->program?->name_en, $b->session->program?->name_ur),
+                'trainer' => SiteLanguage::pick($b->session->trainer?->name, $b->session->trainer?->name_en, $b->session->trainer?->name_ur),
+                'starts_at' => $b->session->starts_at->setTimezone($zone)->format('Y-m-d H:i'),
+            ]),
         ], __('حجز الحصص'));
     }
 

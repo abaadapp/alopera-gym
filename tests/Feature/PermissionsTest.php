@@ -191,7 +191,7 @@ class PermissionsTest extends TestCase
         $member = $this->member($club);
         $this->activeMembership($club, $member);
         $mySession = $this->classSession($club, null, ['trainer_id' => $myTrainer->id, 'starts_at' => now()->addMinutes(10)]);
-        $otherSession = $this->classSession($club, null, ['trainer_id' => $otherTrainer->id, 'starts_at' => now()->addMinutes(10)->addHours(2)]);
+        $otherSession = $this->classSession($club, null, ['trainer_id' => $otherTrainer->id, 'starts_at' => now()->addMinutes(10)->addDay()]);
 
         [$myBooking, $otherBooking] = $this->asTenant($club, fn () => [
             app(BookingService::class)->book($member, $mySession),
