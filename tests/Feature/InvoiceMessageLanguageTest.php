@@ -109,6 +109,8 @@ class InvoiceMessageLanguageTest extends TestCase
         $en = $this->member($club, ['phone' => '96891234561', 'message_language' => 'en']);
         $invoice = $this->membershipInvoice($club, $en);
         $this->assertSame(['invoice_issued_membership_en'], $this->sent($club, $invoice));
+        // Urdu has no template: English.
+        $this->assertSame(['invoice_issued_membership_en'], $this->sent($club, $this->membershipInvoice($club, $this->member($club, ['phone' => '96891234569', 'message_language' => 'ur']))));
         $body = $this->asTenant($club, fn () => Message::where('related_type', 'invoice')->where('related_id', $invoice->id)->sole()->body);
         $this->assertStringContainsString('starts once the invoice is paid in full', $body);
         $this->assertStringContainsString($invoice->number, $body);

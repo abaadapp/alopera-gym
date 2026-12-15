@@ -127,7 +127,9 @@ class PortalAuthController extends Controller
                 'source' => $chat ? 'whatsapp' : 'website',
                 'marketing_opt_in' => (bool) ($data['marketing_opt_in'] ?? false),
                 'whatsapp_opt_in' => true,
-            ] + ($chat ? ['message_language' => SiteLanguage::messageLanguage()] : []), $data['password']);
+                // The language she signed up in (/en, /ur), kept on her file; Urdu messages go in English.
+                'message_language' => SiteLanguage::current(),
+            ], $data['password']);
             HealthQuestions::record($member, $data['health'], 'website', $data['health_notes'] ?? null);
             if ($chat) {
                 $chat->forceFill(['member_id' => $member->id])->save();

@@ -149,7 +149,7 @@ final class InvoiceMessage
      */
     public function automatic(Member $member, Invoice $invoice): ?Message
     {
-        $choice = $this->choose($invoice, (string) ($member->message_language ?: 'ar'));
+        $choice = $this->choose($invoice, $member->messageLanguage());
 
         return $this->whatsapp->queueTemplate($member, $choice['key'] ?? 'invoice_issued', $this->values($member, $invoice), $invoice, 'invoice:'.$invoice->id);
     }

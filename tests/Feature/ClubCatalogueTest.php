@@ -194,8 +194,10 @@ class ClubCatalogueTest extends TestCase
         $groups = collect($this->homeGroups($club));
         $this->assertSame(['regular', 'offer', 'training', 'nutrition'], $groups->pluck('key')->all());
         $this->assertSame(['اشتراكات اللياقة والأجهزة', 'عروض الافتتاح', 'التدريب الشخصي', 'باقات المتابعة الغذائية'], $groups->pluck('title')->all());
-        // The default «أقصى عدد» (3) is per group.
+        // The default «أقصى عدد» (3) is per group; the group says how many it sells, so the section links to the rest.
         $this->assertCount(3, $groups[0]['items']);
+        $this->assertSame(4, $groups[0]['total']);
+        $this->assertSame(1, $groups[1]['total']);
         $this->assertSame(['8 جلسات'], array_column($groups[2]['items'], 'name'));
         $nutrition = $groups[3]['items'][0];
         $this->assertSame(['خطة غذائية', 'قياسات'], $nutrition['features']);
@@ -218,6 +220,31 @@ class ClubCatalogueTest extends TestCase
         $this->assertSame('Three months', $en->firstWhere('key', 'nutrition')['items'][0]['name']);
         $this->assertSame(['Meal plan', 'Measurements'], $en->firstWhere('key', 'nutrition')['items'][0]['features']);
         $this->assertSame('3 months', $en->firstWhere('key', 'nutrition')['items'][0]['duration_label']);
+    }
+
+    public function test_a_combo_monthly_plan_past_the_home_limit_is_still_listed_joinable_and_giftable(): void
+    {
+        $club = $this->club();
+        foreach (['اشتراك الساعة' => 'gym', 'اشتراك اليوم' => 'combo', 'اشتراك الأسبوع' => 'combo'] as $name => $type) {
+            $this->plan($club, ['name' => $name, 'type' => $type, 'is_public' => true, 'sort' => 10]);
+        }
+        $monthly = $this->plan($club, ['name' => 'الاشتراك الشهري الشامل', 'type' => 'combo', 'is_public' => true, 'sort' => 40]);
+
+        // The home section shows three, and counts four: its «عرض كل الباقات» leads to /plans, which lists it.
+        $regular = collect($this->homeGroups($club))->firstWhere('key', 'regular');
+        $this->assertNotContains('الاشتراك الشهري الشامل', array_column($regular['items'], 'name'));
+        $this->assertSame(4, $regular['total']);
+        $listed = collect(collect($this->visit($club, 'site.plans')['groups'])->firstWhere('key', 'regular')['items'])->firstWhere('id', $monthly->id);
+        $this->assertSame('الاشتراك الشهري الشامل', $listed['name']);
+        $this->assertStringEndsWith('/join?plan='.$monthly->id, $listed['join_url']);
+        $this->assertStringEndsWith('/gift/plan/'.$monthly->id, (string) $listed['gift_url']);
+
+        // Its sign-up and gift pages open (a plan with classes is sold on the site like any other).
+        auth()->logout();
+        $this->get(route('site.join', ['club' => $club->slug, 'plan' => $monthly->id]))->assertOk()
+            ->assertInertia(fn ($p) => $p->where('selected', $monthly->id)->where('plans', fn ($plans) => collect($plans)->contains('id', $monthly->id)));
+        $this->get(route('site.gift.create', ['club' => $club->slug, 'plan' => $monthly->id]))->assertOk()
+            ->assertInertia(fn ($p) => $p->component('Site/GiftBuy')->where('plan.id', $monthly->id));
     }
 
     public function test_a_package_without_validity_does_not_expire_and_months_set_the_end(): void

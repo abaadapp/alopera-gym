@@ -44,8 +44,8 @@ const pkg = (id: number, name: string, extra: Partial<PackageFeed> = {}): Packag
     validity_days: 60, validity_months: null, duration_label: '60 يومًا', whatsapp_group: false, gift_url: null, ...extra,
 });
 
-function show(groups: CatalogueGroup[]) {
-    const section: RenderedSection = { id: 'pricing', type: 'plans', tone: 'white', data: { title: 'الأسعار', featured_label: '', button_label: '', button: null }, feed: { groups, plans: [], currency: 'OMR', contact_url: '/contact' } };
+function show(groups: CatalogueGroup[], allUrl?: string) {
+    const section: RenderedSection = { id: 'pricing', type: 'plans', tone: 'white', data: { title: 'الأسعار', featured_label: '', button_label: '', button: null }, feed: { groups, plans: [], currency: 'OMR', contact_url: '/contact', all_url: allUrl } };
     return render(<Home site={site} seo={{ title: 'Alopera Gym' }} page={{ sections: [section] }} />);
 }
 
@@ -91,5 +91,18 @@ describe('the price list on the website', () => {
         const joins = [...container.querySelectorAll('a')].filter((a) => a.getAttribute('href')?.startsWith('/join'));
         expect(joins.map((a) => a.getAttribute('href'))).toEqual(['/join?package=5']);
         expect(container.querySelectorAll('a[href="/site.contact"], a[href="/contact"]').length).toBe(2);
+    });
+
+    it('links a group the limit cut short to all of it on the plans page, even with the owner\'s button left empty', () => {
+        const { container } = show([
+            { key: 'regular', kind: 'plans', title: 'اشتراكات اللياقة والأجهزة', total: 5, items: [plan(1, 'ساعة'), plan(2, 'يوم'), plan(3, 'أسبوع')] },
+            { key: 'offer', kind: 'plans', title: 'عروض الافتتاح', total: 1, items: [plan(4, 'الفيروزية')] },
+        ], '/plans');
+        const more = [...container.querySelectorAll('a')].filter((a) => a.textContent?.includes('عرض كل الباقات'));
+        expect(more.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([['عرض كل الباقات (5)', '/plans#prices-regular']]);
+        // A feed from before the totals: no link.
+        cleanup();
+        const old = show([{ key: 'regular', kind: 'plans', title: 'اشتراكات', items: [plan(1, 'ساعة')] }], '/plans');
+        expect(old.container.textContent).not.toContain('عرض كل الباقات');
     });
 });
