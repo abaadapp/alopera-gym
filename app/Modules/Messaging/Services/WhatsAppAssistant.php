@@ -32,7 +32,7 @@ use Illuminate\Support\Str;
  * The WhatsApp assistant (owner's decision, 2026-11-28): customer service and a subscription bought from the chat, with
  * reply buttons and lists — in Arabic, English or Urdu (2026-12-15; Urdu reads her messages in English, Member::messageLanguage).
  *
- *   a message      → her language (once), then the menu's three buttons: plans and subscribing, the club's details
+ *   a message      → her language first, every time (owner's decision, 2026-12-15), then the menu's three buttons: plans and subscribing, the club's details
  *                    (three more: the timetable, location and hours, back), talk to the team
  *   subscribe      → the website's catalogue (SiteCatalogue::sellable, 2026-12-11): its groups that have something on
  *                    sale — fitness memberships, opening offers (inside their window), personal training, nutrition —
@@ -217,7 +217,7 @@ final class WhatsAppAssistant
             return false; // a template's quick reply: not the assistant's to answer
         }
 
-        // Her name, while the assistant asked for it — unless she wrote a greeting or «القائمة»: then the menu again.
+        // Her name, while the assistant asked for it — unless she wrote a greeting or «القائمة»: then the languages again.
         $step = self::waiting($state);
         if ($step !== null && ! self::isMenuWord($text)) {
             $this->takeName($conversation, $lang ?? 'ar', $text);
@@ -225,11 +225,9 @@ final class WhatsAppAssistant
             return true;
         }
 
-        if ($lang === null || self::isLanguageWord($text)) {
-            $this->languages($conversation, $tenant);
-        } else {
-            $this->menu($conversation, $lang);
-        }
+        // Every message she types starts with the language (owner's decision, 2026-12-15): the buttons «القائمة الرئيسية»
+        // inside the chat go to the menu in the language she chose.
+        $this->languages($conversation, $tenant);
 
         return true;
     }
@@ -268,6 +266,7 @@ final class WhatsAppAssistant
 
     private function languages(Conversation $conversation, Tenant $tenant): void
     {
+        $this->remember($conversation, ['step' => null]); // as the menu: the wait for her name is over
         $this->buttons($conversation, self::t('welcome', 'ar', ['club' => $tenant->name]), [['a:lang:ar', 'عربي'], ['a:lang:en', 'English'], ['a:lang:ur', 'اردو']]);
     }
 
