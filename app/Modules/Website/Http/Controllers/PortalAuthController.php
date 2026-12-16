@@ -42,8 +42,8 @@ use Symfony\Component\HttpFoundation\Response as HttpResponse;
  * Online sign-up (choose a plan, register, pay) and member portal sign-in.
  * The new member and her pending membership appear in the club panel at once.
  *
- * A nutrition package is chosen there too, with no gym membership (owner's decision, 2026-12-15): everyone may buy
- * one. Paid online, the package is sold on its own invoice and paid on Paymob's page (PtService::sell, as the WhatsApp
+ * A training or nutrition package is chosen there too, with no gym membership (owner's decisions, 2026-12-15 and
+ * 2026-12-16): everyone may buy one, writing her details, her goal and her health answers. Paid online, the package is sold on its own invoice and paid on Paymob's page (PtService::sell, as the WhatsApp
  * assistant sells it); ActivatePaidItems activates it once paid, nothing before. Paying at the desk sells nothing yet.
  */
 class PortalAuthController extends Controller
@@ -59,8 +59,8 @@ class PortalAuthController extends Controller
         return $this->sitePage('join', 'Site/Join', [
             'plans' => MembershipPlan::public()->orderBy('sort')->get()->map(fn ($p) => GymPresenter::sitePlan($p)),
             'selected' => $request->integer('plan') ?: null,
-            // The nutrition packages on sale on the website, bought with no gym membership.
-            'packages' => self::nutritionPackages()->get()->map(fn (PtPackage $p) => app(SiteCatalogue::class)->package($p))->values(),
+            // The training and nutrition packages on sale on the website, bought with no gym membership.
+            'packages' => self::sitePackages()->get()->map(fn (PtPackage $p) => app(SiteCatalogue::class)->package($p))->values(),
             'selectedPackage' => $request->integer('package') ?: null,
             'onlinePayments' => $online->available(),
             'payAtReception' => (bool) $tenants->require()->setting('allow_pay_at_reception', true),
@@ -83,14 +83,16 @@ class PortalAuthController extends Controller
         }
         $data = $request->validate([
             'membership_plan_id' => ['required_without:pt_package_id', 'nullable', TenantRule::exists('gym_membership_plans')->where('is_public', true)->where('is_active', true)->whereNull('deleted_at')],
-            // Or a nutrition package on its own, with no gym membership (owner's decision, 2026-12-15).
-            'pt_package_id' => ['nullable', TenantRule::exists('gym_pt_packages')->where('service', 'nutrition')->where('is_public', true)->where('is_active', true)->whereNull('deleted_at')],
+            // Or a training or nutrition package on its own, with no gym membership (2026-12-15, 2026-12-16).
+            'pt_package_id' => ['nullable', TenantRule::exists('gym_pt_packages')->where('is_public', true)->where('is_active', true)->whereNull('deleted_at')],
             'full_name' => ['required', 'string', 'max:160'],
             'phone' => ['required', 'string', 'max:32', Phone::mobileRule(SiteLanguage::word(Phone::INVALID_MOBILE))],
             'email' => ['nullable', 'email', 'max:255', TenantRule::unique('gym_members', 'email')],
             'date_of_birth' => ['nullable', 'date', 'before:today'],
             'password' => ['required', 'confirmed', Password::min(8)],
             'coupon_code' => ['nullable', 'string', 'max:40'],
+            // Her goal, on her file for the trainer or the nutritionist; asked of a training package (2026-12-16).
+            'goals' => ['nullable', 'string', 'max:1000'],
             'marketing_opt_in' => ['boolean'],
             'accept_terms' => ['accepted'],
             'pay_now' => ['boolean'],
@@ -108,6 +110,9 @@ class PortalAuthController extends Controller
         // confirms the money (MembershipCheckouts): until then there is her account and nothing else — no membership,
         // no invoice, no message. Paying at the desk, the desk sells it when she pays: her choice is noted for it.
         $package = ! empty($data['pt_package_id']) ? PtPackage::findOrFail($data['pt_package_id']) : null;
+        if ($package?->serviceKind() === 'training' && blank($data['goals'] ?? null)) {
+            throw ValidationException::withMessages(['goals' => __('اكتبي هدفكِ من التدريب.')]);
+        }
         $plan = $package ? null : MembershipPlan::findOrFail($data['membership_plan_id']);
         $chosen = $package?->name ?? $plan->name;
         $onlineWorks = $online->available();
@@ -124,6 +129,7 @@ class PortalAuthController extends Controller
                 'phone' => $data['phone'],
                 'email' => $data['email'] ?? null,
                 'date_of_birth' => $data['date_of_birth'] ?? null,
+                'goals' => filled($data['goals'] ?? null) ? trim($data['goals']) : null,
                 'source' => $chat ? 'whatsapp' : 'website',
                 'marketing_opt_in' => (bool) ($data['marketing_opt_in'] ?? false),
                 'whatsapp_opt_in' => true,
@@ -184,13 +190,15 @@ class PortalAuthController extends Controller
     }
 
     /**
-     * The nutrition packages anyone may buy from the website (public and on sale), in the price list's order.
+     * The packages anyone may buy from the website (public and on sale): training first, then nutrition, each in the
+     * price list's order.
      *
      * @return Builder<PtPackage>
      */
-    private static function nutritionPackages(): Builder
+    private static function sitePackages(): Builder
     {
-        return PtPackage::where('service', 'nutrition')->where('is_active', true)->where('is_public', true)->orderBy('sort')->orderBy('price')->orderBy('id');
+        return PtPackage::where('is_active', true)->where('is_public', true)
+            ->orderByRaw("case when service = 'nutrition' then 1 else 0 end")->orderBy('sort')->orderBy('price')->orderBy('id');
     }
 
     public function login(): Response

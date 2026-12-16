@@ -158,6 +158,33 @@ class WhatsAppSignupTest extends TestCase
         $this->assertNotNull($regular);
     }
 
+    public function test_with_the_clubs_catalogue_the_training_package_is_offered_and_sold_in_the_chat(): void
+    {
+        // The club's catalogue at opening (2026-12-16): five plans, three offers with no end, one training package, five
+        // nutrition ones. «التدريب الشخصي» is a section of its own, and its package is bought from the chat.
+        $club = $this->assistantClub();
+        foreach (['الساعة', 'اليوم', 'الأسبوع', 'الشهري الشامل', 'الأجهزة الشهري'] as $i => $name) {
+            $this->plan($club, ['name' => $name, 'price' => 2 + $i, 'is_public' => true, 'sort' => $i]);
+        }
+        foreach (['الفيروزية', 'الزمردية', 'الماسية'] as $i => $name) {
+            $this->plan($club, ['name' => $name, 'price' => 60 + $i, 'is_public' => true, 'category' => 'offer']);
+        }
+        $training = $this->package($club, ['name' => 'باقة التدريب الشخصي', 'sessions_count' => 12, 'price' => 100]);
+        foreach (['العامة', 'البرونزية', 'الفضية', 'الذهبية', 'الشاملة'] as $name) {
+            $this->package($club, ['name' => 'الباقة '.$name, 'service' => 'nutrition', 'price' => 10]);
+        }
+
+        $this->start();
+        $this->tap('a:subscribe');
+        $this->assertSame(['a:cat:regular', 'a:cat:offer', 'a:cat:training', 'a:cat:nutrition', 'a:gifts'], $this->choices($club));
+        $this->tap('a:cat:training');
+        $this->assertSame(['a:pkg:'.$training->id], $this->choices($club));
+        $this->tap('a:pkg:'.$training->id);
+        $this->assertContains('a:buypkg:'.$training->id, $this->choices($club));
+        $this->tap('a:buypkg:'.$training->id);
+        $this->assertStringContainsString('اكتبي اسمك الكامل', $this->lastSent($club)['body']);
+    }
+
     public function test_a_group_of_more_than_ten_is_paged_with_more(): void
     {
         $club = $this->assistantClub();
