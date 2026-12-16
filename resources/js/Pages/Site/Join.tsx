@@ -19,7 +19,7 @@ interface Props {
     seo: { title: string };
     plans: PlanData[];
     selected: number | null;
-    /** Nutrition packages, bought here with no gym membership (2026-12-15); `selectedPackage` from a package's card. */
+    /** Training and nutrition packages, bought here with no gym membership (2026-12-15, 2026-12-16); `selectedPackage` from a package's card. */
     packages: PackageFeed[];
     selectedPackage: number | null;
     onlinePayments: boolean;
@@ -35,7 +35,7 @@ interface Props {
 const STEPS = ['الباقة', 'البيانات', 'الملخص', 'الدفع'] as const;
 const FIELD_STEP: Record<string, number> = {
     membership_plan_id: 0, pt_package_id: 0,
-    full_name: 1, phone: 1, email: 1, date_of_birth: 1, password: 1, password_confirmation: 1,
+    full_name: 1, phone: 1, email: 1, date_of_birth: 1, goals: 1, password: 1, password_confirmation: 1,
     coupon_code: 2, marketing_opt_in: 2, accept_terms: 2,
     pay_now: 3,
 };
@@ -87,6 +87,8 @@ export default function Join({ site, seo, plans, selected, packages = [], select
         phone: whatsappPhone ?? '',
         email: '',
         date_of_birth: '',
+        // Her goal, for her trainer or nutritionist: asked of a training package (2026-12-16).
+        goals: '',
         password: '',
         password_confirmation: '',
         coupon_code: '',
@@ -139,6 +141,7 @@ export default function Join({ site, seo, plans, selected, packages = [], select
             if (!form.data.full_name.trim()) e.full_name = t('اكتبي اسمكِ الكامل.');
             if (!PHONE.test(form.data.phone.trim())) e.phone = t('اكتبي رقم هاتف صحيحًا (8 أرقام على الأقل).');
             if (form.data.email && !/^\S+@\S+\.\S+$/.test(form.data.email)) e.email = t('البريد الإلكتروني غير صحيح.');
+            if (pkg?.service === 'training' && !form.data.goals.trim()) e.goals = t('اكتبي هدفكِ من التدريب.');
             if (form.data.password.length < 8) e.password = t('كلمة المرور 8 أحرف على الأقل.');
             else if (form.data.password !== form.data.password_confirmation) e.password_confirmation = t('كلمتا المرور غير متطابقتين.');
             Object.assign(e, healthErrors(healthQuestions, health, t));
@@ -266,13 +269,14 @@ export default function Join({ site, seo, plans, selected, packages = [], select
                                         </button>
                                     );
                                 })}
-                                {packages.length > 0 && (
-                                    <>
-                                        <h2 className="m-0 mt-4 text-xl font-bold">{t('باقات المتابعة الغذائية')}</h2>
-                                        <p className="m-0 -mt-1 text-[14px] text-[#5E5648]">{t('لا تحتاج اشتراكًا في النادي.')}</p>
-                                    </>
-                                )}
-                                {packages.map((p) => {
+                                {(['training', 'nutrition'] as const).map((service) => {
+                                    const list = packages.filter((p) => (p.service === 'nutrition' ? 'nutrition' : 'training') === service);
+                                    if (list.length === 0) return null;
+                                    return (
+                                        <div key={service} className="contents">
+                                            <h2 className="m-0 mt-4 text-xl font-bold">{t(service === 'training' ? 'التدريب الشخصي' : 'باقات المتابعة الغذائية')}</h2>
+                                            <p className="m-0 -mt-1 text-[14px] text-[#5E5648]">{t(service === 'training' ? 'تُسند لكِ مدربة تتابعكِ في جلساتكِ.' : 'لا تحتاج اشتراكًا في النادي.')}</p>
+                                            {list.map((p) => {
                                     const on = pkg?.id === p.id;
                                     return (
                                         <button
@@ -304,6 +308,9 @@ export default function Join({ site, seo, plans, selected, packages = [], select
                                             )}
                                         </button>
                                     );
+                                            })}
+                                        </div>
+                                    );
                                 })}
                             </div>
                         </section>
@@ -327,6 +334,9 @@ export default function Join({ site, seo, plans, selected, packages = [], select
                                 </FieldRow>
                                 <FieldRow label={t('تاريخ الميلاد')} error={errors.date_of_birth} hint={t('اختياري')} className="sm:col-span-2">
                                     <input className={input} type="date" value={form.data.date_of_birth} onChange={(e) => set('date_of_birth', e.target.value)} autoComplete="bday" aria-invalid={!!errors.date_of_birth} />
+                                </FieldRow>
+                                <FieldRow label={t('هدفكِ من الاشتراك')} error={errors.goals} required={pkg?.service === 'training'} hint={pkg?.service === 'training' ? t('مثال: إنقاص الوزن، بناء العضلات، تحسين اللياقة') : t('اختياري')} className="sm:col-span-2">
+                                    <textarea className={cn(input, 'h-auto min-h-[88px] py-3')} rows={3} maxLength={1000} value={form.data.goals} onChange={(e) => set('goals', e.target.value)} aria-invalid={!!errors.goals} />
                                 </FieldRow>
                                 <FieldRow label={t('كلمة المرور')} error={errors.password} hint={t('لدخول بوابة الأعضاء — 8 أحرف على الأقل')} required>
                                     <input className={cn(input, 'text-start')} type="password" dir="ltr" value={form.data.password} onChange={(e) => set('password', e.target.value)} autoComplete="new-password" aria-invalid={!!errors.password} />
