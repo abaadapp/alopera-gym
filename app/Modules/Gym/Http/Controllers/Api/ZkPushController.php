@@ -104,7 +104,9 @@ final class ZkPushController
     /** `POST cdata?table=…`: its own description and entry records are kept; biometric data is dropped; other logs wait. */
     private function upload(Request $request, AccessDevice $device, string $serial, string $ip, string $body): Response
     {
-        $table = strtoupper($this->short($request->query('table')) ?? '');
+        // The SpeedFace-V5L sends its finger and face templates as `cdata?type=BioData`, with no `table`: unanswered with
+        // OK it sends them again and again (38,000 times a day, 2026-12-12) until its link stalls (2026-12-14).
+        $table = strtoupper($this->short($request->query('table')) ?? $this->short($request->query('type')) ?? '');
 
         if ($table === 'OPTIONS') {
             $options = ZkPushProtocol::options($body);
