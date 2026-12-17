@@ -127,6 +127,17 @@ class ZkPushTest extends TestCase
         $this->assertSame(1, $this->events($club, 'biometric_discarded'), 'Noted once in ten minutes, not once per upload.');
     }
 
+    public function test_templates_sent_as_type_biodata_are_acknowledged_so_the_device_stops_resending(): void
+    {
+        $club = $this->club();
+        $this->pushDevice($club);
+
+        $this->device('POST', '/iclock/cdata?SN='.self::SN.'&type=BioData', "PIN=7\tTMP=SECRETTEMPLATEXYZ")->assertOk()->assertContent('OK');
+
+        $this->assertStringNotContainsString('SECRETTEMPLATEXYZ', json_encode(DB::table('gym_device_events')->get()));
+        $this->assertSame(1, $this->events($club, 'biometric_discarded'));
+    }
+
     public function test_operation_logs_and_user_lists_are_not_taken_and_stay_on_the_device(): void
     {
         $club = $this->club();
