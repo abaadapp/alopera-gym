@@ -2,10 +2,12 @@
 
 namespace App\Core\Support\Files;
 
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use League\Flysystem\Local\LocalFilesystemAdapter;
 
 /**
  * Files a record points at (documents, payment proofs, attachments, chat files), kept as they came — never compressed
@@ -23,6 +25,7 @@ final class SafeFiles
     public static function putUpload(UploadedFile $file, string $folder, string $field = 'file', string $disk = 'local', ?string $name = null): string
     {
         $path = trim($folder, '/').'/'.($name ?? $file->hashName());
+        self::makeFolders($disk, $path);
         $source = $file->getRealPath();
         $expected = is_string($source) && is_file($source) ? hash_file('sha256', $source) : false;
         $stream = $expected !== false ? fopen($source, 'rb') : false;
@@ -36,6 +39,8 @@ final class SafeFiles
 
     public static function putBytes(string $bytes, string $path, string $field = 'file', string $disk = 'local'): string
     {
+        self::makeFolders($disk, $path);
+
         return self::verified($disk, $path, Storage::disk($disk)->put($path, $bytes), hash('sha256', $bytes), $field);
     }
 
@@ -58,6 +63,35 @@ final class SafeFiles
         fclose($stream);
 
         return hash_final($context);
+    }
+
+    /**
+     * Makes the folders $path needs on a local disk, each one the disk's private folder mode (owner and group write,
+     * config/filesystems.php) whatever the creating process's umask. Two users write these folders on the server:
+     * PHP-FPM (www-data) and the queue worker (deploy, in the www-data group). mkdir takes the umask off its mode, so
+     * under the worker's 022 a month's chat folder was made 2750 and the panel could not send a file into it (#376).
+     * A folder that cannot be made is left to the write that follows, which then fails and throws FileNotStored.
+     */
+    private static function makeFolders(string $disk, string $path): void
+    {
+        $mode = config("filesystems.disks.$disk.permissions.dir.private");
+        $storage = Storage::disk($disk);
+        if (! is_int($mode) || ! $storage instanceof FilesystemAdapter || ! $storage->getAdapter() instanceof LocalFilesystemAdapter) {
+            return;
+        }
+
+        $dir = rtrim($storage->path(''), '/');
+        foreach (array_slice(explode('/', trim($path, '/')), 0, -1) as $part) {
+            $dir .= '/'.$part;
+            if (is_dir($dir)) {
+                continue;
+            }
+            if (@mkdir($dir, $mode)) {
+                @chmod($dir, $mode);
+            } elseif (! is_dir($dir)) {
+                return; // refused
+            } // else made by another process at the same moment, which sets its mode
+        }
     }
 
     private static function verified(string $disk, string $path, bool $written, string|false $expected, string $field): string
