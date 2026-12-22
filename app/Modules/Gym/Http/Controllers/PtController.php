@@ -71,9 +71,9 @@ class PtController extends Controller
             'trainer_id' => ['nullable', TenantRule::exists('gym_trainers')],
             // Sold only paid (owner's decision, 2026-11-25): the package and its whole payment are one step.
             'payment_method' => ['required', 'in:'.implode(',', PaidSales::METHODS)],
-            'payment_reference' => ['nullable', 'string', 'max:120', 'required_if:payment_method,card'],
+            'payment_reference' => ['nullable', 'string', 'max:120'],
             'client_key' => SubmittedOnce::RULE,
-        ], ['payment_method.required' => 'اختاري طريقة الدفع.', 'payment_reference.required_if' => 'أدخلي رقم العملية من جهاز الشبكة.']);
+        ], ['payment_method.required' => 'اختاري طريقة الدفع.']);
         // One form, one sale: paid on the spot, a double click must not sell (and charge) twice.
         $invoiceId = SubmittedOnce::run($data['client_key'] ?? null, 'pt-sale:'.$member->id, fn () => app(PaidSales::class)->pt($member, PtPackage::findOrFail($data['pt_package_id']),
             isset($data['trainer_id']) ? Trainer::find($data['trainer_id']) : null, ['method' => $data['payment_method'], 'reference' => $data['payment_reference'] ?? null])->invoice_id);

@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\DB;
  * A membership or a personal-training package is sold only when it is paid (owner's decision, 2026-11-25): no invoice
  * before the payment and no «بانتظار الدفع». At the desk the sale and the whole payment are one step — the invoice is
  * issued and paid at once, so ActivatePaidItems activates it on the spot; if the money cannot be recorded (a closed
- * drawer, a missing reference…), nothing is sold. Online (the website, the portal, a payment link) the sale waits for
+ * drawer, a transfer without the right to confirm it…), nothing is sold. Online (the website, the portal, a payment link) the sale waits for
  * Paymob's confirmed money instead (MembershipCheckouts).
  *
  * The member receives the payment and the activation messages, never an invoice to pay.
@@ -98,9 +98,7 @@ final class PaidSales
         if (! in_array($method, self::METHODS, true)) {
             throw new BusinessRuleException('sale.method', 'اختاري طريقة الدفع.', 'method');
         }
-        if ($method === 'card' && blank($payment['reference'] ?? null)) {
-            throw new BusinessRuleException('sale.reference', 'أدخلي رقم العملية من جهاز الشبكة.', 'reference');
-        }
+        // A card needs no terminal number (owner's decision, 2026-12-22); one given is kept on the payment.
         if ($method === 'bank_transfer' && ! Auth::guard('web')->user()?->can('payments.confirm')) {
             throw new BusinessRuleException('sale.transfer', 'البيع بتحويل بنكي يحتاج صلاحية تأكيد التحويلات، لأن المبلغ يجب أن يكون قد وصل الحساب. اطلبي من المالية، أو أرسلي للمشتركة رابط دفع.', 'method');
         }

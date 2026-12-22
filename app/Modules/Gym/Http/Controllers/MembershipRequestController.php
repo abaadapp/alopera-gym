@@ -81,9 +81,9 @@ class MembershipRequestController extends Controller
     {
         $data = $request->validate([
             'payment_method' => ['required', 'in:'.implode(',', PaidSales::METHODS)],
-            'payment_reference' => ['nullable', 'string', 'max:120', 'required_if:payment_method,card'],
+            'payment_reference' => ['nullable', 'string', 'max:120'],
             'client_key' => SubmittedOnce::RULE,
-        ], ['payment_method.required' => 'اختاري طريقة الدفع.', 'payment_reference.required_if' => 'أدخلي رقم العملية من جهاز الشبكة.']);
+        ], ['payment_method.required' => 'اختاري طريقة الدفع.']);
 
         $new = SubmittedOnce::run($data['client_key'] ?? null, 'membership-request-collect:'.$membershipRequest->id, fn () => $this->requests->collect(
             $membershipRequest, ['method' => $data['payment_method'], 'reference' => $data['payment_reference'] ?? null], $request->user(), app(BranchContext::class)->id()));

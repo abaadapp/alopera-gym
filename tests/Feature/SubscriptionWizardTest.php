@@ -100,15 +100,21 @@ class SubscriptionWizardTest extends TestCase
         });
     }
 
-    public function test_a_card_without_its_reference_creates_nothing(): void
+    /** A card sale asks no terminal number (owner's decision, 2026-12-22): it is sold and paid without one. */
+    public function test_a_card_without_a_reference_is_sold_and_paid(): void
     {
         $club = $this->club();
         $this->fundAccounts($club);
         $plan = $this->plan($club);
 
-        $this->actingAs($this->owner($club))->post(route('club.subscriptions.store'), $this->newSubscriber($plan, ['payment_method' => 'card', 'payment_reference' => '']))
-            ->assertSessionHasErrors('payment_reference');
-        $this->assertSame([0, 0, 0, 0], $this->counts($club));
+        $this->actingAs($this->staff($club, 'reception'))->post(route('club.subscriptions.store'), $this->newSubscriber($plan, ['payment_method' => 'card', 'payment_reference' => '']))
+            ->assertSessionHasNoErrors();
+        $this->asTenant($club, function () {
+            $this->assertSame(Invoice::PAID, Invoice::sole()->status);
+            $payment = Payment::sole();
+            $this->assertSame('card', $payment->method);
+            $this->assertNull($payment->reference);
+        });
     }
 
     public function test_a_refusal_after_the_subscriber_is_registered_undoes_the_registration_too(): void

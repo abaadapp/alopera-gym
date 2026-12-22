@@ -330,10 +330,8 @@ class MembershipLifecycleTest extends TestCase
         $reception = $this->staff($club, 'reception');
 
         // Sold only paid (owner's decision, 2026-11-25): the sale and its payment are one step at the desk.
+        // A card sale asks no terminal number (owner's decision, 2026-12-22).
         $this->actingAs($reception)->post(route('club.memberships.store', $member->id), ['membership_plan_id' => $plan->id, 'mode' => 'new', 'payment_method' => 'card'])
-            ->assertSessionHasErrors('payment_reference'); // card needs the terminal reference
-        $this->assertSame(0, $this->asTenant($club, fn () => Membership::count()));
-        $this->actingAs($reception)->post(route('club.memberships.store', $member->id), ['membership_plan_id' => $plan->id, 'mode' => 'new', 'payment_method' => 'card', 'payment_reference' => 'T-1234'])
             ->assertSessionHasNoErrors();
 
         $m = $this->asTenant($club, fn () => Membership::firstOrFail());
