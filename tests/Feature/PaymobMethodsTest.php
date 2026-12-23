@@ -166,17 +166,21 @@ class PaymobMethodsTest extends TestCase
         Http::assertSent(fn ($r) => $r['payment_methods'] === [211, 255]);
     }
 
-    public function test_a_callback_through_any_method_number_is_the_clubs_money_and_another_number_is_not(): void
+    /** A number not saved is the club's money too on its own order (owner's decision, 2026-12-23), and proves no method. */
+    public function test_a_callback_through_any_method_number_is_the_clubs_money_and_an_unsaved_number_proves_no_method(): void
     {
         $club = $this->club();
         $this->paymob($club, ['card' => 111, 'omannet' => 333]);
         Http::fake(['*/v1/intention/' => Http::response(['client_secret' => 'cs', 'intention_order_id' => 4501], 201)]);
         $intent = $this->asTenant($club, fn () => app(OnlinePaymentService::class)->start($this->invoice($club), 'whatsapp'));
 
-        $this->assertSame('integration_mismatch', $this->deliver($club, $this->signedObj($intent, 999, 1)));
-        $this->assertSame('processed', $this->deliver($club, $this->signedObj($intent, 333, 2)));
-        $this->assertSame('duplicate', $this->deliver($club, $this->signedObj($intent, 333, 2)));
+        $this->assertSame('processed', $this->deliver($club, $this->signedObj($intent, 999, 1)));
+        $this->assertSame('duplicate', $this->deliver($club, $this->signedObj($intent, 999, 1)));
         $this->assertSame(1, $this->asTenant($club, fn () => Payment::where('gateway', 'paymob')->count()));
+        $this->assertNotSame(PaymobMethods::AVAILABLE, $this->states($club)['omannet']['state'], 'a payment through 999 proves nothing of OmanNet');
+
+        $second = $this->asTenant($club, fn () => app(OnlinePaymentService::class)->start($this->invoice($club), 'whatsapp'));
+        $this->assertSame('processed', $this->deliver($club, $this->signedObj($second, 333, 2)));
         $this->assertSame(PaymobMethods::AVAILABLE, $this->states($club)['omannet']['state']);
     }
 

@@ -408,14 +408,13 @@ class PaymentLinksV2Test extends TestCase
         $this->openLink($owner, $invoice->id, ['paymob_checked' => 1])->assertSessionHasNoErrors();
         $events = DB::table('payment_webhook_events')->max('id') ?? 0;
 
-        // On the replaced link's page: a wrong signature, amount, currency, order or integration records nothing.
+        // On the replaced link's page: a wrong signature, amount, currency or order records nothing.
         $this->paymobSays($oldPage, 7601, ['id' => 760101], hmac: str_repeat('0', 128));
         $this->paymobSays($oldPage, 7601, ['id' => 760102, 'amount_cents' => Money::toMinor($oldPage->amount) - 1]);
         $this->paymobSays($oldPage, 7601, ['id' => 760103, 'currency' => 'EGP']);
         $this->paymobSays($oldPage, 9999, ['id' => 760104]);
-        $this->paymobSays($oldPage, 7601, ['id' => 760105, 'integration_id' => 222]);
         $this->assertSame(
-            ['rejected_signature', 'amount_mismatch', 'amount_mismatch', 'order_mismatch', 'integration_mismatch'],
+            ['rejected_signature', 'amount_mismatch', 'amount_mismatch', 'order_mismatch'],
             DB::table('payment_webhook_events')->where('id', '>', $events)->orderBy('id')->pluck('outcome')->all(),
         );
         $this->assertSame(0, $this->asTenant($club, fn () => Payment::where('invoice_id', $invoice->id)->count()));
