@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Core\Support\BusinessRuleException;
 use App\Core\Support\Money;
+use App\Models\AuditLog;
+use App\Models\StaffNotification;
 use App\Models\Tenant;
 use App\Models\TenantIntegration;
 use App\Modules\Finance\Models\Invoice;
@@ -11,6 +13,7 @@ use App\Modules\Finance\Models\Payment;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Services\MembershipService;
 use App\Modules\Payments\Models\PaymentIntent;
+use App\Modules\Payments\Models\PaymentReview;
 use App\Modules\Payments\Paymob\PaymobSignature;
 use App\Modules\Payments\Services\OnlinePaymentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -89,35 +92,57 @@ class PaymobWebhookBindingTest extends TestCase
             ->assertOk()->json('outcome');
     }
 
-    private function assertNothingRecorded(Tenant $club, Membership $membership, PaymentIntent $intent): void
+    private function assertNothingRecorded(Tenant $club, Membership $membership, PaymentIntent $intent, string $attempt = PaymentIntent::PENDING): void
     {
-        $this->asTenant($club, function () use ($membership, $intent) {
+        $this->asTenant($club, function () use ($membership, $intent, $attempt) {
             $this->assertSame(0, Payment::where('gateway', 'paymob')->where('invoice_id', $membership->invoice_id)->count(), 'no money on this invoice');
             $this->assertSame(Membership::PENDING, $membership->fresh()->status, 'the membership is not activated');
-            $this->assertSame(PaymentIntent::PENDING, $intent->fresh()->status, 'the attempt is neither paid nor failed');
+            $this->assertSame($attempt, $intent->fresh()->status, 'the attempt is not paid');
         });
     }
 
     // ── integration_id ────────────────────────────────────────────────────────────────────────────────────────────
 
-    public function test_a_payment_through_an_integration_the_club_did_not_set_is_not_recorded(): void
+    /**
+     * Owner's decision, 2026-12-23: Paymob's page offered Apple Pay through a number the club had not saved, and real
+     * money waited for review. On the club's own signed order the money is the club's, whichever method took it: it is
+     * recorded and activates, and whoever manages the integrations is told once to save the number.
+     */
+    public function test_a_payment_through_an_integration_the_club_did_not_set_is_recorded_and_the_number_is_flagged(): void
+    {
+        $club = $this->paymobClub();
+        $this->owner($club);
+        [$membership, $intent] = $this->pending($club, 4801);
+
+        $this->assertSame('processed', $this->deliver($this->obj($intent, ['integration_id' => 999])));
+        $this->asTenant($club, function () use ($membership, $intent) {
+            $this->assertSame(Membership::ACTIVE, $membership->fresh()->status);
+            $this->assertSame(PaymentIntent::PAID, $intent->fresh()->status);
+            $this->assertSame(1, Payment::where('gateway', 'paymob')->where('invoice_id', $membership->invoice_id)->count());
+            $this->assertSame(0, PaymentReview::count());
+            $this->assertSame(1, AuditLog::where('event', 'payment.webhook_unlisted_integration')->count());
+            $this->assertSame(1, StaffNotification::where('key', 'paymob-unlisted-integration:999')->count());
+        });
+    }
+
+    public function test_an_unlisted_integration_on_another_order_is_still_not_this_intents_money(): void
     {
         $club = $this->paymobClub();
         [$membership, $intent] = $this->pending($club, 4801);
 
-        $this->assertSame('integration_mismatch', $this->deliver($this->obj($intent, ['integration_id' => 999])));
+        $this->assertSame('order_mismatch', $this->deliver($this->obj($intent, ['integration_id' => 999, 'order' => ['id' => 1234]])));
         $this->assertNothingRecorded($club, $membership, $intent);
     }
 
-    public function test_a_callback_naming_no_integration_is_not_recorded(): void
+    public function test_a_callback_naming_no_integration_on_the_clubs_order_is_recorded(): void
     {
         $club = $this->paymobClub();
         [$membership, $intent] = $this->pending($club, 4801);
         $obj = $this->obj($intent);
         unset($obj['integration_id']);
 
-        $this->assertSame('integration_mismatch', $this->deliver($obj));
-        $this->assertNothingRecorded($club, $membership, $intent);
+        $this->assertSame('processed', $this->deliver($obj));
+        $this->asTenant($club, fn () => $this->assertSame(Membership::ACTIVE, $membership->fresh()->status));
     }
 
     public function test_a_payment_through_any_of_the_clubs_integrations_is_recorded(): void
@@ -129,13 +154,13 @@ class PaymobWebhookBindingTest extends TestCase
         $this->asTenant($club, fn () => $this->assertSame(Membership::ACTIVE, $membership->fresh()->status));
     }
 
-    public function test_a_decline_from_another_integration_does_not_fail_the_attempt(): void
+    public function test_a_decline_through_an_unlisted_integration_is_a_decline_and_a_later_payment_still_counts(): void
     {
         $club = $this->paymobClub();
         [$membership, $intent] = $this->pending($club, 4801);
 
-        $this->assertSame('integration_mismatch', $this->deliver($this->obj($intent, ['integration_id' => 999, 'success' => false])));
-        $this->assertNothingRecorded($club, $membership, $intent);
+        $this->assertSame('failed_payment', $this->deliver($this->obj($intent, ['integration_id' => 999, 'success' => false])));
+        $this->assertNothingRecorded($club, $membership, $intent, PaymentIntent::FAILED);
 
         $this->assertSame('processed', $this->deliver($this->obj($intent, ['id' => 555002])));
         $this->asTenant($club, fn () => $this->assertSame(Membership::ACTIVE, $membership->fresh()->status));

@@ -193,6 +193,18 @@ final class StaffAlerts
             'خطأ في ربط '.$name.': '.$integration->last_error, route($route));
     }
 
+    /**
+     * Paymob took the club's money through a payment method whose integration number is not saved (Apple Pay on
+     * 2026-12-20 and 22): the payment goes on as any other (its signed order is the club's), and whoever manages the
+     * integrations is told, once per number, to save it so the checkout offers that method itself.
+     */
+    public function unlistedPaymobIntegration(string $integrationId, ?string $method = null): void
+    {
+        $this->notifier->notify('integrations.manage', 'paymob-unlisted-integration:'.$integrationId, 'integration',
+            'وصلت دفعة Paymob عبر رقم تكامل غير محفوظ في الإعدادات ('.$integrationId.($method ? '، '.$method : '').'). أضيفي الرقم في إعدادات Paymob ← وسائل الدفع.',
+            route('club.integrations.paymob'));
+    }
+
     public function contact(ContactMessage $message): void
     {
         $this->notifier->notify(['website.messages', 'website.manage'], 'contact:'.$message->id, 'contact',

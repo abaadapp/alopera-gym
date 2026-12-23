@@ -112,13 +112,12 @@ class SubscriptionWizardController extends Controller
             'notes' => ['nullable', 'string', 'max:500'],
             // Paid here and now by card or transfer, or from afar by the payment link sent on WhatsApp; never cash here.
             'payment_method' => ['required', 'in:'.implode(',', self::METHODS)],
-            'payment_reference' => ['nullable', 'string', 'max:120', 'required_if:payment_method,card'],
+            'payment_reference' => ['nullable', 'string', 'max:120'],
             'client_key' => SubmittedOnce::RULE,
             ...HealthQuestions::rules(required: $isNew),
         ], [
             'payment_method.required' => 'اختاري طريقة الدفع.',
             'payment_method.in' => 'اختاري طريقة دفع من المعروضة: النقد في نقطة البيع أو ملف المشتركة.',
-            'payment_reference.required_if' => 'أدخلي رقم العملية من جهاز الشبكة.',
         ] + HealthQuestions::messages(), [
             'full_name' => 'الاسم الكامل', 'phone' => 'رقم الهاتف', 'email' => 'البريد الإلكتروني', 'date_of_birth' => 'تاريخ الميلاد',
             'national_id' => 'الرقم المدني', 'membership_plan_id' => 'الباقة', 'starts_on' => 'تاريخ البدء',

@@ -27,7 +27,7 @@ export default function PaymentPicker({ method, reference, onMethod, onReference
     const options: { key: SaleMethod; label: string; hint: string; icon: typeof Banknote }[] = [
         ...(allowLink && link?.first ? [linkOption] : []),
         ...(allowCash ? [{ key: 'cash' as const, label: 'نقدًا', hint: 'يُسجَّل في درج الصندوق.', icon: Banknote }] : []),
-        { key: 'card', label: 'بطاقة (الشبكة)', hint: 'مع رقم العملية من الجهاز.', icon: CreditCard },
+        { key: 'card', label: 'بطاقة (الشبكة)', hint: 'بعد نجاح الدفع على جهاز الشبكة.', icon: CreditCard },
         ...(can('payments.confirm') ? [{ key: 'bank_transfer' as const, label: 'تحويل بنكي', hint: 'بعد رؤية المبلغ في الحساب.', icon: Landmark }] : []),
         ...(allowLink && !link?.first ? [linkOption] : []),
     ];
@@ -44,11 +44,7 @@ export default function PaymentPicker({ method, reference, onMethod, onReference
                     ))}
                 </div>
             </Field>
-            {method === 'card' && (
-                <Field label="رقم العملية" error={errors.payment_reference} required>
-                    <Input dir="ltr" value={reference} onChange={(e) => onReference(e.target.value)} autoFocus />
-                </Field>
-            )}
+            {/* A card sale asks no terminal number (owner's decision, 2026-12-22). */}
             {method === 'bank_transfer' && (
                 <Field label="رقم التحويل (اختياري)" error={errors.payment_reference}>
                     <Input dir="ltr" value={reference} onChange={(e) => onReference(e.target.value)} />

@@ -411,21 +411,6 @@ final class OnlinePaymentService
                 return $this->log($intent->tenant_id, $transactionId, $reference, true, $why, $payload, $ip);
             }
 
-            // Money through one of this club's own integrations (cards, Apple Pay…) only. The id is signed; the list
-            // is the club's, never the callback's. A callback naming none is not taken for one.
-            $signedIntegration = Arr::get($obj, 'integration_id');
-            $integrationId = is_int($signedIntegration) || (is_string($signedIntegration) && ctype_digit($signedIntegration)) ? (int) $signedIntegration : 0;
-            if (! in_array($integrationId, PaymobClient::integrationIds($integration), true)) {
-                $this->audit->as('gateway', null, 'paymob', fn () => $this->audit->log('payment.webhook_rejected', $intent, [
-                    'reason' => 'integration', 'integration' => is_scalar($signedIntegration) ? (string) $signedIntegration : null,
-                ]));
-                if (! $this->reviewIfCaptured($intent, $obj, 'integration', $transactionId)) {
-                    return $this->log($intent->tenant_id, $transactionId, $reference, true, 'error', $payload, $ip);
-                }
-
-                return $this->log($intent->tenant_id, $transactionId, $reference, true, 'integration_mismatch', $payload, $ip);
-            }
-
             // The reference that found the intent is not signed; the order id is, and it is the only signed field that
             // names this intent. A signed callback of another order (same amount) is not let onto it, and an intent
             // Paymob gave no order has nothing signed to be told by: no callback is its money (asked again under the
@@ -438,6 +423,22 @@ final class OnlinePaymentService
                 }
 
                 return $this->log($intent->tenant_id, $transactionId, $reference, true, $why, $payload, $ip);
+            }
+
+            // The payment method's integration (cards, OmanNet, Apple Pay…). One the club has not saved does not stop
+            // the money (owner's decision, 2026-12-23): the signed order above is the one this club's own keys opened,
+            // live on production (environmentProblem), so what Paymob took on it is the club's, whichever method its
+            // page offered — Apple Pay came through unsaved twice and real money waited for review. It is noted, and
+            // whoever manages the integrations is told to save the number.
+            $signedIntegration = Arr::get($obj, 'integration_id');
+            $integrationId = is_int($signedIntegration) || (is_string($signedIntegration) && ctype_digit($signedIntegration)) ? (int) $signedIntegration : 0;
+            if (! in_array($integrationId, PaymobClient::integrationIds($integration), true)) {
+                $this->audit->as('gateway', null, 'paymob', fn () => $this->audit->log('payment.webhook_unlisted_integration', $intent, [
+                    'integration' => is_scalar($signedIntegration) ? (string) $signedIntegration : null, 'transaction' => $transactionId,
+                ]));
+                if ($integrationId > 0 && Arr::get($obj, 'success') === true) {
+                    app(StaffAlerts::class)->unlistedPaymobIntegration((string) $integrationId, is_string(Arr::get($obj, 'source_data.sub_type')) ? Arr::get($obj, 'source_data.sub_type') : null);
+                }
             }
 
             // A refund or void made on Paymob's side arrives as its own (child) transaction, signed and successful, for

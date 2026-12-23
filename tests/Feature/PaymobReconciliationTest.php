@@ -152,19 +152,18 @@ class PaymobReconciliationTest extends TestCase
         $this->assertSame(2, $this->alerts($club), 'one alert per review, not per callback');
     }
 
-    public function test_confirmed_money_of_another_currency_order_or_integration_is_kept_for_review(): void
+    public function test_confirmed_money_of_another_currency_or_order_is_kept_for_review(): void
     {
         $club = $this->paymobClub();
         $this->owner($club);
         [$membership, $intent] = $this->pending($club);
 
         $this->deliver($this->obj($intent, ['id' => 880101, 'currency' => 'USD']))->assertOk()->assertJson(['outcome' => 'amount_mismatch']);
-        $this->deliver($this->obj($intent, ['id' => 880102, 'integration_id' => 999]))->assertOk()->assertJson(['outcome' => 'integration_mismatch']);
         $this->deliver($this->obj($intent, ['id' => 880103, 'order' => ['id' => 1234]]))->assertOk()->assertJson(['outcome' => 'order_mismatch']);
 
         $this->asTenant($club, function () use ($membership) {
-            $this->assertSame(['currency', 'integration', 'order'], PaymentReview::orderBy('id')->pluck('reason')->all());
-            $this->assertSame(['999', '1234'], [PaymentReview::where('reason', 'integration')->value('integration_id'), PaymentReview::where('reason', 'order')->value('provider_order_id')]);
+            $this->assertSame(['currency', 'order'], PaymentReview::orderBy('id')->pluck('reason')->all());
+            $this->assertSame('1234', PaymentReview::where('reason', 'order')->value('provider_order_id'));
             $this->assertSame(0, Payment::where('invoice_id', $membership->invoice_id)->count());
             $this->assertSame(Membership::PENDING, $membership->fresh()->status);
         });

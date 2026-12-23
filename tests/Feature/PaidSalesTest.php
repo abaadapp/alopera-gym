@@ -65,8 +65,6 @@ class PaidSalesTest extends TestCase
 
         $this->actingAs($this->owner($club))->post(route('club.memberships.store', $member), ['membership_plan_id' => $plan->id, 'mode' => 'new'])
             ->assertSessionHasErrors('payment_method');
-        $this->actingAs($this->owner($club))->post(route('club.memberships.store', $member), ['membership_plan_id' => $plan->id, 'mode' => 'new', 'payment_method' => 'card'])
-            ->assertSessionHasErrors('payment_reference');
         $this->asTenant($club, fn () => $this->assertSame([0, 0], [Membership::count(), Invoice::count()]));
     }
 

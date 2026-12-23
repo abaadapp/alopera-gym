@@ -217,15 +217,14 @@ class PaymentLinksTest extends TestCase
         $intent = $this->asTenant($club, fn () => PaymentIntent::where('invoice_id', $link->invoice_id)->sole());
         $this->assertSame('12.340', $intent->amount);
 
-        // A wrong signature, amount, currency, order or integration: nothing is paid.
+        // A wrong signature, amount, currency or order: nothing is paid.
         $this->webhook($this->signedCallback($intent, 5501, ['id' => 800002]), str_repeat('0', 128));
         $this->webhook($this->signedCallback($intent, 5501, ['id' => 800003, 'amount_cents' => Money::toMinor($intent->amount) - 1]));
         $this->webhook($this->signedCallback($intent, 5501, ['id' => 800004, 'currency' => 'EGP']));
         $this->webhook($this->signedCallback($intent, 9999, ['id' => 800005]));
-        $this->webhook($this->signedCallback($intent, 5501, ['id' => 800006, 'integration_id' => 222]));
         $this->assertSame(Invoice::ISSUED, $link->invoice->fresh()->status);
         $this->assertSame(
-            ['rejected_signature', 'amount_mismatch', 'amount_mismatch', 'order_mismatch', 'integration_mismatch'],
+            ['rejected_signature', 'amount_mismatch', 'amount_mismatch', 'order_mismatch'],
             PaymentWebhookEvent::orderBy('id')->pluck('outcome')->all(),
         );
 

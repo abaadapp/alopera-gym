@@ -211,9 +211,9 @@ class MembershipController extends Controller
             'notes' => ['nullable', 'string', 'max:500'],
             // Sold only paid (owner's decision, 2026-11-25): the money now, or a payment link that sells it once paid.
             'payment_method' => ['required', 'in:cash,card,bank_transfer,link'],
-            'payment_reference' => ['nullable', 'string', 'max:120', 'required_if:payment_method,card'],
+            'payment_reference' => ['nullable', 'string', 'max:120'],
             'client_key' => SubmittedOnce::RULE,
-        ], ['payment_method.required' => 'اختاري طريقة الدفع.', 'payment_reference.required_if' => 'أدخلي رقم العملية من جهاز الشبكة.']);
+        ], ['payment_method.required' => 'اختاري طريقة الدفع.']);
 
         if (! empty($data['discount']) && ! $request->user()->can('plans.manage')) {
             throw new BusinessRuleException('discount.forbidden', 'الخصم اليدوي يحتاج صلاحية إدارة الباقات.', 'discount');
@@ -303,9 +303,9 @@ class MembershipController extends Controller
             'membership_plan_id' => ['required', TenantRule::exists('gym_membership_plans')],
             'coupon_code' => ['nullable', 'string', 'max:40'],
             'payment_method' => ['required', 'in:'.implode(',', PaidSales::METHODS)],
-            'payment_reference' => ['nullable', 'string', 'max:120', 'required_if:payment_method,card'],
+            'payment_reference' => ['nullable', 'string', 'max:120'],
             'client_key' => SubmittedOnce::RULE,
-        ], ['payment_method.required' => 'اختاري طريقة الدفع.', 'payment_reference.required_if' => 'أدخلي رقم العملية من جهاز الشبكة.']);
+        ], ['payment_method.required' => 'اختاري طريقة الدفع.']);
         $this->noOpenRequest($membership);
         $options = array_filter(['coupon_code' => $data['coupon_code'] ?? null]);
         if ($branch = app(BranchContext::class)->id()) {

@@ -207,7 +207,6 @@ function Wizard({ plans, earliestStart, today, onlinePayments, healthQuestions }
         if (n === 3) {
             if (!form.data.payment_method) e.payment_method = 'اختاري طريقة الدفع.';
             if (form.data.payment_method === 'link' && !onlinePayments) e.payment_method = 'الدفع الإلكتروني غير مفعّل، فلا يُرسل رابط دفع.';
-            if (form.data.payment_method === 'card' && !form.data.payment_reference.trim()) e.payment_reference = 'أدخل رقم العملية من جهاز الشبكة.';
         }
         setLocal(e);
         return Object.keys(e).length === 0;
