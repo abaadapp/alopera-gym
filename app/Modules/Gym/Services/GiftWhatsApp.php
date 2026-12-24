@@ -10,6 +10,7 @@ use App\Core\Support\WhatsAppLink;
 use App\Core\Tenancy\TenantContext;
 use App\Models\TenantIntegration;
 use App\Modules\Gym\Models\GiftMembership;
+use App\Modules\Gym\Models\Member;
 use App\Modules\Messaging\Events\InboundTextReceived;
 use App\Modules\Messaging\Models\Message;
 use App\Modules\Messaging\Models\MessageTemplate;
@@ -28,7 +29,9 @@ use Illuminate\Support\Facades\DB;
  * very number (its wa_id), with a code of this gift that has not expired. The message she sends says she agrees to
  * receive the club's messages on the number — her consent, which Meta asks for before a business writes to someone —
  * and says nothing of a gift or a price. On the website the gift cannot be paid before that (the mandatory path); at
- * the desk it can, and the gift waits for the confirmation to be sent.
+ * the desk it can, and the gift waits for the confirmation to be sent — unless staff recorded, on issuing it, that the
+ * giver checked the number and that the recipient agrees (GiftMembership::consentRecorded, owner's decision 2026-12-24):
+ * then it goes once paid, except to a member who herself stopped the club's messages.
  *
  * Sending. Once the gift is paid in full (InvoicePaid → ActivatePaidItems → GiftService::markPaid) and its number
  * confirmed, its message is queued and sent after the transaction commits, never before the payment and never from a
@@ -76,6 +79,7 @@ final class GiftWhatsApp
         'template_not_approved' => 'قالب رسالة الهدية (:lang) لم يُعتمد بعد: أنشئه في Meta بهذه اللغة، ثم اجعله «معتمد» في واتساب ← القوالب. لا تُرسل الهدية بلغة أخرى.',
         'template_outdated' => 'قالب رسالة الهدية (:lang) من الإصدار السابق بمتغيرات أخرى، فلا يُرسل به. اجعله «مسودة» في واتساب ← القوالب ليأخذ النص الجديد، وأنشئ النص الجديد في Meta، ثم اعتمده.',
         'not_verified' => 'بانتظار تأكيد رقم المستلمة برسالة منها.',
+        'recipient_stopped' => 'المستلمة أوقفت رسائل النادي على هذا الرقم، فلا تُرسل لها الهدية إلا بعد أن تؤكد رقمها برسالة منها.',
         'paid_before_on' => 'دُفعت قبل تشغيل إرسال الهدايا، فلا تُرسل وحدها. تأكد أن الرابط لم يصل المستلمة بطريقة أخرى، ثم أرسلها من «إرسال الآن».',
     ];
 
@@ -150,6 +154,7 @@ final class GiftWhatsApp
         $expired = ! $gift->phoneVerified() && ($gift->phone_verify_expires_at === null || $gift->phone_verify_expires_at->isPast());
         $state = match (true) {
             $gift->phoneVerified() => 'verified',
+            $gift->consentRecorded() && ! $this->recipientStopped($gift) => 'recorded',
             $refusal !== null => 'unavailable',
             $expired => 'expired',
             default => 'waiting',
@@ -161,6 +166,7 @@ final class GiftWhatsApp
             'state' => $state,
             'phone' => $gift->recipient_phone,
             'verified_at' => $gift->phone_verified_at?->toIso8601String(),
+            'recorded_at' => $state === 'recorded' ? $gift->recipient_consent_at->toIso8601String() : null,
             'expires_at' => $state === 'waiting' ? $gift->phone_verify_expires_at?->toIso8601String() : null,
             'code' => $code !== null ? substr($code, 0, 4).'-'.substr($code, 4) : null,
             'text' => $text,
@@ -265,14 +271,32 @@ final class GiftWhatsApp
         };
     }
 
+    /** Why this gift's number may not be written to: neither confirmed by her nor recorded at the desk, or she stopped the club's messages. Null when it may. */
+    public function recipientRefusal(GiftMembership $gift): ?string
+    {
+        return match (true) {
+            $gift->phoneVerified() => null,
+            ! $gift->consentRecorded() => 'not_verified',
+            $this->recipientStopped($gift) => 'recipient_stopped',
+            default => null,
+        };
+    }
+
+    /** A member with this number who stopped the club's messages herself: what the giver says does not undo it. */
+    private function recipientStopped(GiftMembership $gift): bool
+    {
+        return Member::where('phone', $gift->recipient_phone)
+            ->where(fn ($q) => $q->where('whatsapp_opt_in', false)->orWhereNotNull('marketing_opt_out_at'))->exists();
+    }
+
     /**
-     * Queue the gift's message when it may go: paid in full and usable, its number confirmed, the club ready. Once:
+     * Queue the gift's message when it may go: paid in full and usable, its number confirmed or recorded, the club ready. Once:
      * a gift that has a message is not sent again here (staff's resend is the new attempt). Null when nothing went.
      */
     public function queue(GiftMembership $gift, bool $again = false): ?Message
     {
         $language = $gift->messageLanguage();
-        if (! $gift->isRedeemable() || ! $gift->phoneVerified() || (! $again && $gift->whatsapp_message_id !== null) || $this->sendRefusal($language, (bool) $gift->is_anonymous) !== null) {
+        if (! $gift->isRedeemable() || $this->recipientRefusal($gift) !== null || (! $again && $gift->whatsapp_message_id !== null) || $this->sendRefusal($language, (bool) $gift->is_anonymous) !== null) {
             return null;
         }
 
@@ -302,8 +326,8 @@ final class GiftWhatsApp
             if (! $gift->isRedeemable()) {
                 throw new BusinessRuleException('gift.not_sendable', 'تُرسل الهدية المدفوعة التي لم تُستخدم ولم تنتهِ فقط.');
             }
-            if (! $gift->phoneVerified()) {
-                throw new BusinessRuleException('gift.not_verified', self::REASONS['not_verified']);
+            if ($refusal = $this->recipientRefusal($gift)) {
+                throw new BusinessRuleException('gift.'.$refusal, self::REASONS[$refusal]);
             }
             if ($refusal = $this->sendRefusal($gift->messageLanguage(), (bool) $gift->is_anonymous)) {
                 throw new BusinessRuleException('gift.whatsapp_'.$refusal, self::reasonText($refusal, $gift->messageLanguage()));
@@ -338,6 +362,9 @@ final class GiftWhatsApp
                 'recipient_phone' => $phone,
                 'phone_verified_at' => null,
                 'phone_verified_message_id' => null,
+                // What staff recorded was about the old number.
+                'recipient_consent_at' => null,
+                'recipient_consent_by' => null,
                 'whatsapp_message_id' => null,
             ])->save();
             $this->audit->log('gift.recipient_changed', $gift, ['number' => $gift->number, 'from' => self::mask($old), 'to' => self::mask($phone), 'new_link' => $exposed]);
@@ -358,7 +385,8 @@ final class GiftWhatsApp
             return 0;
         }
         $sent = 0;
-        GiftMembership::where('status', GiftMembership::PAID)->whereNotNull('phone_verified_at')->whereNull('whatsapp_message_id')
+        GiftMembership::where('status', GiftMembership::PAID)->whereNull('whatsapp_message_id')
+            ->where(fn ($q) => $q->whereNotNull('phone_verified_at')->orWhere(fn ($w) => $w->where('source', 'staff')->whereNotNull('recipient_consent_at')))
             ->where('paid_at', '>=', $since)
             ->where(fn ($q) => $q->whereNull('expires_on')->orWhere('expires_on', '>=', today()->toDateString()))
             ->eachById(function (GiftMembership $gift) use (&$sent) {
@@ -439,7 +467,7 @@ final class GiftWhatsApp
     public function delivery(GiftMembership $gift): array
     {
         $message = $gift->whatsapp_message_id ? Message::find($gift->whatsapp_message_id) : null;
-        $waitingFor = ! $gift->phoneVerified() ? 'not_verified' : $this->sendRefusal($gift->messageLanguage(), (bool) $gift->is_anonymous);
+        $waitingFor = $this->recipientRefusal($gift) ?? $this->sendRefusal($gift->messageLanguage(), (bool) $gift->is_anonymous);
         $state = self::stateOf($gift, $message);
         $reason = match ($state) {
             'waiting' => match (true) {
@@ -448,7 +476,7 @@ final class GiftWhatsApp
                 default => 'تُرسل وحدها في ساعة الرسائل التلقائية ('.sprintf('%02d:00', WhatsAppAutomation::hour($this->tenants->require())).')، أو الآن من «إرسال الآن».',
             },
             'uncertain' => $message->error_message ?: 'قد تكون وصلت: لم يصل من واتساب ما يؤكد إرسالها أو ينفيه. تأكد من المستلمة قبل إعادة الإرسال.',
-            'not_due' => $gift->phoneVerified() ? null : self::REASONS['not_verified'],
+            'not_due' => ($refusal = $this->recipientRefusal($gift)) !== null ? self::REASONS[$refusal] : null,
             'failed' => $message->error_message ?: (Message::SKIP_REASONS[$message->error_code] ?? ($message->error_code ? 'رمز الخطأ '.$message->error_code : null)),
             default => null,
         };

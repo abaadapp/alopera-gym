@@ -94,6 +94,8 @@ final class GiftController extends Controller
             // its card. The recipient's WhatsApp language and the giver's wish to stay unnamed to her, as the buyer says at the desk.
             'message_language' => ['nullable', 'in:'.implode(',', array_keys(GiftMembership::LANGUAGES))],
             'is_anonymous' => ['boolean'],
+            // The giver checked the number with staff and says the recipient agrees: sent once paid, without her message.
+            'recipient_consent' => ['boolean'],
             // «لاحقًا» issues the gift with its invoice open; it becomes usable once the invoice is paid in full.
             'payment_method' => ['required', 'in:later,'.implode(',', self::METHODS)],
             'payment_reference' => ['nullable', 'string', 'max:120', 'required_if:payment_method,card'],
@@ -119,6 +121,8 @@ final class GiftController extends Controller
         }));
 
         return redirect()->route('club.gifts.show', $gift)->with('success', match (true) {
+            $gift->status === GiftMembership::PAID && $gift->whatsapp_message_id !== null => 'صدرت الهدية '.$gift->number.' وهي مدفوعة، وجُهّزت رسالتها إلى واتساب المستلمة.',
+            $gift->status === GiftMembership::PAID && $gift->consentRecorded() => 'صدرت الهدية '.$gift->number.' وهي مدفوعة، ولم تُرسل رسالتها بعد: السبب في «واتساب المستلمة».',
             $gift->status === GiftMembership::PAID => 'صدرت الهدية '.$gift->number.' وهي مدفوعة. تُرسل إلى واتساب المستلمة بعد أن تؤكد رقمها.',
             $data['payment_method'] === 'bank_transfer' => 'صدرت الهدية '.$gift->number.'. التحويل ينتظر تأكيد المالية، وتصبح الهدية صالحة بعده.',
             default => 'صدرت الهدية '.$gift->number.' بانتظار الدفع، وتصبح صالحة بعد سداد فاتورتها كاملة.',

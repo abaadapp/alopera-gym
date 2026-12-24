@@ -59,7 +59,10 @@ final class GiftService
      * The giver picks the language of the recipient's WhatsApp message (ar|en, Arabic when not said) and may hide their
      * name from her (is_anonymous): the invoice and the panel keep the real name either way.
      *
-     * @param  array{giver_name: string, giver_phone?: string|null, giver_email?: string|null, recipient_name: string, recipient_phone: string, message?: string|null, message_language?: string|null, is_anonymous?: bool|null, branch_id?: int|null}  $data
+     * At the desk, staff may record that the giver checked the number and that the recipient agrees (recipient_consent):
+     * the gift is then sent once paid, without her message. Not read for a gift of the website.
+     *
+     * @param  array{giver_name: string, giver_phone?: string|null, giver_email?: string|null, recipient_name: string, recipient_phone: string, message?: string|null, message_language?: string|null, is_anonymous?: bool|null, recipient_consent?: bool|null, branch_id?: int|null}  $data
      */
     public function issue(MembershipPlan|PtPackage $item, array $data, string $source): GiftMembership
     {
@@ -77,7 +80,9 @@ final class GiftService
             throw new BusinessRuleException('gift.recipient_phone', 'أدخل رقم واتساب صحيحًا للمستلمة.', 'recipient_phone');
         }
 
-        return DB::transaction(function () use ($item, $package, $data, $source, $recipientPhone) {
+        $consent = $source !== 'site' && (bool) ($data['recipient_consent'] ?? false);
+
+        return DB::transaction(function () use ($item, $package, $data, $source, $recipientPhone, $consent) {
             $token = Str::random(48);
             $gift = new GiftMembership([
                 'kind' => $package ? $package->serviceKind() : GiftMembership::KIND_MEMBERSHIP,
@@ -102,6 +107,8 @@ final class GiftService
                 'message' => filled($data['message'] ?? null) ? Str::limit(trim($data['message']), 300, '') : null,
                 'message_language' => array_key_exists((string) ($data['message_language'] ?? ''), GiftMembership::LANGUAGES) ? $data['message_language'] : 'ar',
                 'is_anonymous' => (bool) ($data['is_anonymous'] ?? false),
+                'recipient_consent_at' => $consent ? now() : null,
+                'recipient_consent_by' => $consent ? Auth::guard('web')->id() : null,
                 'status' => GiftMembership::PENDING,
                 'token_hash' => GiftMembership::hashToken($token),
                 'token' => $token,
@@ -123,7 +130,7 @@ final class GiftService
             ], $gift->giver_name);
 
             $gift->forceFill(['invoice_id' => $invoice->id])->save();
-            $this->audit->log('gift.created', $gift, ['number' => $gift->number, 'kind' => $gift->kind(), 'source' => $gift->source, 'invoice' => $invoice->number, 'language' => $gift->messageLanguage(), 'anonymous' => $gift->is_anonymous]);
+            $this->audit->log('gift.created', $gift, ['number' => $gift->number, 'kind' => $gift->kind(), 'source' => $gift->source, 'invoice' => $invoice->number, 'language' => $gift->messageLanguage(), 'anonymous' => $gift->is_anonymous, 'recipient_consent' => $consent]);
 
             return app(GiftWhatsApp::class)->newCode($gift->refresh());
         });
@@ -145,7 +152,7 @@ final class GiftService
         ])->save();
         $this->audit->log('gift.paid', $gift, ['number' => $gift->number, 'expires_on' => $gift->expires_on->toDateString()]);
 
-        // Paid in full: its message goes to the recipient's confirmed number, after this transaction commits (once).
+        // Paid in full: its message goes to the recipient's number (confirmed, or recorded at the desk), after this transaction commits (once).
         app(GiftWhatsApp::class)->queue($gift);
     }
 
