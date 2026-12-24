@@ -142,6 +142,7 @@ function IssueGiftModal({ open, onClose, plans, packages, methods, redeemDays }:
         recipient_phone: '',
         message_language: 'ar' as 'ar' | 'en',
         is_anonymous: false,
+        recipient_consent: false,
         payment_method: defaultGiftPayment(methods),
         payment_reference: '',
         client_key: '',
@@ -241,8 +242,9 @@ function IssueGiftModal({ open, onClose, plans, packages, methods, redeemDays }:
                     <Field label="هاتف المُهدي" error={err.giver_phone}>
                         <Input dir="ltr" type="tel" value={form.data.giver_phone} onChange={(e) => form.setData('giver_phone', e.target.value)} placeholder="9XXXXXXX" />
                     </Field>
-                    <Field label="رقم واتساب المستلمة" required error={err.recipient_phone} hint="تُرسل الهدية إلى واتساب هذا الرقم بعد اكتمال الدفع وبعد أن تؤكده المستلمة برسالة منه. لا يُستلم من الرابط إلا بحساب هذا الرقم.">
+                    <Field label="رقم واتساب المستلمة" required error={err.recipient_phone} hint={`${form.data.recipient_consent ? 'تُرسل الهدية إلى واتساب هذا الرقم فور اكتمال الدفع.' : 'تُرسل الهدية إلى واتساب هذا الرقم بعد اكتمال الدفع وبعد أن تؤكده المستلمة برسالة منه.'} لا يُستلم من الرابط إلا بحساب هذا الرقم.`}>
                         <Input dir="ltr" type="tel" value={form.data.recipient_phone} onChange={(e) => form.setData('recipient_phone', e.target.value)} placeholder="9XXXXXXX" maxLength={32} required />
+                        <Checkbox className="mt-2" label="تأكد المُهدي من الرقم، والمستلمة موافقة على استلام رسالة من النادي" checked={form.data.recipient_consent} onChange={(e) => form.setData('recipient_consent', e.target.checked)} />
                     </Field>
                     <Field label="بريد المُهدي" error={err.giver_email}>
                         <Input dir="ltr" type="email" value={form.data.giver_email} onChange={(e) => form.setData('giver_email', e.target.value)} />

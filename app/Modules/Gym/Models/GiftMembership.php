@@ -123,6 +123,7 @@ class GiftMembership extends Model implements BranchOwned
             'phone_verify_code' => 'encrypted',
             'phone_verify_expires_at' => 'datetime',
             'phone_verified_at' => 'datetime',
+            'recipient_consent_at' => 'datetime',
             'is_anonymous' => 'boolean',
         ];
     }
@@ -297,6 +298,15 @@ class GiftMembership extends Model implements BranchOwned
     public function phoneVerified(): bool
     {
         return $this->phone_verified_at !== null;
+    }
+
+    /**
+     * Issued at the desk with staff recording that the giver checked the number and that the recipient agrees to be
+     * written to (owner's decision, 2026-12-24). Never a gift bought on the website: its number needs her own message.
+     */
+    public function consentRecorded(): bool
+    {
+        return $this->source === 'staff' && $this->recipient_consent_at !== null;
     }
 
     public function whatsappMessage(): BelongsTo
