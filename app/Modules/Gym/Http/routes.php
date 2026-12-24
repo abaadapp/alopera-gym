@@ -61,7 +61,6 @@ Route::get('/members/{member}/photo', [MemberController::class, 'photo'])->middl
 Route::get('/members/{member}/edit', [MemberController::class, 'edit'])->middleware('can:members.manage')->name('members.edit');
 Route::put('/members/{member}', [MemberController::class, 'update'])->middleware('can:members.manage')->name('members.update');
 Route::delete('/members/{member}', [MemberController::class, 'destroy'])->middleware('can:members.delete')->name('members.destroy');
-Route::post('/members/{member}/portal-password', [MemberController::class, 'portalPassword'])->middleware('can:members.manage')->name('members.portal-password');
 Route::get('/members/{member}/device-enrollment', [MemberDeviceController::class, 'show'])->middleware('can:members.manage')->name('members.device-enrollment');
 Route::post('/members/{member}/device-enrollment', [MemberDeviceController::class, 'store'])->middleware(['can:members.manage', 'throttle:20,1'])->name('members.device-enrollment.store');
 Route::post('/members/{member}/device-access', [MemberDeviceController::class, 'access'])->middleware(['can:members.manage', 'throttle:20,1'])->name('members.device-access');

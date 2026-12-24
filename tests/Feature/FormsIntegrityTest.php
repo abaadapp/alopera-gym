@@ -14,7 +14,6 @@ use App\Modules\Messaging\Models\MessageTemplate;
 use App\Modules\Messaging\Services\TemplateCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\BuildsClubs;
 use Tests\TestCase;
@@ -85,22 +84,17 @@ class FormsIntegrityTest extends TestCase
         $this->assertSame('B', PaperTypes::settings($club->fresh(), 'invoice')['footer']);
     }
 
-    public function test_a_member_email_written_with_capitals_still_signs_in(): void
+    /** Her e-mail is kept in lower case; she signs in by her phone number alone (owner's decision, 2026-12-24). */
+    public function test_a_member_email_written_with_capitals_is_kept_lower_case_and_she_signs_in_by_her_number(): void
     {
         $club = $this->club();
         $member = $this->member($club);
-        $this->asTenant($club, fn () => $member->forceFill(['password' => 'secret-pass-1'])->save());
 
         $this->actingAs($member, 'member')->put(route('portal.profile.update', ['club' => $club->slug]), ['email' => 'Sara@Mail.com'])->assertSessionHasNoErrors();
+        $this->assertSame('sara@mail.com', $member->fresh()->email);
         auth('member')->logout();
 
-        $this->post(route('portal.login.store', ['club' => $club->slug]), ['login' => 'Sara@Mail.com', 'password' => 'secret-pass-1']);
-        $this->assertAuthenticatedAs($member->fresh(), 'member');
-
-        // One saved with capitals before this change signs in too.
-        auth('member')->logout();
-        DB::table('gym_members')->where('id', $member->id)->update(['email' => 'Old@Mail.com']);
-        $this->post(route('portal.login.store', ['club' => $club->slug]), ['login' => 'old@mail.com', 'password' => 'secret-pass-1']);
+        $this->post(route('portal.login.store', ['club' => $club->slug]), ['login' => $member->phone]);
         $this->assertAuthenticatedAs($member->fresh(), 'member');
     }
 

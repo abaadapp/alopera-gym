@@ -48,7 +48,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -246,7 +245,6 @@ class MemberController extends Controller
                 'photo_download_url' => $member->photo_path ? route('club.members.photo', $member) : null,
                 'photo_has_original' => ImageStore::hasOriginal($member->photo_path),
                 'branch' => $member->branch?->name,
-                'has_portal_access' => $member->password !== null,
                 'qr_token' => $user->can('members.manage') ? $member->qr_token : null,
             ] + ($user->can('invoices.view') ? [
                 'balance' => Money::normalize(Invoice::where('billable_type', 'member')->where('billable_id', $member->id)->open()->get()->sum(fn ($i) => (float) $i->balance())),
@@ -384,16 +382,6 @@ class MemberController extends Controller
         $member->delete();
 
         return redirect()->route('club.members.index')->with('success', 'تم حذف المشترك.');
-    }
-
-    public function portalPassword(Request $request, Member $member, AuditLogger $audit): RedirectResponse
-    {
-        $data = $request->validate(['password' => ['required', Password::min(8)]]);
-        // A new password ends the sessions remembered with the old one.
-        $member->forceFill(['password' => $data['password'], 'remember_token' => Str::random(60)])->save();
-        $audit->log('member.portal_password_set', $member);
-
-        return back()->with('success', 'تم تعيين كلمة مرور بوابة المشترك.');
     }
 
     public function rotateQr(Member $member, AuditLogger $audit): RedirectResponse

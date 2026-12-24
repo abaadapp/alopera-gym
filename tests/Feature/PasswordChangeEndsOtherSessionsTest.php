@@ -147,52 +147,13 @@ class PasswordChangeEndsOtherSessionsTest extends TestCase
         $this->assertPanel($a, true, 'the device that changed it');
     }
 
-    public function test_a_members_own_change_in_the_portal_signs_out_her_other_devices_only(): void
-    {
-        $club = $this->club();
-        $member = $this->member($club, ['password' => 'old-pass-123']);
-        $other = $this->member($club, ['password' => 'old-pass-123']);
-        [$a, $b, $o] = [$this->signInPortal($club, $member), $this->signInPortal($club, $member), $this->signInPortal($club, $other)];
-
-        $this->hit($a, 'PUT', route('portal.profile.update', ['club' => $club->slug]), [
-            'current_password' => 'old-pass-123', 'password' => 'new-pass-456', 'password_confirmation' => 'new-pass-456',
-        ])->assertRedirect()->assertSessionHasNoErrors();
-
-        $this->assertPortal($club, $a, true);
-        $this->assertPortal($club, $b, false);
-        $this->assertPortal($club, $o, true);
-        $this->signInPortal($club, $member, 'new-pass-456');
-    }
-
-    public function test_staff_setting_a_members_portal_password_signs_out_that_member_only(): void
-    {
-        $club = $this->club();
-        $owner = $this->owner($club);
-        $member = $this->member($club, ['password' => 'old-pass-123']);
-        $other = $this->member($club, ['password' => 'old-pass-123']);
-        [$m, $x, $o] = [$this->signInPortal($club, $member), $this->signInPortal($club, $other), $this->signIn($owner)];
-
-        $this->hit($o, 'POST', route('club.members.portal-password', $member), ['password' => 'new-pass-456'])->assertRedirect()->assertSessionHasNoErrors();
-
-        $this->assertPortal($club, $m, false);
-        $this->assertPortal($club, $x, true);
-        $this->assertPanel($o, true, 'the staff member who set it');
-    }
-
     public function test_no_one_ends_sessions_of_another_club_or_without_the_permission(): void
     {
         $club = $this->club();
         $owner = $this->owner($club);
         $reception = $this->staff($club, 'reception');
         $target = $this->staff($club, 'reception');
-        $otherClub = $this->club('Other');
-        $theirMember = $this->member($otherClub, ['password' => 'old-pass-123']);
-        [$o, $r, $t, $m] = [$this->signIn($owner), $this->signIn($reception), $this->signIn($target), $this->signInPortal($otherClub, $theirMember)];
-
-        // Another club's member is out of reach (not found), and her session stays.
-        $this->hit($o, 'POST', route('club.members.portal-password', $theirMember), ['password' => 'new-pass-456'])->assertNotFound();
-        $this->assertTrue(Hash::check('old-pass-123', $theirMember->fresh()->password));
-        $this->assertPortal($otherClub, $m, true);
+        [$o, $r, $t] = [$this->signIn($owner), $this->signIn($reception), $this->signIn($target)];
 
         // Without users.manage nobody sets a colleague's password, and the colleague stays signed in.
         $this->hit($r, 'PUT', route('club.users.update', $target), [

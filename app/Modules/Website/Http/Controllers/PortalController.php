@@ -33,7 +33,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
@@ -308,8 +307,6 @@ class PortalController extends Controller
             'emergency_contact_name' => ['nullable', 'string', 'max:120'],
             'emergency_contact_phone' => ['nullable', 'string', 'max:32', Phone::rule(SiteLanguage::word(Phone::INVALID))],
             'marketing_opt_in' => ['boolean'],
-            'current_password' => ['nullable', 'required_with:password', 'current_password:member'],
-            'password' => ['nullable', 'confirmed', Password::min(8)],
         ]);
 
         if (array_key_exists('marketing_opt_in', $data)) {
@@ -324,10 +321,6 @@ class PortalController extends Controller
             $data['emergency_contact_phone'] = Phone::normalize($data['emergency_contact_phone']);
         }
         $member->fill(collect($data)->only('email', 'emergency_contact_name', 'emergency_contact_phone')->all());
-        if (! empty($data['password'])) {
-            // A new remember token ends the sessions remembered on other devices; this one stays signed in.
-            $member->forceFill(['password' => $data['password'], 'remember_token' => Str::random(60)]);
-        }
         $member->save();
 
         return back()->with('success', __('تم حفظ بياناتك.'));

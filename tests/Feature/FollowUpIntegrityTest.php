@@ -91,17 +91,6 @@ class FollowUpIntegrityTest extends TestCase
         $this->assertGuest('member');
     }
 
-    public function test_a_new_portal_password_ends_the_sessions_remembered_with_the_old_one(): void
-    {
-        $club = $this->club();
-        $member = $this->member($club);
-        $this->asTenant($club, fn () => $member->forceFill(['remember_token' => 'old-remembered-token'])->save());
-
-        $this->actingAs($this->owner($club))->post(route('club.members.portal-password', $member), ['password' => 'a-new-pass-123'])->assertSessionHasNoErrors();
-
-        $this->assertNotSame('old-remembered-token', $member->fresh()->remember_token);
-    }
-
     public function test_a_branch_user_reads_only_their_branchs_dealings_with_a_supplier_and_moves_of_a_product(): void
     {
         $club = $this->club();

@@ -35,7 +35,7 @@ interface Props {
 const STEPS = ['الباقة', 'البيانات', 'الملخص', 'الدفع'] as const;
 const FIELD_STEP: Record<string, number> = {
     membership_plan_id: 0, pt_package_id: 0,
-    full_name: 1, phone: 1, email: 1, date_of_birth: 1, goals: 1, password: 1, password_confirmation: 1,
+    full_name: 1, phone: 1, email: 1, date_of_birth: 1, goals: 1,
     coupon_code: 2, marketing_opt_in: 2, accept_terms: 2,
     pay_now: 3,
 };
@@ -89,8 +89,6 @@ export default function Join({ site, seo, plans, selected, packages = [], select
         date_of_birth: '',
         // Her goal, for her trainer or nutritionist: asked of a training package (2026-12-16).
         goals: '',
-        password: '',
-        password_confirmation: '',
         coupon_code: '',
         marketing_opt_in: false,
         accept_terms: false,
@@ -104,7 +102,7 @@ export default function Join({ site, seo, plans, selected, packages = [], select
     const [healthNotes, setHealthNotes] = useState('');
     const [healthAck, setHealthAck] = useState(false);
 
-    // What was typed survives the language switch (never the password); a plan no longer offered is not restored.
+    // What was typed survives the language switch; a plan no longer offered is not restored.
     // The WhatsApp link's number and token come from the server, never from what was saved.
     useCarryOver('join', form.data, (saved) => form.setData((d) => ({ ...d, ...saved, membership_plan_id: plans.some((p) => p.id === saved.membership_plan_id) ? (saved.membership_plan_id as number) : d.membership_plan_id, pt_package_id: packages.some((p) => p.id === saved.pt_package_id) ? (saved.pt_package_id as number) : null, ...(whatsappPhone ? { phone: whatsappPhone, wa: wa ?? '' } : {}) })));
 
@@ -142,8 +140,6 @@ export default function Join({ site, seo, plans, selected, packages = [], select
             if (!PHONE.test(form.data.phone.trim())) e.phone = t('اكتبي رقم هاتف صحيحًا (8 أرقام على الأقل).');
             if (form.data.email && !/^\S+@\S+\.\S+$/.test(form.data.email)) e.email = t('البريد الإلكتروني غير صحيح.');
             if (pkg?.service === 'training' && !form.data.goals.trim()) e.goals = t('اكتبي هدفكِ من التدريب.');
-            if (form.data.password.length < 8) e.password = t('كلمة المرور 8 أحرف على الأقل.');
-            else if (form.data.password !== form.data.password_confirmation) e.password_confirmation = t('كلمتا المرور غير متطابقتين.');
             Object.assign(e, healthErrors(healthQuestions, health, t));
             if (!healthAck) e.health_ack = t('أكّدي صحة المعلومات الصحية.');
         }
@@ -337,12 +333,6 @@ export default function Join({ site, seo, plans, selected, packages = [], select
                                 </FieldRow>
                                 <FieldRow label={t('هدفكِ من الاشتراك')} error={errors.goals} required={pkg?.service === 'training'} hint={pkg?.service === 'training' ? t('مثال: إنقاص الوزن، بناء العضلات، تحسين اللياقة') : t('اختياري')} className="sm:col-span-2">
                                     <textarea className={cn(input, 'h-auto min-h-[88px] py-3')} rows={3} maxLength={1000} value={form.data.goals} onChange={(e) => set('goals', e.target.value)} aria-invalid={!!errors.goals} />
-                                </FieldRow>
-                                <FieldRow label={t('كلمة المرور')} error={errors.password} hint={t('لدخول بوابة الأعضاء — 8 أحرف على الأقل')} required>
-                                    <input className={cn(input, 'text-start')} type="password" dir="ltr" value={form.data.password} onChange={(e) => set('password', e.target.value)} autoComplete="new-password" aria-invalid={!!errors.password} />
-                                </FieldRow>
-                                <FieldRow label={t('تأكيد كلمة المرور')} error={errors.password_confirmation} required>
-                                    <input className={cn(input, 'text-start')} type="password" dir="ltr" value={form.data.password_confirmation} onChange={(e) => set('password_confirmation', e.target.value)} autoComplete="new-password" aria-invalid={!!errors.password_confirmation} enterKeyHint="done" />
                                 </FieldRow>
                             </div>
                             <div className="flex flex-col gap-4 rounded-[24px] bg-white p-5 ring-1 ring-[rgba(26,22,18,0.08)] sm:p-7">

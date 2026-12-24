@@ -26,7 +26,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -327,7 +326,6 @@ class GiftSiteController extends Controller
             'full_name' => ['required', 'string', 'max:160'],
             'phone' => ['required', 'string', 'max:32', Phone::mobileRule(SiteLanguage::word(Phone::INVALID_MOBILE))],
             'email' => ['nullable', 'email', 'max:255', TenantRule::unique('gym_members', 'email')],
-            'password' => ['required', 'confirmed', Password::min(8)],
             'accept_terms' => ['accepted'],
             'website' => ['prohibited'], // honeypot
         ]);
@@ -346,7 +344,7 @@ class GiftSiteController extends Controller
         $member = $members->create([
             'full_name' => $data['full_name'], 'phone' => $data['phone'], 'email' => $data['email'] ?? null,
             'branch_id' => $gift->branch_id, 'source' => 'website',
-        ], $data['password']);
+        ]);
         Auth::guard('member')->login($member);
         $request->session()->regenerate();
 
