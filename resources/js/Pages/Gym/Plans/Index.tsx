@@ -1,6 +1,6 @@
 import { useForm } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
-import { AlertTriangle, Check, Layers, Pencil, Plus, Star, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Check, Layers, Pencil, Plus, Star, Tag, Trash2, X } from 'lucide-react';
 import ClubLayout from '@/Layouts/ClubLayout';
 import { Badge, Button, Card, CardFooter, Checkbox, ConfirmAction, EmptyState, EnglishFields, Field, Input, linesOf, Modal, PageHeader, Select, Textarea, Toggle } from '@/Components/ui';
 import { useCan, useCurrency } from '@/hooks/useShared';
@@ -58,18 +58,24 @@ export default function PlansIndex({ plans, programs, categories, packages = [],
     // plans.view reads the list (reception, trainers); adding, editing and removing a plan needs plans.manage.
     const manages = useCan()('plans.manage');
     const [editing, setEditing] = useState<Plan | null>(null);
-    const [creating, setCreating] = useState(false);
+    // «عرض جديد» opens the same form as an offer: its group set, its dates asked (owner's request, 2026-12-24).
+    const [creating, setCreating] = useState<false | 'plan' | 'offer'>(false);
 
     return (
         <ClubLayout title="الباقات والأسعار">
             <PageHeader
                 title="الباقات والأسعار"
                 subtitle="أنواع الاشتراكات ومددها وأسعارها وقواعد التجميد والبرامج المشمولة. تعديل الباقة لا يغيّر شروط الاشتراكات المباعة سابقًا."
-                actions={manages ? <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>باقة جديدة</Button> : undefined}
+                actions={manages ? (
+                    <>
+                        <Button variant="outline" icon={<Tag className="size-4" />} onClick={() => setCreating('offer')}>عرض جديد</Button>
+                        <Button icon={<Plus className="size-4" />} onClick={() => setCreating('plan')}>باقة جديدة</Button>
+                    </>
+                ) : undefined}
             />
 
             {plans.length === 0 ? (
-                <Card><EmptyState icon={<Layers className="size-6" />} title="لا توجد باقات" description={manages ? 'أضف أول باقة لبدء بيع الاشتراكات.' : undefined} action={manages ? <Button onClick={() => setCreating(true)}>إضافة باقة</Button> : undefined} /></Card>
+                <Card><EmptyState icon={<Layers className="size-6" />} title="لا توجد باقات" description={manages ? 'أضف أول باقة لبدء بيع الاشتراكات.' : undefined} action={manages ? <Button onClick={() => setCreating('plan')}>إضافة باقة</Button> : undefined} /></Card>
             ) : (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     {plans.map((p) => (
@@ -152,9 +158,10 @@ export default function PlansIndex({ plans, programs, categories, packages = [],
             })}
 
             <PlanModal
-                key={editing?.id ?? (creating ? 'new' : 'closed')}
-                open={creating || editing !== null}
+                key={editing?.id ?? (creating ? `new-${creating}` : 'closed')}
+                open={creating !== false || editing !== null}
                 plan={editing}
+                asOffer={creating === 'offer'}
                 programs={programs}
                 categories={categories}
                 onClose={() => { setCreating(false); setEditing(null); }}
@@ -163,7 +170,7 @@ export default function PlansIndex({ plans, programs, categories, packages = [],
     );
 }
 
-function PlanModal({ open, plan, programs, categories, onClose }: { open: boolean; plan: Plan | null; programs: Option[]; categories: Record<string, string>; onClose: () => void }) {
+function PlanModal({ open, plan, programs, categories, onClose, asOffer = false }: { open: boolean; plan: Plan | null; programs: Option[]; categories: Record<string, string>; onClose: () => void; asOffer?: boolean }) {
     const form = useForm({
         name: plan?.name ?? '',
         // A new plan starts with neither: the owner chooses what it gives, nothing is assumed.
@@ -188,7 +195,7 @@ function PlanModal({ open, plan, programs, categories, onClose }: { open: boolea
         is_active: plan?.is_active ?? true,
         giftable: plan?.giftable ?? true,
         sort: String(plan?.sort ?? 0),
-        category: plan?.category ?? 'regular',
+        category: plan?.category ?? (asOffer ? 'offer' : 'regular'),
         offer_starts_on: plan?.offer_starts_on ?? '',
         offer_ends_on: plan?.offer_ends_on ?? '',
         program_ids: plan?.program_ids ?? [],
@@ -197,6 +204,8 @@ function PlanModal({ open, plan, programs, categories, onClose }: { open: boolea
     const [featuresEn, setFeaturesEn] = useState(() => (plan?.features_en ?? []).join('\n'));
     const err = form.errors as Record<string, string | undefined>;
     const hourly = form.data.duration_unit === 'hour';
+    // An offer shows on the website, in WhatsApp and at the desk only between its two dates: both are asked of it.
+    const isOffer = form.data.category === 'offer';
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -219,7 +228,7 @@ function PlanModal({ open, plan, programs, categories, onClose }: { open: boolea
         <Modal
             open={open}
             onClose={onClose}
-            title={plan ? `تعديل: ${plan.name}` : 'باقة جديدة'} size="wide"
+            title={plan ? `تعديل: ${plan.name}` : asOffer ? 'عرض جديد' : 'باقة جديدة'} size="wide"
             footer={<><Button variant="outline" onClick={onClose}>إلغاء</Button><Button onClick={submit} loading={form.processing}>حفظ</Button></>}
         >
             <form onSubmit={submit} className="grid gap-6 md:grid-cols-2">
@@ -296,11 +305,11 @@ function PlanModal({ open, plan, programs, categories, onClose }: { open: boolea
                             </Select>
                         </Field>
                         <div className="mt-3 grid grid-cols-2 gap-3">
-                            <Field label="بداية العرض" error={err.offer_starts_on} hint="اختياري">
-                                <Input type="date" value={form.data.offer_starts_on} onChange={(e) => form.setData('offer_starts_on', e.target.value)} />
+                            <Field label="بداية العرض" error={err.offer_starts_on} hint={isOffer ? 'أول يوم يظهر ويُباع' : 'اختياري'} required={isOffer}>
+                                <Input type="date" value={form.data.offer_starts_on} onChange={(e) => form.setData('offer_starts_on', e.target.value)} required={isOffer} />
                             </Field>
-                            <Field label="نهاية العرض" error={err.offer_ends_on} hint="اختياري — آخر يوم للبيع">
-                                <Input type="date" value={form.data.offer_ends_on} onChange={(e) => form.setData('offer_ends_on', e.target.value)} />
+                            <Field label="نهاية العرض" error={err.offer_ends_on} hint={isOffer ? 'آخر يوم يظهر ويُباع' : 'اختياري — آخر يوم للبيع'} required={isOffer}>
+                                <Input type="date" value={form.data.offer_ends_on} onChange={(e) => form.setData('offer_ends_on', e.target.value)} required={isOffer} />
                             </Field>
                         </div>
                         <p className="mt-2 text-[12px] text-muted">خارج هذه الفترة لا تظهر الباقة في الموقع ولا تُباع، والاشتراكات المباعة تبقى كما هي.</p>

@@ -25,20 +25,18 @@ export default function GiftClaim({ site, seo, gift, token, login_url }: Props) 
         full_name: gift.recipient_name ?? '',
         phone: '',
         email: '',
-        password: '',
-        password_confirmation: '',
         accept_terms: false,
         website: '',
     });
 
-    // What was typed survives the language switch (never the passwords or the honeypot).
+    // What was typed survives the language switch (never the honeypot).
     useCarryOver('gift-claim', form.data, (saved) => form.setData((d) => ({ ...d, ...saved })));
 
     const errors = form.errors as Record<string, string | undefined>;
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
-        form.post(route('site.gift.register', { token }), { preserveScroll: true, onFinish: () => form.reset('password', 'password_confirmation') });
+        form.post(route('site.gift.register', { token }), { preserveScroll: true });
     };
 
     return (
@@ -83,14 +81,6 @@ export default function GiftClaim({ site, seo, gift, token, login_url }: Props) 
                             <GiftField label={t('البريد الإلكتروني')} error={errors.email} hint={t('اختياري')}>
                                 <input className={cn(giftInput, 'text-start')} type="email" inputMode="email" dir="ltr" value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} maxLength={255} autoComplete="email" aria-invalid={!!errors.email} />
                             </GiftField>
-                            <div className="grid gap-4 sm:grid-cols-2">
-                                <GiftField label={t('كلمة المرور')} error={errors.password} hint={t('8 أحرف على الأقل')} required>
-                                    <input className={cn(giftInput, 'text-start')} type="password" dir="ltr" value={form.data.password} onChange={(e) => form.setData('password', e.target.value)} autoComplete="new-password" aria-invalid={!!errors.password} required />
-                                </GiftField>
-                                <GiftField label={t('تأكيد كلمة المرور')} error={errors.password_confirmation} required>
-                                    <input className={cn(giftInput, 'text-start')} type="password" dir="ltr" value={form.data.password_confirmation} onChange={(e) => form.setData('password_confirmation', e.target.value)} autoComplete="new-password" aria-invalid={!!errors.password_confirmation} required />
-                                </GiftField>
-                            </div>
                             <label className="flex cursor-pointer items-start gap-3 text-[15px] leading-6">
                                 <input type="checkbox" checked={form.data.accept_terms} onChange={(e) => form.setData('accept_terms', e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-[#C9A042]" aria-invalid={!!errors.accept_terms} />
                                 <span className="flex flex-col">

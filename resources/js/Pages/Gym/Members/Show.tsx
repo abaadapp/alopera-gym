@@ -2,7 +2,7 @@ import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import QRCode from 'react-qr-code';
 import {
-    AlertTriangle, CalendarPlus, CreditCard, Download, FileText, HeartPulse, KeyRound, MessageCircle, MoreVertical, Pencil, Phone, Plus, QrCode, RefreshCw,
+    AlertTriangle, CalendarPlus, CreditCard, Download, FileText, HeartPulse, MessageCircle, MoreVertical, Pencil, Phone, Plus, QrCode, RefreshCw,
     Send, ShieldCheck, Snowflake, Trash2, UserRound, Wallet, Repeat, Play, Ban, Fingerprint, Copy, Link2, Dumbbell,
 } from 'lucide-react';
 import PaymentPicker, { paymentNote, type SaleMethod } from '@/Components/Gym/PaymentPicker';
@@ -122,7 +122,6 @@ interface MemberDetail {
     /** Her health answers (HealthQuestions::present), to whom her health notes are shown. */
     health: MemberHealth | null;
     branch: string | null;
-    has_portal_access: boolean;
     qr_token: string | null;
     /** What she owes: only with invoices.view. */
     balance?: string;
@@ -210,7 +209,6 @@ export default function MemberShow(props: Props) {
     const [deleting, setDeleting] = useState(false);
     const [sellOpen, setSellOpen] = useState(false);
     const [qrOpen, setQrOpen] = useState(false);
-    const [portalOpen, setPortalOpen] = useState(false);
 
     // The controller may not eager-load currentMembership; derive it from the list as a fallback.
     // A membership waiting for her first day (2026-12-10) is what she holds until she comes.
@@ -270,7 +268,6 @@ export default function MemberShow(props: Props) {
                                         {member.qr_token && <DropdownItem onClick={() => { close(); setQrOpen(true); }}><QrCode className="text-[#6b7280]" /> رمز الدخول QR</DropdownItem>}
                                         {can('members.manage') && (
                                             <>
-                                                <DropdownItem onClick={() => { close(); setPortalOpen(true); }}><KeyRound className="text-[#6b7280]" /> {member.has_portal_access ? 'كلمة مرور البوابة' : 'تفعيل بوابة المشترك'}</DropdownItem>
                                                 <DropdownItem href={route('club.members.edit', member.id)}><Pencil className="text-[#6b7280]" /> تعديل البيانات</DropdownItem>
                                             </>
                                         )}
@@ -334,7 +331,6 @@ export default function MemberShow(props: Props) {
                     <FactCard icon={<ShieldCheck />} title="الموافقات والبوابة" rows={[
                         ['رسائل الخدمة (واتساب)', <Badge tone={member.whatsapp_opt_in ? 'green' : 'gray'}>{member.whatsapp_opt_in ? 'موافق' : 'غير موافق'}</Badge>],
                         ['الرسائل التسويقية', <Badge tone={member.marketing_opt_in ? 'green' : 'gray'}>{member.marketing_opt_in ? 'موافق' : 'غير موافق'}</Badge>],
-                        ['بوابة المشترك', <Badge tone={member.has_portal_access ? 'green' : 'amber'}>{member.has_portal_access ? 'مفعّلة' : 'غير مفعّلة'}</Badge>],
                     ]} />
                     {(member.goals || member.notes) && (
                         <Card padded={false} className="space-y-3 p-6">
@@ -389,7 +385,6 @@ export default function MemberShow(props: Props) {
                 {removal.error && <p className="mt-2 text-sm text-red-600" role="alert">{removal.error}</p>}
             </Modal>
 
-            <PortalPasswordModal open={portalOpen} onClose={() => setPortalOpen(false)} memberId={member.id} hasAccess={member.has_portal_access} />
         </ClubLayout>
     );
 }
@@ -938,29 +933,6 @@ function CollectModal({ request, onClose }: { request: MembershipRequestRow | nu
                     errors={form.errors}
                 />
                 {errors.request && <p className="text-sm text-red-600">{errors.request}</p>}
-            </form>
-        </Modal>
-    );
-}
-
-function PortalPasswordModal({ open, onClose, memberId, hasAccess }: { open: boolean; onClose: () => void; memberId: number; hasAccess: boolean }) {
-    const form = useForm({ password: '' });
-    const submit = (e: FormEvent) => {
-        e.preventDefault();
-        form.post(route('club.members.portal-password', memberId), { preserveScroll: true, onSuccess: () => { form.reset(); onClose(); } });
-    };
-    return (
-        <Modal
-            open={open}
-            onClose={onClose}
-            title={hasAccess ? 'تغيير كلمة مرور البوابة' : 'تفعيل بوابة المشترك'} size="compact"
-            footer={<><Button variant="outline" onClick={onClose}>إلغاء</Button><Button onClick={submit} loading={form.processing}>حفظ</Button></>}
-        >
-            <form onSubmit={submit} className="space-y-3">
-                <p className="text-sm text-muted">يدخل المشترك إلى البوابة برقم هاتفه وكلمة المرور هذه، ويمكنه تغييرها لاحقًا من ملفه.</p>
-                <Field label="كلمة المرور (8 أحرف على الأقل)" error={form.errors.password}>
-                    <Input type="text" dir="ltr" autoComplete="new-password" value={form.data.password} onChange={(e) => form.setData('password', e.target.value)} />
-                </Field>
             </form>
         </Modal>
     );

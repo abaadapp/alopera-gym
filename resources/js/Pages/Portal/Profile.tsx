@@ -1,6 +1,6 @@
 import type { FormEvent } from 'react';
 import { useForm } from '@inertiajs/react';
-import { Lock, Save } from 'lucide-react';
+import { Save } from 'lucide-react';
 import PortalLayout from '@/Layouts/PortalLayout';
 import type { SiteInfo } from '@/Layouts/SiteLayout';
 import { Button, Field, Input, Toggle } from '@/Components/ui';
@@ -28,19 +28,16 @@ export default function Profile({ site, seo, profile }: Props) {
         emergency_contact_name: profile.emergency_contact_name ?? '',
         emergency_contact_phone: profile.emergency_contact_phone ?? '',
         marketing_opt_in: profile.marketing_opt_in,
-        current_password: '',
-        password: '',
-        password_confirmation: '',
     });
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
-        form.put(route('portal.profile.update'), { preserveScroll: true, onSuccess: () => form.reset('current_password', 'password', 'password_confirmation') });
+        form.put(route('portal.profile.update'), { preserveScroll: true });
     };
 
     return (
         <PortalLayout site={site} title={seo.title}>
-            <form onSubmit={submit} className="grid gap-6 lg:grid-cols-2">
+            <form onSubmit={submit} className="grid max-w-2xl gap-6">
                 <section className="rounded-2xl border border-line bg-white p-6">
                     <h2 className="font-display text-lg font-semibold">{t('بياناتي')}</h2>
                     <dl className="mt-4 grid grid-cols-2 gap-4 rounded-xl bg-canvas p-4 text-sm">
@@ -72,22 +69,7 @@ export default function Profile({ site, seo, profile }: Props) {
                     </div>
                 </section>
 
-                <section className="h-fit rounded-2xl border border-line bg-white p-6">
-                    <h2 className="flex items-center gap-2 font-display text-lg font-semibold"><Lock className="size-5 text-brand" /> {t('تغيير كلمة المرور')}</h2>
-                    <div className="mt-5 space-y-4">
-                        <Field label={t('كلمة المرور الحالية')} error={form.errors.current_password}>
-                            <Input type="password" dir="ltr" value={form.data.current_password} onChange={(e) => form.setData('current_password', e.target.value)} autoComplete="current-password" />
-                        </Field>
-                        <Field label={t('كلمة المرور الجديدة')} error={form.errors.password} hint={t('8 أحرف على الأقل')}>
-                            <Input type="password" dir="ltr" value={form.data.password} onChange={(e) => form.setData('password', e.target.value)} autoComplete="new-password" />
-                        </Field>
-                        <Field label={t('تأكيد كلمة المرور')} error={form.errors.password_confirmation}>
-                            <Input type="password" dir="ltr" value={form.data.password_confirmation} onChange={(e) => form.setData('password_confirmation', e.target.value)} autoComplete="new-password" />
-                        </Field>
-                    </div>
-                </section>
-
-                <div className="lg:col-span-2">
+                <div>
                     <Button type="submit" size="lg" className="rounded-full" loading={form.processing} icon={<Save className="size-4" />}>{t('حفظ التغييرات')}</Button>
                 </div>
             </form>

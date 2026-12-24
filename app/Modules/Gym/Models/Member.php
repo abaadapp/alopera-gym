@@ -90,6 +90,17 @@ class Member extends Authenticatable implements Billable
         });
     }
 
+    /**
+     * The portal is entered by the phone number alone (owner's decision, 2026-12-24), so most members have no password.
+     * An empty string, not null, for them: Laravel's «remember me» cookie restores only an account whose password is a
+     * string (SessionGuard::userFromRecaller), and the session check (SessionPassword) passes an empty one as it passed
+     * none. A member who set a password before keeps it, and her sessions keep their fingerprint.
+     */
+    public function getAuthPassword(): string
+    {
+        return (string) $this->password;
+    }
+
     /** Reception confirmed the face and the fingerprint were taken on the first visit (تفعيل المشترك). */
     public function isEnrolled(): bool
     {

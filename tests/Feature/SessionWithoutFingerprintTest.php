@@ -115,18 +115,16 @@ class SessionWithoutFingerprintTest extends TestCase
         $owner = $this->owner($club);
         $manager = $this->staff($club, 'manager');
         $reception = $this->staff($club, 'reception');
-        $member = $this->member($club, ['password' => 'old-pass-123']);
         $bystander = $this->staff($club, 'reception');
         // Sessions the server holds from before the deploy.
         $ownerOld = $this->withoutFingerprint($this->signIn($owner));
         $managerOld = $this->withoutFingerprint($this->signIn($manager));
         $receptionOld = $this->withoutFingerprint($this->signIn($reception));
-        $memberOld = $this->withoutFingerprint($this->signInPortal($club, $member), 'member');
         [$bystanderOld, $bystanderCookie] = $this->rememberedSignIn($bystander);
         $this->withoutFingerprint($bystanderOld);
 
         // Each password changes before that session's next request: the owner's own, from another device; the desk's,
-        // by the owner; the manager's, by a reset link; the member's, by staff.
+        // by the owner; the manager's, by a reset link.
         $device = $this->signIn($owner);
         $this->changeOwnPassword($device);
         $this->staffSetPassword($device, $reception);
@@ -134,12 +132,10 @@ class SessionWithoutFingerprintTest extends TestCase
         $this->hit($none, 'POST', route('password.update'), [
             'token' => Password::broker('users')->createToken($manager), 'email' => $manager->email, 'password' => self::NEW, 'password_confirmation' => self::NEW,
         ])->assertRedirect(route('login'))->assertSessionHasNoErrors();
-        $this->hit($device, 'POST', route('club.members.portal-password', $member), ['password' => 'new-pass-456'])->assertRedirect()->assertSessionHasNoErrors();
 
         $this->assertPanel($ownerOld, false, 'the owner\'s old session');
         $this->assertPanel($managerOld, false, 'the manager\'s old session');
         $this->assertPanel($receptionOld, false, 'the desk\'s old session');
-        $this->assertPortal($club, $memberOld, false);
         $this->assertPanel($device, true, 'the device that made the changes');
         // An account whose password did not change and whose remember cookie proves it stays signed in.
         $this->hit($bystanderOld, 'GET', route('club.account.show'), cookies: [Auth::guard('web')->getRecallerName() => $bystanderCookie])->assertOk();
@@ -195,14 +191,10 @@ class SessionWithoutFingerprintTest extends TestCase
         $cart = route('site.shop.cart', ['club' => $club->slug]);
         $fine = $this->signInPortal($club, $member);
         $old = $this->withoutFingerprint($this->signInPortal($club, $member), 'member');
-        $stale = $this->signInPortal($club, $member);
-        $this->hit($fine, 'PUT', route('portal.profile.update', ['club' => $club->slug]), [
-            'current_password' => 'old-pass-123', 'password' => 'new-pass-456', 'password_confirmation' => 'new-pass-456',
-        ])->assertRedirect()->assertSessionHasNoErrors();
 
         $this->hit($fine, 'GET', $site)->assertOk()->assertInertia(fn ($page) => $page->where('member.id', $member->id));
         $this->hit($fine, 'GET', $cart)->assertOk()->assertInertia(fn ($page) => $page->where('prefill.phone', $member->phone));
-        foreach (['no fingerprint' => $old, 'a password changed since' => $stale] as $case => $sid) {
+        foreach (['no fingerprint' => $old] as $case => $sid) {
             $this->hit($sid, 'GET', $site)->assertOk()->assertInertia(fn ($page) => $page->where('member', null));
             $this->hit($sid, 'GET', $cart)->assertOk()->assertInertia(fn ($page) => $page->where('prefill', null));
             [$where, $page] = $this->land($sid, route('portal.dashboard', ['club' => $club->slug]));
@@ -264,10 +256,8 @@ class SessionWithoutFingerprintTest extends TestCase
         $m = $this->withoutFingerprint($this->signInPortal($club, $member), 'member');
         $this->changeOwnPassword($a);
         $this->staffSetPassword($a, $staff);
-        $this->hit($a, 'POST', route('club.members.portal-password', $member), ['password' => 'new-pass-456'])->assertRedirect();
         $this->assertPanel($b, false, 'old session');
         $this->assertPanel($s, false, 'staff');
-        $this->assertPortal($club, $m, false);
         $none = null;
         $this->hit($none, 'GET', route('club.account.show'), cookies: [Auth::guard('web')->getRecallerName() => $cookie])->assertRedirect(route('login'));
 

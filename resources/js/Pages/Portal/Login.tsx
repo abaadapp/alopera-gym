@@ -9,11 +9,11 @@ import { useT } from '@/lib/i18n';
 export default function Login({ site, seo }: { site: SiteInfo; seo: { title: string } }) {
     const { tenant } = useShared();
     const t = useT();
-    const form = useForm({ login: '', password: '', remember: true });
+    const form = useForm({ login: '', remember: true });
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
-        form.post(route('portal.login.store'), { onFinish: () => form.reset('password') });
+        form.post(route('portal.login.store'));
     };
 
     return (
@@ -27,11 +27,9 @@ export default function Login({ site, seo }: { site: SiteInfo; seo: { title: str
                         <p className="mt-1 text-center text-sm text-muted">{t('تابع اشتراكك واحجز حصصك في :club', { club: tenant?.name })}</p>
 
                         <form onSubmit={submit} data-enter-submits className="mt-8 space-y-4">
-                            <Field label={t('رقم الهاتف أو البريد الإلكتروني')} error={form.errors.login}>
-                                <Input dir="ltr" value={form.data.login} onChange={(e) => form.setData('login', e.target.value)} autoComplete="username" placeholder="9XXXXXXX" autoFocus required />
-                            </Field>
-                            <Field label={t('كلمة المرور')} error={form.errors.password}>
-                                <Input type="password" dir="ltr" value={form.data.password} onChange={(e) => form.setData('password', e.target.value)} autoComplete="current-password" required />
+                            {/* The phone number alone signs her in (owner's decision, 2026-12-24). */}
+                            <Field label={t('رقم الهاتف')} error={form.errors.login}>
+                                <Input type="tel" inputMode="tel" dir="ltr" value={form.data.login} onChange={(e) => form.setData('login', e.target.value)} autoComplete="tel" placeholder="9XXXXXXX" autoFocus required />
                             </Field>
                             <Checkbox label={t('تذكّرني على هذا الجهاز')} checked={form.data.remember} onChange={(e) => form.setData('remember', e.target.checked)} />
                             <Button type="submit" size="lg" className="w-full rounded-full" loading={form.processing} icon={<LogIn className="size-4" />}>{t('دخول')}</Button>
@@ -41,7 +39,6 @@ export default function Login({ site, seo }: { site: SiteInfo; seo: { title: str
                             {site.signup_enabled && (
                                 <p>{t('جديد في النادي؟')} <Link href={route('site.join')} className="font-medium text-brand">{t('اشتركي الآن')}</Link></p>
                             )}
-                            <p className="text-xs">{t('عضوة مسجّلة في الاستقبال ولم تُفعّلي الدخول بعد؟ اطلبي من الاستقبال تفعيل حساب البوابة.')}</p>
                         </div>
                     </div>
                 </div>

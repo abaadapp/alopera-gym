@@ -32,7 +32,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -89,7 +88,7 @@ class PortalAuthController extends Controller
             'phone' => ['required', 'string', 'max:32', Phone::mobileRule(SiteLanguage::word(Phone::INVALID_MOBILE))],
             'email' => ['nullable', 'email', 'max:255', TenantRule::unique('gym_members', 'email')],
             'date_of_birth' => ['nullable', 'date', 'before:today'],
-            'password' => ['required', 'confirmed', Password::min(8)],
+            // No password: the portal is entered by her phone number alone (owner's decision, 2026-12-24).
             'coupon_code' => ['nullable', 'string', 'max:40'],
             // Her goal, on her file for the trainer or the nutritionist; asked of a training package (2026-12-16).
             'goals' => ['nullable', 'string', 'max:1000'],
@@ -135,7 +134,7 @@ class PortalAuthController extends Controller
                 'whatsapp_opt_in' => true,
                 // The language she signed up in (/en, /ur), kept on her file; Urdu messages go in English.
                 'message_language' => SiteLanguage::current(),
-            ], $data['password']);
+            ]);
             HealthQuestions::record($member, $data['health'], 'website', $data['health_notes'] ?? null);
             if ($chat) {
                 $chat->forceFill(['member_id' => $member->id])->save();
@@ -206,24 +205,25 @@ class PortalAuthController extends Controller
         return $this->page('Portal/Login', [], __('دخول الأعضاء'));
     }
 
+    /**
+     * The member's phone number is her way in, with no password (owner's decision, 2026-12-24, taken knowing that whoever
+     * knows a member's number can then open her account). Every member on file may sign in, wherever she registered.
+     * The route is rate-limited (throttle:login), so numbers are not tried in bulk.
+     */
     public function authenticate(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'login' => ['required', 'string', 'max:255'],
-            'password' => ['required', 'string', 'max:255'],
+            'login' => ['required', 'string', 'max:32'],
         ]);
 
-        $field = str_contains($data['login'], '@') ? 'email' : 'phone';
-        $value = $field === 'phone' ? Phone::normalize($data['login']) : strtolower($data['login']);
-
         // Member::where is tenant-scoped: a member can only sign in to her own club's portal.
-        $member = $field === 'email' ? Member::whereRaw('lower(email) = ?', [$value])->first() : Member::where($field, $value)->first();
+        $member = Member::where('phone', Phone::normalize($data['login']))->first();
 
-        if (! $member || ! $member->password || $member->status === Member::BLOCKED || DemoAccounts::blocked($member->email)
-            || ! Auth::guard('member')->attempt(['id' => $member->id, 'password' => $data['password']], $request->boolean('remember'))) {
-            throw ValidationException::withMessages(['login' => __('بيانات الدخول غير صحيحة. إن لم تُفعّل حسابك بعد، تواصل مع الاستقبال.')]);
+        if (! $member || $member->status === Member::BLOCKED || DemoAccounts::blocked($member->email)) {
+            throw ValidationException::withMessages(['login' => __('لا يوجد اشتراك بهذا الرقم. تأكدي من الرقم أو تواصلي مع الاستقبال.')]);
         }
 
+        Auth::guard('member')->login($member, $request->boolean('remember'));
         $request->session()->regenerate();
         $member->forceFill(['last_login_at' => now()])->saveQuietly();
 

@@ -53,13 +53,13 @@ describe('the price list on the website', () => {
     it('shows each group under its heading, in order, with prices to three decimals', () => {
         const { container } = show([
             { key: 'regular', kind: 'plans', title: 'اشتراكات اللياقة والأجهزة', items: [plan(1, 'شهري')] },
-            { key: 'offer', kind: 'plans', title: 'عروض الافتتاح', items: [plan(2, 'عرض الافتتاح', { offer_ends_on: '2026-12-31', gift_url: '/gift/2' })] },
+            { key: 'offer', kind: 'plans', title: 'العروض', items: [plan(2, 'عرض الافتتاح', { offer_ends_on: '2026-12-31', gift_url: '/gift/2' })] },
             { key: 'training', kind: 'packages', title: 'التدريب الشخصي', items: [pkg(3, '8 جلسات')] },
             { key: 'nutrition', kind: 'packages', title: 'باقات المتابعة الغذائية', items: [pkg(4, 'متابعة 3 أشهر', { service: 'nutrition', sessions_count: 6, duration_label: '3 أشهر', features: ['خطة غذائية'], whatsapp_group: true })] },
         ]);
         const headings = [...container.querySelectorAll('#pricing h3')].map((h) => h.textContent);
-        expect(headings.filter((h) => ['اشتراكات اللياقة والأجهزة', 'عروض الافتتاح', 'التدريب الشخصي', 'باقات المتابعة الغذائية'].includes(h ?? ''))).toEqual(
-            ['اشتراكات اللياقة والأجهزة', 'عروض الافتتاح', 'التدريب الشخصي', 'باقات المتابعة الغذائية'],
+        expect(headings.filter((h) => ['اشتراكات اللياقة والأجهزة', 'العروض', 'التدريب الشخصي', 'باقات المتابعة الغذائية'].includes(h ?? ''))).toEqual(
+            ['اشتراكات اللياقة والأجهزة', 'العروض', 'التدريب الشخصي', 'باقات المتابعة الغذائية'],
         );
         const text = container.textContent ?? '';
         expect(text).toContain('29.000');
@@ -96,7 +96,7 @@ describe('the price list on the website', () => {
     it('links a group the limit cut short to all of it on the plans page, even with the owner\'s button left empty', () => {
         const { container } = show([
             { key: 'regular', kind: 'plans', title: 'اشتراكات اللياقة والأجهزة', total: 5, items: [plan(1, 'ساعة'), plan(2, 'يوم'), plan(3, 'أسبوع')] },
-            { key: 'offer', kind: 'plans', title: 'عروض الافتتاح', total: 1, items: [plan(4, 'الفيروزية')] },
+            { key: 'offer', kind: 'plans', title: 'العروض', total: 1, items: [plan(4, 'الفيروزية')] },
         ], '/plans');
         const more = [...container.querySelectorAll('a')].filter((a) => a.textContent?.includes('عرض كل الباقات'));
         expect(more.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([['عرض كل الباقات (5)', '/plans#prices-regular']]);
