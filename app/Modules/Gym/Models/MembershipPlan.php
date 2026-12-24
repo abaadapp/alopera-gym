@@ -83,6 +83,7 @@ class MembershipPlan extends Model
             'giftable' => 'boolean',
             'offer_starts_on' => 'immutable_date',
             'offer_ends_on' => 'immutable_date',
+            'offer_announced_at' => 'datetime',
         ];
     }
 
