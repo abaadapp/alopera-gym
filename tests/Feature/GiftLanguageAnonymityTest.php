@@ -282,7 +282,7 @@ class GiftLanguageAnonymityTest extends TestCase
         });
         $this->actingAs($this->owner($club))->get(route('club.automation.index'))->assertInertia(fn (AssertableInertia $page) => $page
             ->where('events', fn ($events) => collect($events)->firstWhere('key', 'gift_received')['templates'][0]['approved'] === false
-                && collect(collect($events)->firstWhere('key', 'gift_received')['templates'])->pluck('key')->all() === ['gift_received', 'gift_received_en', 'gift_received_anonymous', 'gift_received_anonymous_en']));
+                && collect(collect($events)->firstWhere('key', 'gift_received')['templates'])->pluck('key')->all() === ['gift_received', 'gift_received_en', 'gift_received_anonymous', 'gift_received_anonymous_en', 'gift_order_ready', 'gift_order_ready_en']));
 
         // Back to a draft: it takes the new text and its three values.
         $this->asTenant($club, function () {

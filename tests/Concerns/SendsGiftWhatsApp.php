@@ -34,6 +34,8 @@ trait SendsGiftWhatsApp
         return $this->asTenant($club, function () use ($approved, $pnid) {
             TemplateCatalog::seedDefaults();
             MessageTemplate::query()->update(['status' => $approved ? 'approved' : 'draft']);
+            // The plain order notice takes over once approved: the tests about it approve it themselves.
+            MessageTemplate::whereIn('key', GiftWhatsApp::ORDER_TEMPLATES)->update(['status' => 'draft']);
 
             return TenantIntegration::create([
                 'provider' => 'whatsapp', 'is_enabled' => true, 'public_identifier' => $pnid,

@@ -831,7 +831,7 @@ class GiftWhatsAppTest extends TestCase
         $changed = $this->issueAtDesk($club, ['recipient_consent' => true]);
         $this->asTenant($club, function () use ($changed) {
             app(GiftWhatsApp::class)->changeRecipient($changed, '96661234');
-            MessageTemplate::query()->update(['status' => 'approved']);
+            MessageTemplate::where('key', 'gift_received')->update(['status' => 'approved']);
             $this->assertSame(1, app(GiftWhatsApp::class)->sendPending());
             $this->assertFalse($changed->fresh()->consentRecorded());
         });
@@ -870,5 +870,88 @@ class GiftWhatsAppTest extends TestCase
             $gift = app(GiftService::class)->issue($plan, ['giver_name' => 'A', 'recipient_name' => 'B', 'recipient_phone' => '95551234', 'recipient_consent' => true], 'site');
             $this->assertNull($gift->recipient_consent_at);
         });
+    }
+
+    /** Meta's answer to the gift's last message: withheld, with its code. */
+    private function withheld(Tenant $club, GiftMembership $gift, string $code): void
+    {
+        $this->asTenant($club, fn () => Message::whereKey($gift->fresh()->whatsapp_message_id)->update(['status' => Message::FAILED, 'error_code' => $code]));
+    }
+
+    /** @return list<string> the templates the gift went with, in order */
+    private function sentWith(Tenant $club, GiftMembership $gift): array
+    {
+        return $this->asTenant($club, fn () => Message::where('dedupe_key', 'like', 'gift:'.$gift->id.':%')->orderBy('id')->pluck('template_key')->all());
+    }
+
+    public function test_the_plain_order_notice_is_preferred_once_approved_and_carries_the_gifts_values(): void
+    {
+        $club = $this->club();
+        $this->connectWhatsApp($club);
+        $this->asTenant($club, fn () => MessageTemplate::whereIn('key', GiftWhatsApp::ORDER_TEMPLATES)->update(['status' => 'approved']));
+        $gift = $this->issueAtDesk($club, ['recipient_consent' => true, 'is_anonymous' => true]);
+
+        $this->assertSame(['gift_order_ready'], $this->sentWith($club, $gift));
+        $this->asTenant($club, function () use ($gift) {
+            $message = Message::find($gift->fresh()->whatsapp_message_id);
+            $this->assertSame([$gift->number, 'Gold', GiftMembership::ANONYMOUS_GIVER['ar']], array_slice($message->template_params, 0, 3));
+            $this->assertStringContainsString($gift->linkToken(), $message->template_params[3]);
+            $this->assertStringNotContainsString($gift->linkToken(), $message->body, 'the secret link is not kept in the chat');
+        });
+    }
+
+    public function test_a_gift_withheld_by_metas_limit_is_tried_again_a_day_later_and_not_for_ever(): void
+    {
+        $club = $this->club();
+        $this->connectWhatsApp($club);
+        $gift = $this->issueAtDesk($club, ['recipient_consent' => true]);
+        $run = fn () => $this->asTenant($club, fn () => app(GiftWhatsApp::class)->sendPending());
+
+        $this->withheld($club, $gift, '131049');
+        $this->assertSame(0, $run(), 'not within the day');
+        for ($i = 2; $i <= GiftWhatsApp::MAX_AUTO_ATTEMPTS; $i++) {
+            $this->travel(25)->hours();
+            $this->assertSame(1, $run());
+            $this->assertSame(0, $run(), 'one on its way: not another');
+            $this->withheld($club, $gift, '131049');
+        }
+        $this->travel(25)->hours();
+        $this->assertSame(0, $run());
+        $this->assertCount(GiftWhatsApp::MAX_AUTO_ATTEMPTS, $this->sentWith($club, $gift));
+    }
+
+    public function test_a_number_in_metas_experiment_waits_for_the_better_text_and_any_other_failure_for_staff(): void
+    {
+        $club = $this->club();
+        $this->connectWhatsApp($club);
+        $gift = $this->issueAtDesk($club, ['recipient_consent' => true]);
+        $other = $this->issueAtDesk($club, ['recipient_consent' => true, 'recipient_phone' => '96661234']);
+        $this->withheld($club, $gift, '130472');
+        $this->withheld($club, $other, '131026');
+        $this->travel(3)->days();
+
+        $this->asTenant($club, function () {
+            $this->assertSame(0, app(GiftWhatsApp::class)->sendPending(), 'the same text gets the same answer');
+            MessageTemplate::whereIn('key', GiftWhatsApp::ORDER_TEMPLATES)->update(['status' => 'approved']);
+            $this->assertSame(1, app(GiftWhatsApp::class)->sendPending());
+        });
+        $this->assertSame(['gift_received', 'gift_order_ready'], $this->sentWith($club, $gift));
+        $this->assertSame(['gift_received'], $this->sentWith($club, $other));
+    }
+
+    public function test_a_withheld_gift_goes_as_soon_as_she_writes_to_the_club_but_not_on_stop(): void
+    {
+        $club = $this->club();
+        $this->connectWhatsApp($club);
+        $gift = $this->issueAtDesk($club, ['recipient_consent' => true]);
+        $this->withheld($club, $gift, '130472');
+
+        $this->whatsappText('96899990000', 'مرحبا', 'wamid.someone')->assertOk();
+        $this->whatsappText(self::RECIPIENT, 'إيقاف', 'wamid.stop')->assertOk();
+        $this->assertCount(1, $this->sentWith($club, $gift));
+
+        $this->whatsappText(self::RECIPIENT, 'مرحبا', 'wamid.hi')->assertOk();
+        $this->whatsappText(self::RECIPIENT, 'شكرا', 'wamid.thanks')->assertOk();
+        $this->assertCount(2, $this->sentWith($club, $gift), 'once: the second message finds it on its way');
     }
 }
