@@ -152,8 +152,8 @@ class ClubCatalogueTest extends TestCase
         $groups = $this->homeGroups($club);
         $this->assertSame(['offer'], array_column($groups, 'key'));
         $this->assertSame(['عرض الافتتاح'], array_column($groups[0]['items'], 'name'));
-        $this->assertSame('2026-12-31', $groups[0]['items'][0]['offer_ends_on']);
-        $this->assertSame('عروض الافتتاح', $groups[0]['title']);
+        $this->assertSame(['2026-12-01', '2026-12-31'], [$groups[0]['items'][0]['offer_starts_on'], $groups[0]['items'][0]['offer_ends_on']]);
+        $this->assertSame('العروض', $groups[0]['title']);
         $json = json_encode($this->visit($club, 'site.plans'), JSON_UNESCAPED_UNICODE);
         $this->assertStringNotContainsString('عرض انتهى', $json);
         $this->assertStringNotContainsString('عرض قادم', $json);
@@ -193,7 +193,7 @@ class ClubCatalogueTest extends TestCase
 
         $groups = collect($this->homeGroups($club));
         $this->assertSame(['regular', 'offer', 'training', 'nutrition'], $groups->pluck('key')->all());
-        $this->assertSame(['اشتراكات اللياقة والأجهزة', 'عروض الافتتاح', 'التدريب الشخصي', 'باقات المتابعة الغذائية'], $groups->pluck('title')->all());
+        $this->assertSame(['اشتراكات اللياقة والأجهزة', 'العروض', 'التدريب الشخصي', 'باقات المتابعة الغذائية'], $groups->pluck('title')->all());
         // The default «أقصى عدد» (3) is per group; the group says how many it sells, so the section links to the rest.
         $this->assertCount(3, $groups[0]['items']);
         $this->assertSame(4, $groups[0]['total']);

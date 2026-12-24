@@ -15,7 +15,7 @@ use Illuminate\Support\Collection;
  * request, in the page's language. Four groups, in this order, each only when it has something public and on sale:
  *
  *  - «اشتراكات اللياقة والأجهزة»: membership plans of category «regular»;
- *  - «عروض الافتتاح»: plans of category «offer», inside their offer window (with its last day when set);
+ *  - «العروض»: plans of category «offer», inside their offer window (with its first and last days when set);
  *  - «التدريب الشخصي»: training packages, public and active;
  *  - «باقات المتابعة الغذائية»: nutrition packages, with what they include, their length, their follow-up sessions,
  *    and the WhatsApp group note when the owner turned it on.
@@ -93,7 +93,8 @@ final class SiteCatalogue
     {
         return GymPresenter::sitePlan($p, $giftsOnline) + [
             'join_url' => route('site.join', ['plan' => $p->id]),
-            // The last day of an offer, when it has one (the card says until when).
+            // An offer's first and last days, when set (the card says from when until when).
+            'offer_starts_on' => $p->offer_starts_on?->toDateString(),
             'offer_ends_on' => $p->offer_ends_on?->toDateString(),
             // A plan without classes lists no programs, even one linked before its classes were taken off.
             'programs' => $programs && $p->allowsClasses() ? $p->programs->map(fn ($g) => SiteLanguage::pick($g->name, $g->name_en, $g->name_ur))->values()->all() : [],

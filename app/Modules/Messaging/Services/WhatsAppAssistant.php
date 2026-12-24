@@ -105,6 +105,7 @@ final class WhatsAppAssistant
         'other_plan' => ['ar' => 'باقة أخرى', 'en' => 'Another plan', 'ur' => 'دوسرا پیکج'],
         'back' => ['ar' => 'القائمة الرئيسية', 'en' => 'Main menu', 'ur' => 'مین مینو'],
         'offer_until' => ['ar' => '⏳ العرض حتى :date', 'en' => '⏳ Offer ends :date', 'ur' => '⏳ پیشکش :date تک'],
+        'offer_between' => ['ar' => '⏳ العرض من :from إلى :to', 'en' => '⏳ Offer from :from to :to', 'ur' => '⏳ پیشکش :from سے :to تک'],
         'signup_fee' => ['ar' => 'رسوم تسجيل لمرة واحدة:', 'en' => 'One-time joining fee:', 'ur' => 'ایک بار رجسٹریشن فیس:'],
         'follow_ups' => ['ar' => 'جلسات المتابعة:', 'en' => 'Follow-up sessions:', 'ur' => 'فالو اپ سیشنز:'],
         'no_sessions' => ['ar' => 'بلا جلسات متابعة', 'en' => 'No follow-up sessions', 'ur' => 'کوئی فالو اپ سیشن نہیں'],
@@ -379,7 +380,9 @@ final class WhatsAppAssistant
                 if (! Money::isZero((string) $item->signup_fee)) {
                     $lines[] = self::t('signup_fee', $lang).' '.self::amount($item->signup_fee, $lang);
                 }
-                if ($item->offer_ends_on) {
+                if ($item->offer_starts_on && $item->offer_ends_on) {
+                    $lines[] = self::t('offer_between', $lang, ['from' => $item->offer_starts_on->format('Y-m-d'), 'to' => $item->offer_ends_on->format('Y-m-d')]);
+                } elseif ($item->offer_ends_on) {
                     $lines[] = self::t('offer_until', $lang, ['date' => $item->offer_ends_on->format('Y-m-d')]);
                 }
             } elseif ($item->whatsapp_group) {

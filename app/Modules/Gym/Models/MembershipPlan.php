@@ -27,7 +27,7 @@ class MembershipPlan extends Model
      * The groups the website lists plans in, in this order (owner's request, 2026-12-02). Another group is one more
      * line here (and its English in lang/en.json).
      */
-    public const CATEGORIES = ['regular' => 'اشتراكات اللياقة والأجهزة', 'offer' => 'عروض الافتتاح'];
+    public const CATEGORIES = ['regular' => 'اشتراكات اللياقة والأجهزة', 'offer' => 'العروض'];
 
     public const TYPES = ['gym' => 'دخول النادي', 'classes' => 'حصص جماعية', 'combo' => 'شاملة'];
 

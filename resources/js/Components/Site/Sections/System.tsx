@@ -234,9 +234,13 @@ export function PlansGrid({ plans, currency, featuredLabel, buttonLabel, join = 
                             <h3 className="m-0 text-[22px] font-bold break-words">{p.name}</h3>
                             {featured && featuredLabel && <span className="rounded-full bg-[var(--site-gold)] px-3 py-1 text-xs font-semibold whitespace-nowrap text-[var(--site-ink)]">{featuredLabel}</span>}
                         </div>
-                        {p.offer_ends_on && (
+                        {(p.offer_starts_on || p.offer_ends_on) && (
                             <span className={cn('-mt-2 inline-flex w-fit items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-semibold', featured ? 'bg-white/10 text-[#E9DFC8]' : 'bg-[var(--site-surface)] text-[var(--site-accent)]')}>
-                                {t('العرض حتى :date', { date: fmtDate(p.offer_ends_on) })}
+                                {p.offer_starts_on && p.offer_ends_on
+                                    ? t('العرض من :from إلى :to', { from: fmtDate(p.offer_starts_on), to: fmtDate(p.offer_ends_on) })
+                                    : p.offer_ends_on
+                                      ? t('العرض حتى :date', { date: fmtDate(p.offer_ends_on) })
+                                      : t('العرض من :date', { date: fmtDate(p.offer_starts_on as string) })}
                             </span>
                         )}
                         {p.description && <p className={cn('m-0 min-h-[3rem] text-[15px] leading-7 whitespace-pre-line', featured ? 'text-[#CFC7B8]' : 'text-[#5E5648]')}>{p.description}</p>}

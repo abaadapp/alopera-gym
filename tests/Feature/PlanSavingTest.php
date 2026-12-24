@@ -96,4 +96,25 @@ class PlanSavingTest extends TestCase
         $this->assertSame(['25.000', [$yoga->id]], $this->shown($owner, $plan->id));
         $this->assertSame(1, DB::table('gym_plan_program')->where('membership_plan_id', $plan->id)->count());
     }
+
+    /** «عرض جديد» (owner's request, 2026-12-24): an offer is saved only with its first and last days. */
+    public function test_an_offer_is_saved_only_with_both_its_days(): void
+    {
+        $club = $this->club();
+        $owner = $this->owner($club);
+
+        $this->actingAs($owner)->post(route('club.plans.store'), $this->form([], '30', ['name' => 'عرض الشتاء', 'category' => 'offer']))
+            ->assertSessionHasErrors(['offer_starts_on', 'offer_ends_on']);
+        $this->actingAs($owner)->post(route('club.plans.store'), $this->form([], '30', ['name' => 'عرض الشتاء', 'category' => 'offer', 'offer_starts_on' => '2027-01-10', 'offer_ends_on' => '2027-01-01']))
+            ->assertSessionHasErrors('offer_ends_on');
+        $this->assertSame(0, $this->asTenant($club, fn () => MembershipPlan::count()));
+
+        $this->actingAs($owner)->post(route('club.plans.store'), $this->form([], '30', ['name' => 'عرض الشتاء', 'category' => 'offer', 'offer_starts_on' => '2027-01-01', 'offer_ends_on' => '2027-01-31']))
+            ->assertSessionHasNoErrors();
+        $plan = $this->asTenant($club, fn () => MembershipPlan::sole());
+        $this->assertSame(['offer', '2027-01-01', '2027-01-31'], [$plan->category, $plan->offer_starts_on->toDateString(), $plan->offer_ends_on->toDateString()]);
+
+        // A regular plan still needs no dates.
+        $this->actingAs($owner)->post(route('club.plans.store'), $this->form([], '25', ['name' => 'شهري عادي']))->assertSessionHasNoErrors();
+    }
 }

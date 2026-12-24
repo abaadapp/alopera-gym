@@ -156,6 +156,12 @@ class WhatsAppSignupTest extends TestCase
         $this->assertStringContainsString('العرض حتى '.today()->addDays(5)->format('Y-m-d'), $this->lastSent($club)['body']);
         $this->assertSame(['a:buy:'.$offer->id, 'a:gift:plan:'.$offer->id, 'a:menu'], $this->choices($club));
         $this->assertNotNull($regular);
+
+        // With its first day too: «من … إلى …».
+        $this->asTenant($club, fn () => $offer->forceFill(['offer_starts_on' => today()->subDay()])->save());
+        $this->tap('a:subscribe');
+        $this->tap('a:plan:'.$offer->id);
+        $this->assertStringContainsString('العرض من '.today()->subDay()->format('Y-m-d').' إلى '.today()->addDays(5)->format('Y-m-d'), $this->lastSent($club)['body']);
     }
 
     public function test_with_the_clubs_catalogue_the_training_package_is_offered_and_sold_in_the_chat(): void

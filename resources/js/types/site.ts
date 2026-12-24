@@ -152,6 +152,7 @@ export interface PlanFeed {
     /** «إهداء هذه الباقة» (#192): the gift page, only on a plan the club offers as a gift. */
     gift_url?: string | null;
     /** An offer's last day (YYYY-MM-DD), when it has one. */
+    offer_starts_on?: string | null;
     offer_ends_on?: string | null;
     /** The programs it books (the plans page). */
     programs?: string[];

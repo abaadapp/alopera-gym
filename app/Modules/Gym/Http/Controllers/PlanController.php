@@ -116,10 +116,16 @@ class PlanController extends Controller
             // The website's group (MembershipPlan::CATEGORIES) and an offer's dates: outside them the plan is not
             // listed on the website and is not sold anywhere (MembershipService refuses the sale).
             'category' => ['nullable', Rule::in(array_keys(MembershipPlan::CATEGORIES))],
-            'offer_starts_on' => ['nullable', 'date'],
-            'offer_ends_on' => ['nullable', 'date', 'after_or_equal:offer_starts_on'],
+            // An offer has both its days (owner's request, 2026-12-24): it shows «من … إلى …» on the website and in
+            // WhatsApp, and is listed and sold only between them.
+            'offer_starts_on' => ['nullable', 'required_if:category,offer', 'date'],
+            'offer_ends_on' => ['nullable', 'required_if:category,offer', 'date', 'after_or_equal:offer_starts_on'],
             'program_ids' => ['array'],
             'program_ids.*' => [TenantRule::exists('gym_programs')],
+        ], [
+            'offer_starts_on.required_if' => 'حدّد أول يوم للعرض.',
+            'offer_ends_on.required_if' => 'حدّد آخر يوم للعرض.',
+            'offer_ends_on.after_or_equal' => 'آخر يوم للعرض بعد أوله أو في يومه.',
         ]);
         $type = MembershipPlan::typeFor((bool) $data['allows_gym'], (bool) $data['allows_classes']);
         if ($type === null) {

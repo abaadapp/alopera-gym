@@ -364,6 +364,8 @@
     "تم الدفع وتفعيل اشتراكك. شكرًا لك!": "Paid, and your membership is active. Thank you!",
     "لم يعد هذا الرابط صالحًا للدفع.": "This link can no longer be paid.",
     "تواصلي مع النادي ليرسل لك رابطًا جديدًا.": "Contact the club for a new link.",
+    "العرض من :from إلى :to": "Offer from :from to :to",
+    "العرض من :date": "Offer from :date",
     "العرض حتى :date": "Offer ends :date",
     "جلسة واحدة": "1 session",
     "جلستان": "2 sessions",
