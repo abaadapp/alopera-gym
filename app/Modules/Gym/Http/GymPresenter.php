@@ -177,6 +177,7 @@ final class GymPresenter
             'refund' => $g->refundState(),
             // The recipient's WhatsApp: confirmed by her message, and where the gift's message is (#192).
             'phone_verified_at' => $g->phone_verified_at?->toIso8601String(),
+            'recipient_consent_at' => $g->consentRecorded() ? $g->recipient_consent_at->toIso8601String() : null,
             'delivery' => (function () use ($g) {
                 $state = GiftWhatsApp::stateOf($g, $g->relationLoaded('whatsappMessage') ? $g->whatsappMessage : $g->whatsappMessage()->first());
 

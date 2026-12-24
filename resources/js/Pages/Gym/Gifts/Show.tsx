@@ -268,8 +268,8 @@ export default function GiftShow({ gift, link, whatsapp, pay_link, pending_trans
 function RecipientWhatsApp({ gift, panel }: { gift: GiftDetail; panel: GiftWhatsAppPanel }) {
     const [changeOpen, setChangeOpen] = useState(false);
     const { verification: v, delivery: d } = panel;
-    const verifyLabel = { verified: 'مؤكَّد برسالة منها', waiting: 'بانتظار تأكيدها', expired: 'انتهى رمز التأكيد', unavailable: 'التأكيد غير متاح' }[v.state];
-    const verifyTone = v.state === 'verified' ? 'green' : v.state === 'unavailable' ? 'red' : 'amber';
+    const verifyLabel = { verified: 'مؤكَّد برسالة منها', recorded: 'مسجَّل عند الإصدار', waiting: 'بانتظار تأكيدها', expired: 'انتهى رمز التأكيد', unavailable: 'التأكيد غير متاح' }[v.state];
+    const verifyTone = v.state === 'verified' || v.state === 'recorded' ? 'green' : v.state === 'unavailable' ? 'red' : 'amber';
 
     return (
         <Card className="p-4">
@@ -308,7 +308,7 @@ function RecipientWhatsApp({ gift, panel }: { gift: GiftDetail; panel: GiftWhats
                     {v.expires_at && <p className="text-[#9ca3af]">الرمز صالح حتى <span className="num">{when(v.expires_at)}</span>.</p>}
                 </div>
             )}
-            <p className="mt-3 text-[11px] leading-5 text-[#9ca3af]">صحة شكل الرقم لا تعني وجود حساب واتساب؛ يتأكد ذلك برسالة من الرقم نفسه فقط. تُرسل الهدية بعد اكتمال الدفع وتأكيد الرقم.</p>
+            <p className="mt-3 text-[11px] leading-5 text-[#9ca3af]">صحة شكل الرقم لا تعني وجود حساب واتساب؛ يتأكد ذلك برسالة من الرقم نفسه فقط. {v.state === 'recorded' ? 'سُجّل عند الإصدار أن المُهدي تأكد من الرقم وأن المستلمة موافقة، فتُرسل الهدية بعد اكتمال الدفع.' : 'تُرسل الهدية بعد اكتمال الدفع وتأكيد الرقم.'}</p>
 
             {(panel.can_new_code || panel.can_change || panel.can_resend) && (
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -316,7 +316,7 @@ function RecipientWhatsApp({ gift, panel }: { gift: GiftDetail; panel: GiftWhats
                         <ConfirmAction url={route('club.gifts.resend', gift.id)} title={d.state === 'failed' || d.state === 'uncertain' ? 'إعادة إرسال الهدية' : 'إرسال الهدية'}
                             message={d.state === 'uncertain'
                                 ? 'قد تكون الرسالة السابقة وصلت المستلمة: لم يصل من واتساب ما يؤكد ذلك أو ينفيه. أعدها فقط بعد أن تتأكد منها أنها لم تصلها، وإلا وصلتها مرتين.'
-                                : 'تُجهَّز رسالة الهدية مرة واحدة إلى رقم المستلمة المؤكد. لا تُعاد ما دامت الرسالة السابقة في الطريق.'}
+                                : 'تُجهَّز رسالة الهدية مرة واحدة إلى رقم المستلمة. لا تُعاد ما دامت الرسالة السابقة في الطريق.'}
                             confirmLabel={d.state === 'uncertain' ? 'تأكدت؛ أعد الإرسال' : 'إرسال'} tone="primary" size="sm" icon={<RefreshCw />}>
                             {d.state === 'failed' || d.state === 'uncertain' ? 'إعادة الإرسال' : 'إرسال الآن'}
                         </ConfirmAction>

@@ -789,4 +789,86 @@ class GiftWhatsAppTest extends TestCase
         $this->flushSession();
         $this->get(route('site.gift.show', ['club' => $club->slug, 'token' => $token]))->assertInertia(fn (AssertableInertia $page) => $page->where('delivery', null));
     }
+
+    /** The desk form as the browser sends it. */
+    private function issueAtDesk(Tenant $club, array $data = []): GiftMembership
+    {
+        $plan = $this->plan($club, ['price' => 30, 'name' => 'Gold']);
+        $this->actingAs($this->owner($club))->post(route('club.gifts.store'), $data + ['membership_plan_id' => $plan->id, 'giver_name' => 'Sara',
+            'recipient_name' => 'Noor', 'recipient_phone' => '95551234', 'payment_method' => 'cash'])->assertSessionHasNoErrors();
+
+        return $this->asTenant($club, fn () => GiftMembership::latest('id')->first());
+    }
+
+    public function test_a_desk_gift_with_the_recipients_consent_recorded_goes_once_paid_without_her_message(): void
+    {
+        $club = $this->club();
+        $this->connectWhatsApp($club);
+
+        $this->issueAtDesk($club);
+        $this->assertCount(0, $this->giftMessages($club), 'not recorded: it still waits for her message');
+
+        $gift = $this->issueAtDesk($club, ['recipient_consent' => true, 'payment_method' => 'later']);
+        $this->assertCount(0, $this->giftMessages($club), 'never before the payment');
+        $this->assertNotNull($gift->recipient_consent_by);
+        $this->asTenant($club, fn () => app(PaymentService::class)->record($gift->invoice, $gift->invoice->balance(), 'cash'));
+
+        $message = $this->giftMessages($club)->sole();
+        $this->assertSame([self::RECIPIENT, $gift->id], [$message->to_phone, $message->related_id]);
+        $this->asTenant($club, function () use ($gift) {
+            $this->assertFalse($gift->fresh()->phoneVerified(), 'what staff record is never shown as her own confirmation');
+            $this->assertSame('recorded', app(GiftWhatsApp::class)->verification($gift->fresh())['state']);
+            app(GiftWhatsApp::class)->sendPending();
+        });
+        $this->assertCount(1, $this->giftMessages($club));
+    }
+
+    public function test_recorded_consent_waits_for_the_template_and_ends_with_the_number(): void
+    {
+        $club = $this->club();
+        $this->connectWhatsApp($club, approved: false);
+        $gift = $this->issueAtDesk($club, ['recipient_consent' => true]);
+        $changed = $this->issueAtDesk($club, ['recipient_consent' => true]);
+        $this->asTenant($club, function () use ($changed) {
+            app(GiftWhatsApp::class)->changeRecipient($changed, '96661234');
+            MessageTemplate::query()->update(['status' => 'approved']);
+            $this->assertSame(1, app(GiftWhatsApp::class)->sendPending());
+            $this->assertFalse($changed->fresh()->consentRecorded());
+        });
+        $this->assertSame($gift->id, $this->giftMessages($club)->sole()->related_id);
+    }
+
+    public function test_recorded_consent_never_overrides_a_member_who_stopped_the_clubs_messages(): void
+    {
+        $club = $this->club();
+        $this->connectWhatsApp($club);
+        $member = $this->member($club, ['phone' => self::RECIPIENT]);
+        $this->asTenant($club, fn () => $member->forceFill(['marketing_opt_in' => false, 'marketing_opt_out_at' => now()])->save());
+
+        $gift = $this->issueAtDesk($club, ['recipient_consent' => true]);
+        $this->assertCount(0, $this->giftMessages($club));
+        $this->asTenant($club, function () use ($gift) {
+            $delivery = app(GiftWhatsApp::class)->delivery($gift);
+            $this->assertSame([false, GiftWhatsApp::REASONS['recipient_stopped']], [$delivery['can_send'], $delivery['reason']]);
+        });
+
+        // Her own message is her consent.
+        $this->recipientConfirms($club, $gift)->assertOk();
+        $this->assertCount(1, $this->giftMessages($club));
+    }
+
+    public function test_a_website_gift_cannot_carry_recorded_consent(): void
+    {
+        $club = $this->club();
+        $this->configurePaymob($club);
+        $this->connectWhatsApp($club);
+        $plan = $this->plan($club);
+        $this->post(route('site.gift.store', ['club' => $club->slug, 'plan' => $plan->id]), $this->buyer(['recipient_consent' => '1']))->assertSessionHasNoErrors();
+
+        $this->asTenant($club, function () use ($plan) {
+            $this->assertNull(GiftMembership::sole()->recipient_consent_at);
+            $gift = app(GiftService::class)->issue($plan, ['giver_name' => 'A', 'recipient_name' => 'B', 'recipient_phone' => '95551234', 'recipient_consent' => true], 'site');
+            $this->assertNull($gift->recipient_consent_at);
+        });
+    }
 }

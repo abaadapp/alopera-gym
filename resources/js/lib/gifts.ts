@@ -48,6 +48,8 @@ export interface GiftRow {
     created_at: string | null;
     /** Confirmed by a message the recipient sent from the number (never by a send WhatsApp accepted). */
     phone_verified_at: string | null;
+    /** Recorded at the desk: the giver checked the number and says the recipient agrees (sent without her message). */
+    recipient_consent_at: string | null;
     /** Where the gift's WhatsApp message is (GiftWhatsApp::stateOf). */
     delivery: { state: GiftDeliveryState; label: string };
 }
@@ -71,9 +73,10 @@ export type GiftDeliveryState = 'not_due' | 'waiting' | 'sending' | 'sent' | 'de
 /** The gift's page: the number's confirmation and the message's delivery, with what this user may do (GiftController). */
 export interface GiftWhatsAppPanel {
     verification: {
-        state: 'waiting' | 'expired' | 'verified' | 'unavailable';
+        state: 'waiting' | 'expired' | 'verified' | 'recorded' | 'unavailable';
         phone: string;
         verified_at: string | null;
+        recorded_at: string | null;
         expires_at: string | null;
         /** Only for whoever issues gifts (to pass on). */
         code: string | null;
