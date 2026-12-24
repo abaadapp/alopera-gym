@@ -14,10 +14,13 @@ use App\Modules\Gym\Models\Member;
 use App\Modules\Messaging\Events\InboundTextReceived;
 use App\Modules\Messaging\Models\Message;
 use App\Modules\Messaging\Models\MessageTemplate;
+use App\Modules\Messaging\Services\InboundProcessor;
 use App\Modules\Messaging\Services\TemplateCatalog;
 use App\Modules\Messaging\Services\WhatsAppAutomation;
 use App\Modules\Messaging\Services\WhatsAppService;
 use App\Modules\Website\Support\GiftLinks;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -64,6 +67,20 @@ final class GiftWhatsApp
      * and the anonymous wording as the giver, as it always did; never with the real name, never in another language.
      */
     public const ANONYMOUS_TEMPLATES = ['ar' => 'gift_received_anonymous', 'en' => 'gift_received_anonymous_en'];
+
+    /**
+     * The gift as a plain notice of an order in her name: preferred over both of the above in the gift's language once
+     * Meta approved it. Meta holds those as marketing and withholds marketing from some numbers.
+     */
+    public const ORDER_TEMPLATES = ['ar' => 'gift_order_ready', 'en' => 'gift_order_ready_en'];
+
+    /** Meta withheld the message from this number (nothing arrived): an experiment, or its limit on marketing. */
+    public const WITHHELD = ['130472', '131049'];
+
+    /** How many times a withheld gift is sent in all by itself, and how long after a try the same text may go again. */
+    public const MAX_AUTO_ATTEMPTS = 4;
+
+    public const RETRY_HOURS = 24;
 
     public const CODE_HOURS = 24;
 
@@ -198,6 +215,8 @@ final class GiftWhatsApp
         $code = self::codeIn((string) $event->message->body);
         $found = $code !== null ? GiftMembership::where('phone_verify_hash', self::hashCode($code))->first() : null;
         if (! $found) {
+            $this->sendWithheldTo($event);
+
             return null;
         }
         $from = Phone::normalize((string) $event->conversation->phone);
@@ -258,7 +277,7 @@ final class GiftWhatsApp
         if ($language === null) {
             return null;
         }
-        if ($anonymous && self::usable(self::ANONYMOUS_TEMPLATES[$language] ?? null)) {
+        if (self::usable(self::ORDER_TEMPLATES[$language] ?? null) || ($anonymous && self::usable(self::ANONYMOUS_TEMPLATES[$language] ?? null))) {
             return null;
         }
         $template = MessageTemplate::where('key', self::TEMPLATES[$language] ?? self::TEMPLATE)->first();
@@ -397,6 +416,55 @@ final class GiftWhatsApp
                 });
             });
 
+        return $sent + $this->retryWithheld($since);
+    }
+
+    /**
+     * The daily run, for gifts Meta withheld: again after RETRY_HOURS when it was her limit, at once when a better text
+     * was approved since (ORDER_TEMPLATES), MAX_AUTO_ATTEMPTS in all. An experiment's number (130472) gets the same
+     * answer to the same text, so it only goes with the better one, or once she writes (sendWithheldTo).
+     */
+    private function retryWithheld(CarbonImmutable $since): int
+    {
+        return $this->againWhere(
+            GiftMembership::where('paid_at', '>=', $since),
+            fn (GiftMembership $gift, Message $last) => ($this->templateFor($gift) !== $last->template_key && in_array($this->templateFor($gift), self::ORDER_TEMPLATES, true))
+                || ($last->error_code === '131049' && $last->created_at->lte(now()->subHours(self::RETRY_HOURS))),
+        );
+    }
+
+    /** She wrote to the club: Meta delivers to her for the next 24 hours, so a gift it withheld goes now. Not on «STOP». */
+    private function sendWithheldTo(InboundTextReceived $event): void
+    {
+        $from = Phone::normalize((string) $event->conversation->phone);
+        if ($from === '' || in_array(mb_strtolower(trim((string) $event->message->body)), InboundProcessor::STOP_WORDS, true)) {
+            return;
+        }
+        // Whatever goes wrong here, her message is still received and answered.
+        rescue(fn () => $this->againWhere(GiftMembership::where('recipient_phone', $from), fn () => true));
+    }
+
+    /**
+     * Send again the paid gifts of $query whose last message Meta withheld and $when agrees, each under its own lock.
+     *
+     * @param  Builder<GiftMembership>  $query
+     * @param  callable(GiftMembership, Message): bool  $when
+     */
+    private function againWhere(Builder $query, callable $when): int
+    {
+        $sent = 0;
+        $query->where('status', GiftMembership::PAID)->where('whatsapp_attempts', '<', self::MAX_AUTO_ATTEMPTS)
+            ->whereHas('whatsappMessage', fn ($q) => $q->where('status', Message::FAILED)->whereIn('error_code', self::WITHHELD))
+            ->eachById(function (GiftMembership $gift) use ($when, &$sent) {
+                $sent += DB::transaction(function () use ($gift, $when) {
+                    $gift = GiftMembership::whereKey($gift->id)->lockForUpdate()->first();
+                    $last = $gift?->whatsapp_message_id ? Message::find($gift->whatsapp_message_id) : null;
+                    $withheld = $last && $last->status === Message::FAILED && in_array($last->error_code, self::WITHHELD, true);
+
+                    return $withheld && $when($gift, $last) && $this->queue($gift, again: true) ? 1 : 0;
+                });
+            });
+
         return $sent;
     }
 
@@ -415,6 +483,9 @@ final class GiftWhatsApp
     public function templateFor(GiftMembership $gift): string
     {
         $language = $gift->messageLanguage();
+        if (self::usable(self::ORDER_TEMPLATES[$language])) {
+            return self::ORDER_TEMPLATES[$language];
+        }
         $anonymous = self::ANONYMOUS_TEMPLATES[$language];
 
         return $gift->is_anonymous && self::usable($anonymous) ? $anonymous : self::TEMPLATES[$language];
@@ -439,6 +510,7 @@ final class GiftWhatsApp
         $line = fn (?string $v) => trim((string) preg_replace('/\s+/u', ' ', (string) $v));
         $language = $gift->messageLanguage();
         $values = [
+            'gift_number' => (string) $gift->number,
             'giver_name' => $line($gift->publicGiverName($language)),
             'plan_name' => $line($gift->itemName($language)),
             'gift_link' => $this->links->card($gift),
@@ -477,7 +549,7 @@ final class GiftWhatsApp
             },
             'uncertain' => $message->error_message ?: 'قد تكون وصلت: لم يصل من واتساب ما يؤكد إرسالها أو ينفيه. تأكد من المستلمة قبل إعادة الإرسال.',
             'not_due' => ($refusal = $this->recipientRefusal($gift)) !== null ? self::REASONS[$refusal] : null,
-            'failed' => $message->error_message ?: (Message::SKIP_REASONS[$message->error_code] ?? ($message->error_code ? 'رمز الخطأ '.$message->error_code : null)),
+            'failed' => in_array($message->error_code, self::WITHHELD, true) ? Message::FAILURE_REASONS[$message->error_code].'. يعيد النظام المحاولة وحده، وترسلها أنت فورًا بـ«مشاركة عبر واتساب».' : ($message->error_message ?: (Message::SKIP_REASONS[$message->error_code] ?? ($message->error_code ? 'رمز الخطأ '.$message->error_code : null))),
             default => null,
         };
 

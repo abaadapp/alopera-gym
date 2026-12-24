@@ -325,6 +325,25 @@ final class TemplateCatalog
             'refresh_draft' => true,
             'previous_bodies' => ["🎁 A special gift for you from Alopera Gym!\n\n{{1}} has gifted you a membership in the {{2}} plan.\n\nTap the link below to claim your gift and choose your membership start date:\n\n{{3}}\n\nWe wish you a wonderful fitness experience!"],
         ],
+        // The gift as a plain notice of an order in her name (2026-12-24): Meta holds alopera_gift_received as marketing,
+        // whatever was asked, and withholds marketing from some numbers (130472, 131049). This one names the order, the
+        // package, who paid and where to collect it, and promotes nothing; it is preferred once Meta approved it
+        // (GiftWhatsApp::ORDER_TEMPLATES). A giver who hid their name goes in it by the anonymous wording.
+        'gift_order_ready' => [
+            'label' => 'إشعار هدية جاهزة للاستلام (العربية)',
+            'category' => 'utility',
+            'name' => 'alopera_gift_order_ready',
+            'variables' => ['gift_number', 'plan_name', 'giver_name', 'gift_link'],
+            'body' => "تم تسجيل باقة باسمكِ في نادي الأوبرا.\n\nرقم الطلب: {{1}}\nالباقة: {{2}}\nالدفع: مكتمل، بواسطة {{3}}\n\nتفاصيل الباقة واستلامها: {{4}}\n\nللاستفسار عن هذا الطلب، ردّي على هذه الرسالة.",
+        ],
+        'gift_order_ready_en' => [
+            'label' => 'إشعار هدية جاهزة للاستلام (الإنجليزية)',
+            'category' => 'utility',
+            'name' => 'alopera_gift_order_ready',
+            'language' => 'en',
+            'variables' => ['gift_number', 'plan_name', 'giver_name', 'gift_link'],
+            'body' => "A package has been registered in your name at Alopera Gym.\n\nOrder number: {{1}}\nPackage: {{2}}\nPayment: complete, by {{3}}\n\nPackage details and collection: {{4}}\n\nFor questions about this order, reply to this message.",
+        ],
         // The same gift from a giver who hid their name (is_anonymous): the client's own wording, which names nobody, so
         // the giver is not even a value of it — two values, the plan or package and the link. One Meta template,
         // alopera_gift_received_anonymous, in Arabic and English. Until Meta approved the gift's language here, an
