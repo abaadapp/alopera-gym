@@ -6,6 +6,7 @@ use App\Models\Tenant;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Services\GiftWhatsApp;
 use App\Modules\Messaging\Services\MemberNotifier;
+use App\Modules\Messaging\Services\OfferAnnouncer;
 use App\Modules\Messaging\Services\WhatsAppAutomation;
 use Carbon\CarbonImmutable;
 
@@ -71,6 +72,9 @@ class SendMembershipReminders extends ForEachTenant
         // and only those paid since the gift notice was switched on (GiftWhatsApp::sendPending).
         $gifts = app(GiftWhatsApp::class)->sendPending();
 
-        return "reminders_queued={$sent} gifts_sent={$gifts}";
+        // The offers that start today, to the members who agreed to marketing messages, once each (off until switched on).
+        $offers = app(OfferAnnouncer::class)->announce();
+
+        return "reminders_queued={$sent} gifts_sent={$gifts} offers_queued={$offers}";
     }
 }

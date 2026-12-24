@@ -65,7 +65,12 @@ class PlanController extends Controller
         // held until this one commits, so two saves at once each land whole, the later on top.
         DB::transaction(function () use ($plan, $data) {
             $plan = MembershipPlan::whereKey($plan->id)->lockForUpdate()->firstOrFail();
-            $plan->update(collect($data)->except('program_ids')->all());
+            $plan->fill(collect($data)->except('program_ids')->all());
+            // An offer moved to a first day still to come is a new period: announced again on that day (OfferAnnouncer).
+            if ($plan->isDirty('offer_starts_on') && $plan->offer_starts_on?->gte(MembershipPlan::clubToday())) {
+                $plan->offer_announced_at = null;
+            }
+            $plan->save();
             $plan->programs()->sync($data['program_ids'] ?? []);
         });
 

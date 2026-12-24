@@ -116,9 +116,10 @@ class WhatsAppAutomationTest extends TestCase
         $this->assertSame([], (array) $club->fresh()->setting('whatsapp_automation.off', []));
 
         $page = $this->actingAs($this->staff($club, SystemRoles::MANAGER))->get(route('club.automation.index'))->assertOk()->viewData('page')['props'];
-        $this->assertSame(['member_welcome', 'membership_activated', 'membership_expiring', 'membership_expires_today', 'membership_expired', 'membership_followup', 'membership_renewed', 'payment_received', 'pt_package_activated', 'pt_session_booked', 'pt_session_reminder', 'pt_session_cancelled', 'order_ready', 'gift_received'],
+        $this->assertSame(['member_welcome', 'membership_activated', 'membership_expiring', 'membership_expires_today', 'membership_expired', 'membership_followup', 'membership_renewed', 'payment_received', 'pt_package_activated', 'pt_session_booked', 'pt_session_reminder', 'pt_session_cancelled', 'order_ready', 'offer_started', 'gift_received'],
             collect($page['events'])->pluck('key')->all());
-        // The gift notice (#192) goes to someone who is not a member: off until the owner switches it on; the rest on.
-        $this->assertSame(['gift_received'], collect($page['events'])->where('on', false)->pluck('key')->values()->all());
+        // The gift notice (#192) goes to someone who is not a member, an offer's to everyone who agreed to marketing: off
+        // until the owner switches them on; the rest on.
+        $this->assertSame(['offer_started', 'gift_received'], collect($page['events'])->where('on', false)->pluck('key')->values()->all());
     }
 }

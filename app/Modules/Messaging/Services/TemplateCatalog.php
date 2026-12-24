@@ -171,6 +171,15 @@ final class TemplateCatalog
             // Meta refuses a text ending with a value (MetaTemplates::check): the earlier default did.
             'previous_bodies' => ['اشتقنا لك يا {{1}} في {{2}}. عُد إلى تمارينك وجدد اشتراكك من هنا: {{3}}', "اشتقنا لك يا {{1}} في {{2}}. عُد إلى تمارينك وجدد اشتراكك من هنا: {{3}}\nبانتظارك!"],
         ],
+        // A new offer, announced on its first day to the members who agreed to marketing messages (OfferAnnouncer,
+        // owner's request 2026-12-24).
+        'offer_started' => [
+            'label' => 'إعلان عرض جديد',
+            'category' => 'marketing',
+            'variables' => ['member_name', 'club_name', 'plan_name', 'amount', 'starts_on', 'ends_on', 'offer_link'],
+            'body' => "مرحبًا {{1}}، عرض جديد في {{2}} ✨\n\n{{3}} بسعر {{4}}\nالعرض من {{5}} إلى {{6}} فقط.\n\nاشتركي من هنا: {{7}}\n\nبانتظاركِ!",
+            'refresh_draft' => true,
+        ],
         'membership_frozen' => [
             'label' => 'تأكيد التجميد',
             'category' => 'utility',
