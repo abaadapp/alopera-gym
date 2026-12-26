@@ -117,7 +117,7 @@ class SubscriptionWizardController extends Controller
             ...HealthQuestions::rules(required: $isNew),
         ], [
             'payment_method.required' => 'اختاري طريقة الدفع.',
-            'payment_method.in' => 'اختاري طريقة دفع من المعروضة: النقد في نقطة البيع أو ملف المشتركة.',
+            'payment_method.in' => 'اختاري طريقة دفع من المعروضة.',
         ] + HealthQuestions::messages(), [
             'full_name' => 'الاسم الكامل', 'phone' => 'رقم الهاتف', 'email' => 'البريد الإلكتروني', 'date_of_birth' => 'تاريخ الميلاد',
             'national_id' => 'الرقم المدني', 'membership_plan_id' => 'الباقة', 'starts_on' => 'تاريخ البدء',

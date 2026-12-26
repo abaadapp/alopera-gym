@@ -12,7 +12,7 @@ import { clientKey } from '@/Components/Inventory/parts';
 import { BackLink, Badge, Button, Card, CardHeader, ChoiceCard, ConfirmAction, EmptyState, Field, FlatCards, Input, Modal, Notice, PageHeader, Select, StatCard, StatGrid, Tabs, Textarea, FileInput } from '@/Components/ui';
 import SendInvoiceWhatsApp from '@/Components/Messaging/SendInvoiceWhatsApp';
 import { Dropdown, DropdownItem, DropdownSeparator } from '@/Components/ui/Dropdown';
-import { useCan, useCurrency } from '@/hooks/useShared';
+import { useCan, useCurrency, useTakesCash } from '@/hooks/useShared';
 import { bookingCount, date, money, whatsappUrl, dayCount, isoDate, time, timesCount } from '@/lib/format';
 import { bookingStatus, checkinReason, invoiceStatus, invoiceType, label, memberStatus, membershipKind, membershipStatus, messageStatus, paymentMethod, paymentStatus } from '@/lib/labels';
 import type { Option } from '@/types';
@@ -1016,7 +1016,8 @@ function FinanceTab({ invoices, payments }: Props) {
 
 function RecordPaymentModal({ invoice, onClose }: { invoice: { id: number; number: string; balance: string | null; pending_transfer?: PendingTransfer | null } | null; onClose: () => void }) {
     const currency = useCurrency();
-    const form = useForm({ amount: '', method: 'cash', reference: '', notes: '', proof: null as File | null, client_key: '' });
+    const takesCash = useTakesCash();
+    const form = useForm({ amount: '', method: takesCash ? 'cash' : 'card', reference: '', notes: '', proof: null as File | null, client_key: '' });
     const warning = pendingTransferWarning(invoice?.pending_transfer, form.data.method, currency);
 
     // A new key each time it opens: the same form sent twice records one payment (SubmittedOnce).
@@ -1045,7 +1046,7 @@ function RecordPaymentModal({ invoice, onClose }: { invoice: { id: number; numbe
                 </Field>
                 <Field label="طريقة الدفع" error={form.errors.method}>
                     <Select value={form.data.method} onChange={(e) => form.setData('method', e.target.value)}>
-                        <option value="cash">نقدًا</option>
+                        {takesCash && <option value="cash">نقدًا</option>}
                         <option value="card">بطاقة (جهاز الشبكة)</option>
                         <option value="bank_transfer">تحويل بنكي</option>
                         <option value="other">أخرى</option>

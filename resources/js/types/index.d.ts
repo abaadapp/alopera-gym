@@ -40,6 +40,7 @@ export interface TenantInfo {
     secondary_color: string;
     currency: string;
     phone: string | null;
+    takes_cash: boolean;
 }
 
 export interface BackupAlert {

@@ -186,6 +186,7 @@ class HandleInertiaRequests extends Middleware
             'secondary_color' => $tenant->secondary_color,
             'currency' => $tenant->currency,
             'phone' => $tenant->phone,
+            'takes_cash' => $tenant->takesCash(),
         ];
     }
 

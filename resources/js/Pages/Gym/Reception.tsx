@@ -9,7 +9,7 @@ import ClubLayout from '@/Layouts/ClubLayout';
 import { cn } from '@/lib/cn';
 import { clientKey } from '@/Components/Inventory/parts';
 import { Badge, Button, Card, CardHeader, ChoiceCard, choiceClass, EmptyState, Field, Input, ItemCard, MemberPicker, Modal, Notice, PageHeader, Select, StatCard, StatGrid, type MemberHit } from '@/Components/ui';
-import { useCan, useCurrency } from '@/hooks/useShared';
+import { useCan, useCurrency, useTakesCash } from '@/hooks/useShared';
 import { useLiveReload } from '@/hooks/useLiveReload';
 import { date, money, number, time, whatsappUrl, dayCount } from '@/lib/format';
 import { typesOnGlass } from '@/lib/touch';
@@ -428,7 +428,8 @@ function QuickBookModal({ open, onClose, memberId, sessions }: { open: boolean; 
 
 function QuickPayModal({ invoice, onClose }: { invoice: { id: number; number: string; balance: string | null; pending_transfer: PendingTransfer | null } | null; onClose: () => void }) {
     const currency = useCurrency();
-    const form = useForm({ amount: '', method: 'cash', reference: '', client_key: '' });
+    const takesCash = useTakesCash();
+    const form = useForm({ amount: '', method: takesCash ? 'cash' : 'card', reference: '', client_key: '' });
     const warning = pendingTransferWarning(invoice?.pending_transfer, form.data.method, currency);
 
     // A new key each time it opens: the same form sent twice records one payment (SubmittedOnce).
@@ -457,7 +458,7 @@ function QuickPayModal({ invoice, onClose }: { invoice: { id: number; number: st
                 </Field>
                 <Field label="طريقة الدفع" error={form.errors.method}>
                     <Select value={form.data.method} onChange={(e) => form.setData('method', e.target.value)}>
-                        <option value="cash">نقدًا</option>
+                        {takesCash && <option value="cash">نقدًا</option>}
                         <option value="card">بطاقة (جهاز الشبكة)</option>
                         <option value="bank_transfer">تحويل بنكي (بانتظار تأكيد المالية)</option>
                     </Select>

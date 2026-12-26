@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { router, useForm } from '@inertiajs/react';
 import { Globe, Store } from 'lucide-react';
 import { Badge, Button, Field, Input, Modal, Select, Textarea } from '@/Components/ui';
-import { useCurrency } from '@/hooks/useShared';
+import { useCurrency, useTakesCash } from '@/hooks/useShared';
 import { money } from '@/lib/format';
 
 /** A sale as the list and its page get it (SalesController::row). */
@@ -97,7 +97,8 @@ export function VoidDialog({ sale, onClose }: { sale: Pick<SaleRow, 'id' | 'numb
 /** Hand a website order over: collected now in full when unpaid, then the sale is complete. */
 export function DeliverDialog({ sale, onClose }: { sale: Pick<SaleRow, 'id' | 'number' | 'paid' | 'total'>; onClose: () => void }) {
     const currency = useCurrency();
-    const form = useForm<{ method: '' | 'cash' | 'card'; reference: string }>({ method: sale.paid ? '' : 'cash', reference: '' });
+    const takesCash = useTakesCash();
+    const form = useForm<{ method: '' | 'cash' | 'card'; reference: string }>({ method: sale.paid ? '' : takesCash ? 'cash' : 'card', reference: '' });
     const submit = (e?: FormEvent) => {
         e?.preventDefault();
         form.post(route('club.sales.orders.deliver', sale.id), { preserveScroll: true, onSuccess: onClose });
@@ -115,7 +116,7 @@ export function DeliverDialog({ sale, onClose }: { sale: Pick<SaleRow, 'id' | 'n
                 <form onSubmit={submit} className="space-y-4">
                     <Field label="طريقة التحصيل" error={form.errors.method} required>
                         <Select value={form.data.method} onChange={(e) => form.setData('method', e.target.value as 'cash' | 'card')}>
-                            <option value="cash">نقدًا</option>
+                            {takesCash && <option value="cash">نقدًا</option>}
                             <option value="card">بطاقة (جهاز الشبكة)</option>
                         </Select>
                     </Field>
@@ -132,7 +133,8 @@ export function DeliverDialog({ sale, onClose }: { sale: Pick<SaleRow, 'id' | 'n
 
 /** Cancel a website order: stock back; a paid one is refunded by a credit note (needs sales.refund). */
 export function CancelOrderDialog({ sale, onClose }: { sale: Pick<SaleRow, 'id' | 'number' | 'paid' | 'payment_method'>; onClose: () => void }) {
-    const form = useForm<{ reason: string; refund_method: string }>({ reason: '', refund_method: sale.payment_method === 'cash' ? 'cash' : sale.payment_method === 'paymob' ? 'paymob' : 'other' });
+    const takesCash = useTakesCash();
+    const form = useForm<{ reason: string; refund_method: string }>({ reason: '', refund_method: takesCash && sale.payment_method === 'cash' ? 'cash' : sale.payment_method === 'paymob' ? 'paymob' : 'other' });
     const submit = (e?: FormEvent) => {
         e?.preventDefault();
         form.post(route('club.sales.orders.cancel', sale.id), { preserveScroll: true, onSuccess: onClose });
@@ -153,7 +155,7 @@ export function CancelOrderDialog({ sale, onClose }: { sale: Pick<SaleRow, 'id' 
                 {sale.paid && (
                     <Field label="طريقة رد المبلغ" error={form.errors.refund_method} required>
                         <Select value={form.data.refund_method} onChange={(e) => form.setData('refund_method', e.target.value)}>
-                            <option value="cash">نقدًا من الصندوق</option>
+                            {takesCash && <option value="cash">نقدًا من الصندوق</option>}
                             <option value="card">بطاقة (جهاز الشبكة)</option>
                             <option value="bank_transfer">تحويل بنكي</option>
                             {sale.payment_method === 'paymob' && <option value="paymob">عبر Paymob (يُؤكَّد بعد تنفيذه في Paymob)</option>}

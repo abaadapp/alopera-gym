@@ -9,6 +9,7 @@ import { cn } from '@/lib/cn';
 import { money } from '@/lib/format';
 import { useCarryOver } from '@/lib/carry-over';
 import { useT } from '@/lib/i18n';
+import { useTakesCash } from '@/hooks/useShared';
 import { PageHero } from './Plans';
 import { ProductImage, type ShopProduct } from './Shop';
 
@@ -32,6 +33,7 @@ const METHOD = {
 export default function ShopCart({ site, seo, products, methods, branches, pickupNote, windowMinutes, prefill, currency }: Props) {
     const cart = useCart();
     const t = useT();
+    const takesCash = useTakesCash();
     const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
     // Add-ons no longer offered drop out of a line (describe); the server prices what is sent again.
     const lines = cart.lines.flatMap((l) => {
@@ -149,7 +151,8 @@ export default function ShopCart({ site, seo, products, methods, branches, picku
                                     <div className="space-y-2">
                                         <p className="label">{t('طريقة الدفع')}</p>
                                         {methods.map((m) => {
-                                            const { label, hint, icon: Icon } = METHOD[m];
+                                            const { label, icon: Icon } = METHOD[m];
+                                            const hint = m === 'pickup' && !takesCash ? 'ادفع بالبطاقة عند استلام الطلب من النادي.' : METHOD[m].hint;
                                             return (
                                                 <button key={m} type="button" onClick={() => form.setData('payment_method', m)} className={cn('flex w-full items-start gap-3 rounded-2xl border p-3 text-start transition', form.data.payment_method === m ? 'border-brand bg-brand-50' : 'border-line')}>
                                                     <Icon className="mt-0.5 size-5 shrink-0 text-brand" />

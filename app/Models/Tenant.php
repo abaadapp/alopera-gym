@@ -23,6 +23,8 @@ class Tenant extends Model
 
     /** Club business rules. Stored overrides are merged on top of these. */
     public const DEFAULT_SETTINGS = [
+        // Off: the club takes and gives back no cash (the finance settings); «نقدًا» is offered nowhere and refused.
+        'takes_cash' => true,
         'booking_window_days' => 14,
         'booking_cancel_cutoff_hours' => 3,
         'checkin_class_window_minutes' => 60,
@@ -86,6 +88,22 @@ class Tenant extends Model
     public function logoUrl(): string
     {
         return OfficialLogo::url($this);
+    }
+
+    public function takesCash(): bool
+    {
+        return (bool) $this->setting('takes_cash');
+    }
+
+    /**
+     * Payment methods as this club may use them: without cash when it takes none.
+     *
+     * @param  list<string>  $methods
+     * @return list<string>
+     */
+    public function paymentMethods(array $methods): array
+    {
+        return $this->takesCash() ? $methods : array_values(array_diff($methods, ['cash']));
     }
 
     /** Registered for VAT: only then is a VAT number printed and a rate charged. */

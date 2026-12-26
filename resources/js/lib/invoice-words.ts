@@ -6,14 +6,14 @@ type PaidWith = { id: number; kind: string; status: string; method: string; gate
 
 /**
  * The refund method a credit note's refund starts on: the way the invoice was last paid, when money can go back that way
- * (Paymob only for a payment made through it), else cash. Whoever refunds can still choose another.
+ * (Paymob only for a payment made through it), else cash, or the first choice where the club takes none. Whoever refunds can still choose another.
  */
 export function defaultRefundMethod(payments: PaidWith[], choices: string[]): string {
     const paid = payments.filter((p) => p.kind === 'payment' && p.status === 'completed' && !p.from_credit);
     const last = paid.reduce<PaidWith | undefined>((a, p) => (!a || p.id > a.id ? p : a), undefined);
     const method = last ? (last.gateway ? 'paymob' : last.method) : 'cash';
 
-    return choices.includes(method) ? method : 'cash';
+    return choices.includes(method) ? method : choices.includes('cash') ? 'cash' : (choices[0] ?? 'cash');
 }
 
 /** What a paid invoice brings to life, by its lines' kinds (InvoiceController::categoriesOf): null when nothing. */

@@ -11,7 +11,7 @@ import { clientKey as newKey } from '@/Components/Inventory/parts';
 import { Stepper } from '@/Components/Products/parts';
 import PrintStatus from '@/Components/Printing/PrintStatus';
 import usePrint, { type PrintJob } from '@/hooks/usePrint';
-import { useCan, useCurrency } from '@/hooks/useShared';
+import { useCan, useCurrency, useTakesCash } from '@/hooks/useShared';
 import { claimAutoPrint } from '@/lib/printing/print-log';
 import { abandonAutoPrint, commitAutoPrint, insideApp, prepareAutoPrint } from '@/lib/printing/printer-service';
 import type { PrinterLike } from '@/lib/printing/types';
@@ -553,7 +553,8 @@ function PaymentDialog({ total, cart, member, guest, discount, basketKey, device
 }) {
     const currency = useCurrency();
     const m = (v: string | number) => money(v, currency);
-    const [method, setMethod] = useState<Method | null>(null);
+    const takesCash = useTakesCash();
+    const [method, setMethod] = useState<Method | null>(takesCash ? null : 'card');
     const [given, setGiven] = useState('');
     const [cardRef, setCardRef] = useState('');
     const [error, setError] = useState<string | null>(null);
@@ -561,7 +562,7 @@ function PaymentDialog({ total, cart, member, guest, discount, basketKey, device
     const [preview, setPreview] = useState<string | null>(null);
     // A membership or a training package is sold only paid (owner's decision, 2026-11-25), and products are paid on the
     // spot: the counter takes cash or a card. Paying from afar is a payment link from the member's file.
-    const methods = useMemo(() => ([['cash', 'نقدًا', Banknote], ['card', 'بطاقة', CreditCard]] as const), []);
+    const methods = useMemo(() => ([['cash', 'نقدًا', Banknote], ['card', 'بطاقة', CreditCard]] as const).filter(([k]) => takesCash || k !== 'cash'), [takesCash]);
     const change = method === 'cash' && given !== '' ? Math.round((Number(given) - total) * 1000) / 1000 : null;
     const quick = Array.from(new Set([total, Math.ceil(total), Math.ceil(total / 5) * 5, Math.ceil(total / 10) * 10, Math.ceil(total / 20) * 20])).filter((v) => v >= total).slice(0, 4);
 
