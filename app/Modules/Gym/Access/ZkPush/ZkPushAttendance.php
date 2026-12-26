@@ -94,7 +94,8 @@ final class ZkPushAttendance
             if (! $device->acceptsStaff()) {
                 return ['outcome' => 'not_for_staff', 'holder_type' => $type, 'holder_id' => $holder->id];
             }
-            if (! in_array($verify, DevicePunch::ATTENDANCE_VERIFY, true)) {
+            // The owner keeps no hours: however she is read, the door only lets her through (owner's decision, 2026-12-26).
+            if (! in_array($verify, DevicePunch::ATTENDANCE_VERIFY, true) || ($holder instanceof User && $holder->isOwner())) {
                 return ['outcome' => 'staff_door', 'holder_type' => $type, 'holder_id' => $holder->id];
             }
             $punch = $this->access->staffPunch($holder, $device, $method, $at);

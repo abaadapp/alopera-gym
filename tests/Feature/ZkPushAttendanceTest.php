@@ -165,6 +165,21 @@ class ZkPushAttendanceTest extends TestCase
         });
     }
 
+    public function test_the_owner_passes_the_door_and_is_in_neither_log(): void
+    {
+        $club = $this->muscatClub();
+        $this->pushDevice($club);
+        $this->link($club, 'user', $this->owner($club)->id, '100');
+        $this->travel(2)->hours();
+
+        $this->send($this->line('100', '2026-12-05 10:00:00', 1)."\n".$this->line('100', '2026-12-05 10:30:00', 15)."\n")->assertOk();
+
+        $this->asTenant($club, function () {
+            $this->assertSame(['staff_door', 'staff_door'], DevicePunch::orderBy('id')->pluck('outcome')->all());
+            $this->assertSame([0, 0], [CheckIn::count(), StaffAttendance::count()]);
+        });
+    }
+
     public function test_staff_on_a_members_only_device_is_kept_but_not_punched(): void
     {
         $club = $this->muscatClub();
