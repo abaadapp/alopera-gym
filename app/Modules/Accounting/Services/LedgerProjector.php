@@ -42,7 +42,7 @@ use Throwable;
 final class LedgerProjector
 {
     /** The revenue account of an editor invoice's line, by what it sells (the rest: other revenue). */
-    private const LINE_REVENUE = [
+    public const LINE_REVENUE = [
         'membership' => 'revenue_membership',
         'pt_subscription' => 'revenue_pt',
         'product' => 'revenue_pos',

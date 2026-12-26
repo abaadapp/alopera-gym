@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Services\FinanceReports;
+use App\Modules\Accounting\Services\RevenueSources;
 use App\Modules\Finance\Models\Invoice;
 use App\Modules\Payroll\Models\PayrollItem;
 use App\Modules\Payroll\Models\PayrollRun;
@@ -38,6 +39,30 @@ class FinanceController extends Controller
             ],
             'unpaidSalaries' => Money::normalize(PayrollItem::whereNull('paid_at')->whereHas('run', fn ($q) => $q->where('status', PayrollRun::APPROVED))->sum('net')),
             'recent' => JournalEntry::with('lines.account:id,name,kind')->latest('entry_date')->latest('id')->limit(8)->get()->map(fn (JournalEntry $e) => $this->entryRow($e)),
+            'period' => $period->toArray(),
+        ]);
+    }
+
+    /** «الإيرادات»: every revenue of the period and where it came from; the total is the summary's. */
+    public function revenue(Request $request, RevenueSources $sources): Response
+    {
+        $period = Period::fromRequest($request, 'month');
+        $paidBy = $request->string('paid_by')->toString();
+        $filters = [
+            'account_id' => $request->integer('account_id') ?: null,
+            'paid_by' => isset(RevenueSources::PAID_BY[$paidBy]) ? $paidBy : null,
+            'q' => $request->string('q')->trim()->toString() ?: null,
+        ];
+
+        return Inertia::render('Finance/Revenue', [
+            'rows' => $sources->rows($period, $filters),
+            'total' => $sources->total($period),
+            'filteredTotal' => array_filter($filters) ? $sources->total($period, $filters) : null,
+            'types' => $sources->byType($period),
+            'payments' => $sources->byPayment($period),
+            // Sold and not used yet: owed, not revenue. Named here because their money is already in the accounts.
+            'giftsOwed' => $this->reports->balanceIn('gift_liability'),
+            'filters' => $filters,
             'period' => $period->toArray(),
         ]);
     }

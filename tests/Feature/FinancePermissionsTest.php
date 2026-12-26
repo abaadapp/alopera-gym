@@ -79,7 +79,7 @@ class FinancePermissionsTest extends TestCase
         $run = $this->asTenant($club, fn () => PayrollRun::sole());
         $item = $this->asTenant($club, fn () => $run->items()->sole());
 
-        foreach (['club.finance.summary', 'club.finance.banks', 'club.finance.journal', 'club.finance.accounts', 'club.finance.periods', 'club.settings.finance', 'club.expenses.index', 'club.dues', 'club.cash-shifts.index', 'club.payroll.index', 'club.payroll.payouts', 'club.audit.index'] as $name) {
+        foreach (['club.finance.summary', 'club.finance.revenue', 'club.finance.banks', 'club.finance.journal', 'club.finance.accounts', 'club.finance.periods', 'club.settings.finance', 'club.expenses.index', 'club.dues', 'club.cash-shifts.index', 'club.payroll.index', 'club.payroll.payouts', 'club.audit.index'] as $name) {
             $this->actingAs($owner)->get(route($name))->assertOk();
         }
         foreach (['finance', 'statements', 'movement', 'tax', 'adjustments', 'cash-shifts', 'payroll', 'payouts'] as $report) {
@@ -108,7 +108,7 @@ class FinancePermissionsTest extends TestCase
         $cash = $this->asTenant($club, fn () => app(ChartOfAccounts::class)->account('cash'));
 
         // Sees the club's money, the drawer's shifts and the salaries, reports and files included.
-        foreach (['club.finance.summary', 'club.finance.banks', 'club.finance.journal', 'club.finance.accounts', 'club.finance.periods', 'club.expenses.index', 'club.dues', 'club.payments.index', 'club.invoices.index', 'club.cash-shifts.index', 'club.employees.index'] as $name) {
+        foreach (['club.finance.summary', 'club.finance.revenue', 'club.finance.banks', 'club.finance.journal', 'club.finance.accounts', 'club.finance.periods', 'club.expenses.index', 'club.dues', 'club.payments.index', 'club.invoices.index', 'club.cash-shifts.index', 'club.employees.index'] as $name) {
             $this->actingAs($finance)->get(route($name))->assertOk();
         }
         foreach (['finance', 'statements', 'movement', 'dues', 'tax', 'adjustments', 'cash-shifts', 'payroll', 'payouts'] as $report) {
@@ -228,7 +228,7 @@ class FinancePermissionsTest extends TestCase
         $this->withoutMiddleware(ThrottleRequests::class);
         $club = $this->club();
         $khoud = $this->asTenant($club, fn () => Branch::create(['name' => 'فرع الخوض', 'is_active' => true]));
-        $books = ['club.finance.summary', 'club.finance.banks', 'club.finance.journal', 'club.finance.accounts', 'club.finance.periods'];
+        $books = ['club.finance.summary', 'club.finance.revenue', 'club.finance.banks', 'club.finance.journal', 'club.finance.accounts', 'club.finance.periods'];
 
         // A manager tied to Al Khoud: their branch's figures in the reports, not the club's books, banks or runs.
         $branchManager = $this->staff($club, 'manager', ['branch_id' => $khoud->id]);
