@@ -64,6 +64,8 @@ final class TenantTables
         'gym_document_types', 'gym_documents', 'gym_document_renewals', 'gym_document_alerts',
         // The fixed assets register (2026-12-11): after the branches, suppliers and users an asset names.
         'fixed_assets', 'fixed_asset_maintenances', 'fixed_asset_alerts',
+        // The machines and what the bank paid in for each (2026-12-26).
+        'revenue_devices', 'revenue_device_deposits',
     ];
 
     /** Tenant-related tables deliberately left out, with the reason. */

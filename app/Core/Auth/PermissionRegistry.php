@@ -80,6 +80,8 @@ final class PermissionRegistry
             'cash_shifts.own' => 'فتح ورديتها في الصندوق وإقفالها ورؤية ملخصها',
             'expenses.manage' => 'المصروفات',
             'dues.view' => 'المستحقات والمتأخرات',
+            'revenue_devices.check' => 'مطابقة مبالغ الأجهزة',
+            'revenue_devices.manage' => 'رفع كشف البنك وإدارة الأجهزة وإيراداتها',
             'assets.view' => 'عرض الأصول الثابتة',
             'assets.manage' => 'إدارة الأصول الثابتة وصيانتها',
         ]],
@@ -194,6 +196,7 @@ final class PermissionRegistry
         'payroll.reports' => 'payroll.salaries',
         // Managing the fixed assets is done on their page.
         'assets.manage' => 'assets.view',
+        'revenue_devices.manage' => 'revenue_devices.check',
     ];
 
     /** Permission groups that belong to an optional module (config gym.modules.<module>). */
@@ -207,6 +210,7 @@ final class PermissionRegistry
         'payroll.salaries', 'payroll.compensation', 'payroll.prepare', 'payroll.edit', 'payroll.approve', 'payroll.pay', 'payroll.reports',
         'accounting.manage', 'accounting.close', 'accounting.reopen', 'accounting.all_branches',
         'invoices.void', 'invoices.credit', 'payments.refund', 'payments.cancel', 'payments.review', 'sales.refund',
+        'revenue_devices.manage',
         'inventory.adjust', 'inventory.approve', 'purchases.manage', 'purchases.approve', 'purchases.pay',
         'members.export', 'reports.export',
         'users.manage', 'roles.manage', 'employees.access', 'branches.manage', 'integrations.manage', 'backups.manage',
@@ -261,6 +265,8 @@ final class PermissionRegistry
         'cash_shifts.own' => 'لمن تمسك درج النقد: تفتح ورديتها على صندوق بالنقد المعدود، وترى ملخصها، وتقفلها بالعدّ. لا ترى ورديات غيرها ولا تقفلها ولا تنقل النقد إلى البنك أو الخزنة.',
         'expenses.manage' => 'يسجّل المصروفات ويعدّلها ويرفق إيصالاتها.',
         'dues.view' => 'يرى المبالغ المستحقة على المشتركين والمتأخرة منها.',
+        'revenue_devices.check' => 'يرى المبالغ التي نزلت من كل جهاز (الفيزا والثلاجة وغيرهما) ويؤكد صحتها أو يسجّل فرقًا، دون رصيد الحساب ولا بقية حركاته.',
+        'revenue_devices.manage' => 'يرفع كشف البنك، ويضيف الأجهزة، ويرى المبالغ غير المعروفة ومجموع كل جهاز، ويتراجع عن تأكيد.',
         'assets.view' => 'يرى سجل الأصول الثابتة: الأجهزة والأثاث وتكلفتها وضمانها وسجل صيانتها.',
         'assets.manage' => 'يضيف الأصول ويعدّلها ويستبعدها ويسجّل صيانتها، وتصله تنبيهات انتهاء الضمان واستحقاق الصيانة.',
         'accounting.view' => 'يرى الملخص المالي والحسابات والقيود والتقارير المالية.',

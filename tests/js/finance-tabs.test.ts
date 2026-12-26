@@ -12,3 +12,10 @@ describe('the finance tabs (owner, 2026-12-26)', () => {
         expect(tabs.filter((t) => t.includes('الصندوق'))).toEqual([]);
     });
 });
+
+describe('the menu (owner, 2026-12-26)', () => {
+    it('puts «الأجهزة» right under the stock', () => {
+        const labels = NAV.flatMap((g) => g.sections).map((s) => s.label);
+        expect(labels[labels.indexOf('المخزون') + 1]).toBe('الأجهزة');
+    });
+});

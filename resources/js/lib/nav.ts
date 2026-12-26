@@ -1,6 +1,6 @@
 import { usePage } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
-import { Apple, BarChart3, Blocks, Boxes, Briefcase, CalendarCheck, CalendarDays, ClipboardList, Clock, DoorOpen, Dumbbell, FolderOpen, Globe, LayoutGrid, MessageCircle, Package, ScanLine, Settings, ShoppingBag, StickyNote, Store, Ticket, UserRound, Users, Wallet } from 'lucide-react';
+import { Apple, BarChart3, Blocks, Boxes, Briefcase, CalendarCheck, CalendarDays, ClipboardList, Clock, DoorOpen, Dumbbell, FolderOpen, Globe, LayoutGrid, MessageCircle, MonitorSmartphone, Package, ScanLine, Settings, ShoppingBag, StickyNote, Store, Ticket, UserRound, Users, Wallet } from 'lucide-react';
 import { useCan, useShared } from '@/hooks/useShared';
 
 /**
@@ -198,6 +198,16 @@ export const NAV: NavGroup[] = [
                     { label: 'نقل المخزون بين الفروع', route: 'club.inventory.transfers', permission: 'inventory.view', match: 'club.inventory.transfers.*', multiBranch: true },
                     { label: 'طلبات تزويد الفروع', route: 'club.inventory.supply', permission: 'inventory.view', match: 'club.inventory.supply.*', multiBranch: true },
                 ],
+            },
+        ],
+    },
+    {
+        sections: [
+            {
+                // The card terminal, the fridge, the coffee machine: what the bank paid in for each (2026-12-26).
+                label: 'الأجهزة',
+                icon: MonitorSmartphone,
+                tabs: [{ label: 'الأجهزة', route: 'club.revenue-devices.index', permission: 'revenue_devices.check' }],
             },
         ],
     },
