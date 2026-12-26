@@ -154,6 +154,7 @@ final class PaperLabels
         'تحويل بنكي' => 'Bank transfer',
         'دفع إلكتروني' => 'Online payment',
         PaperTypes::PAYMENT_NOTE => 'Pay at the club reception in cash or by card, or by bank transfer quoting the invoice number.',
+        PaperTypes::PAYMENT_NOTE_NO_CASH => 'Pay at the club reception by card, or by bank transfer quoting the invoice number.',
     ];
 
     public static function en(string $arabic): string

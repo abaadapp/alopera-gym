@@ -1,6 +1,6 @@
 import { Banknote, CreditCard, Landmark, Link2 } from 'lucide-react';
 import { ChoiceCard, Field, Input } from '@/Components/ui';
-import { useCan } from '@/hooks/useShared';
+import { useCan, useTakesCash } from '@/hooks/useShared';
 
 export type SaleMethod = 'cash' | 'card' | 'bank_transfer' | 'link';
 
@@ -23,10 +23,11 @@ export default function PaymentPicker({ method, reference, onMethod, onReference
     link?: { label: string; hint: string; first?: boolean };
 }) {
     const can = useCan();
+    const takesCash = useTakesCash();
     const linkOption = { key: 'link' as const, label: link?.label ?? 'رابط دفع للمشتركة', hint: link?.hint ?? 'تدفع من هاتفها، ويُفعَّل بعد الدفع.', icon: Link2 };
     const options: { key: SaleMethod; label: string; hint: string; icon: typeof Banknote }[] = [
         ...(allowLink && link?.first ? [linkOption] : []),
-        ...(allowCash ? [{ key: 'cash' as const, label: 'نقدًا', hint: 'يُسجَّل في درج الصندوق.', icon: Banknote }] : []),
+        ...(allowCash && takesCash ? [{ key: 'cash' as const, label: 'نقدًا', hint: 'يُسجَّل في درج الصندوق.', icon: Banknote }] : []),
         { key: 'card', label: 'بطاقة (الشبكة)', hint: 'بعد نجاح الدفع على جهاز الشبكة.', icon: CreditCard },
         ...(can('payments.confirm') ? [{ key: 'bank_transfer' as const, label: 'تحويل بنكي', hint: 'بعد رؤية المبلغ في الحساب.', icon: Landmark }] : []),
         ...(allowLink && !link?.first ? [linkOption] : []),

@@ -7,7 +7,7 @@ import PaperPanel, { DocumentMeta, LtrDates, PaperAside, type PaperData } from '
 import { clientKey } from '@/Components/Inventory/parts';
 import { SALE_KIND_LABELS } from '@/lib/labels';
 import { Badge, Button, Card, ChoiceCard, ConfirmAction, Field, Input, Modal, Notice, PageHeader, Select, Textarea, BackLink, FileInput } from '@/Components/ui';
-import { useCan, useCurrency } from '@/hooks/useShared';
+import { useCan, useCurrency, useTakesCash } from '@/hooks/useShared';
 import { cn } from '@/lib/cn';
 import { date, dayCount, money } from '@/lib/format';
 import { invoiceStatus, invoiceType, label, paymentMethod, paymentStatus, refundStatus } from '@/lib/labels';
@@ -486,16 +486,17 @@ const methods = [
 const METHOD_KINDS: Record<string, string[]> = { cash: ['cash'], bank_transfer: ['bank'], card: ['card', 'bank'], other: ['cash', 'bank'] };
 
 function RecordPaymentModal({ open, onClose, invoice, currency, accounts }: { open: boolean; onClose: () => void; invoice: Invoice; currency: string; accounts: MoneyAccount[] }) {
+    const takesCash = useTakesCash();
     const form = useForm<{ amount: string; method: string; reference: string; notes: string; proof: File | null; client_key: string; account_id: string }>({
         amount: invoice.balance,
-        method: 'cash',
+        method: takesCash ? 'cash' : 'card',
         reference: '',
         notes: '',
         proof: null,
         client_key: '',
         account_id: '',
     });
-    const suiting = accounts.filter((a) => METHOD_KINDS[form.data.method]?.includes(a.kind));
+    const suiting = accounts.filter((a) => METHOD_KINDS[form.data.method]?.includes(a.kind) && (takesCash || a.kind !== 'cash'));
     const warning = pendingTransferWarning(invoice.pending_transfer, form.data.method, currency);
 
     // The balance shrinks after each payment; reopening the modal must offer what is left now.
@@ -534,7 +535,7 @@ function RecordPaymentModal({ open, onClose, invoice, currency, accounts }: { op
                     المتبقي على الفاتورة: <span className="font-semibold num">{money(invoice.balance, currency)}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                    {methods.map(({ key, label: text, icon: Icon }) => (
+                    {methods.filter((x) => takesCash || x.key !== 'cash').map(({ key, label: text, icon: Icon }) => (
                         <ChoiceCard key={key} selected={form.data.method === key} onClick={() => form.setData((d) => ({ ...d, method: key, account_id: '' }))} className="flex items-center gap-2 py-2.5 text-sm">
                             <Icon className="size-4" /> {text}
                         </ChoiceCard>
@@ -590,7 +591,7 @@ const refundMethods = [
 ];
 
 /** The refund methods offered: Paymob only when the invoice was paid through it. */
-const refundChoices = (gateway: boolean) => (gateway ? [...refundMethods, { key: 'paymob', label: 'إلكتروني (Paymob)' }] : refundMethods);
+const refundChoices = (gateway: boolean, takesCash: boolean) => [...refundMethods.filter((m) => takesCash || m.key !== 'cash'), ...(gateway ? [{ key: 'paymob', label: 'إلكتروني (Paymob)' }] : [])];
 
 /** A bank transfer out or a refund through Paymob is recorded as waiting until finance confirms it was made. */
 function RefundWaits({ method }: { method: string }) {
@@ -606,7 +607,8 @@ function RefundWaits({ method }: { method: string }) {
 function CreditNoteModal({ open, onClose, invoice, currency, canRefund, gateway }: { open: boolean; onClose: () => void; invoice: Invoice; currency: string; canRefund: boolean; gateway: boolean }) {
     const paid = Number(invoice.paid_total) > 0;
     // The way it was paid, when money can go back that way (QA FIN-06); cash otherwise. Taken again each time it opens.
-    const refundDefault = defaultRefundMethod(invoice.payments, refundChoices(gateway).map((c) => c.key));
+    const takesCash = useTakesCash();
+    const refundDefault = defaultRefundMethod(invoice.payments, refundChoices(gateway, takesCash).map((c) => c.key));
     const form = useForm({ amount: '', reason: '', refund_now: paid && canRefund, method: refundDefault, reference: '' });
     useEffect(() => {
         if (open) form.setData('method', refundDefault);
@@ -666,7 +668,7 @@ function CreditNoteModal({ open, onClose, invoice, currency, canRefund, gateway 
                             <>
                                 <Field label="طريقة الرد" error={form.errors.method}>
                                     <Select value={form.data.method} onChange={(e) => form.setData('method', e.target.value)}>
-                                        {refundChoices(gateway).map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
+                                        {refundChoices(gateway, takesCash).map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
                                     </Select>
                                 </Field>
                                 <RefundWaits method={form.data.method} />
@@ -685,7 +687,8 @@ function CreditNoteModal({ open, onClose, invoice, currency, canRefund, gateway 
 }
 
 function CreditRefundModal({ note, invoice, onClose, currency, gateway }: { note: CreditNoteRow | null; invoice: Invoice; onClose: () => void; currency: string; gateway: boolean }) {
-    const refundDefault = defaultRefundMethod(invoice.payments, refundChoices(gateway).map((c) => c.key));
+    const takesCash = useTakesCash();
+    const refundDefault = defaultRefundMethod(invoice.payments, refundChoices(gateway, takesCash).map((c) => c.key));
     const form = useForm({ amount: '', method: refundDefault, reference: '' });
     const key = useRef(clientKey());
     const available = note ? Math.min(Number(note.refundable), Number(invoice.refund_due)).toFixed(3) : '0';
@@ -731,7 +734,7 @@ function CreditRefundModal({ note, invoice, onClose, currency, gateway }: { note
                     </Field>
                     <Field label="طريقة الرد" error={form.errors.method}>
                         <Select value={form.data.method} onChange={(e) => form.setData('method', e.target.value)}>
-                            {refundChoices(gateway).map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
+                            {refundChoices(gateway, takesCash).map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
                         </Select>
                     </Field>
                     <RefundWaits method={form.data.method} />
@@ -781,7 +784,8 @@ function CreditApplyModal({ payment, targets, onClose, currency }: { payment: Pa
 /** Pay a customer's credit back: at the desk at once, by bank transfer or Paymob once confirmed made. */
 function CreditPayBackModal({ payment, onClose, currency }: { payment: PaymentRow; onClose: () => void; currency: string }) {
     const key = useRef(clientKey());
-    const form = useForm({ amount: payment.credit_left ?? '', method: payment.gateway ? 'paymob' : 'cash', reference: '', reason: '' });
+    const takesCash = useTakesCash();
+    const form = useForm({ amount: payment.credit_left ?? '', method: payment.gateway ? 'paymob' : takesCash ? 'cash' : 'bank_transfer', reference: '', reason: '' });
     const submit = (e: FormEvent) => {
         e.preventDefault();
         form.transform((x) => ({ ...x, client_key: key.current }));
@@ -798,7 +802,7 @@ function CreditPayBackModal({ payment, onClose, currency }: { payment: PaymentRo
                 </Field>
                 <Field label="طريقة الرد" error={form.errors.method}>
                     <Select value={form.data.method} onChange={(e) => form.setData('method', e.target.value)}>
-                        {refundChoices(payment.gateway).map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
+                        {refundChoices(payment.gateway, takesCash).map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
                     </Select>
                 </Field>
                 <RefundWaits method={form.data.method} />

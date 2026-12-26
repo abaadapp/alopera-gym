@@ -579,7 +579,7 @@ class InvoiceController extends Controller
             // welcome not turned off in its automation).
             'whatsapp' => ['on' => app(WhatsAppService::class)->enabled(), 'welcome' => WhatsAppAutomation::on($tenant, 'member_welcome')],
             'terms' => self::TERMS,
-            'methods' => $user->can('payments.record') ? ManualInvoices::METHODS : ['credit'],
+            'methods' => $user->can('payments.record') ? $user->tenant->paymentMethods(ManualInvoices::METHODS) : ['credit'],
             'may' => ['issue' => $user->can('invoices.manage'), 'pay' => $user->can('payments.record'), 'design' => $user->can('papers.manage'),
                 // A new customer sold a plan or a package is registered as a member on issue: by whoever may register them.
                 'register' => $user->can('members.manage'),

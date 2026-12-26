@@ -27,6 +27,7 @@ class FinanceSettingsController extends Controller
             'receipt' => $current('receipt', ChartOfAccounts::RECEIPT_DEFAULTS),
             'spending' => $current('spending', ChartOfAccounts::SPENDING_DEFAULTS),
             'accounts' => Account::money()->postable()->orderBy('code')->get(['id', 'code', 'name', 'kind']),
+            'takesCash' => $tenants->require()->takesCash(),
             'vatRate' => $tenants->require()->setting('vat_rate', 0),
         ]);
     }
@@ -38,6 +39,7 @@ class FinanceSettingsController extends Controller
             'receipt.*' => ['nullable', 'integer'],
             'spending' => ['required', 'array'],
             'spending.*' => ['nullable', 'integer'],
+            'takes_cash' => ['sometimes', 'boolean'],
         ]);
         $money = Account::money()->postable()->get()->keyBy('id');
         $clean = fn (array $map, array $methods, bool $paying) => collect($map)->only($methods)
@@ -53,8 +55,10 @@ class FinanceSettingsController extends Controller
             'receipt' => $clean($data['receipt'], array_keys(ChartOfAccounts::RECEIPT_DEFAULTS), false),
             'spending' => $clean($data['spending'], array_keys(ChartOfAccounts::SPENDING_DEFAULTS), true),
         ];
+        $tookCash = $tenant->takesCash();
+        $settings['takes_cash'] = (bool) ($data['takes_cash'] ?? $tookCash);
         $tenant->forceFill(['settings' => $settings])->save();
-        app(AuditLogger::class)->logChanges('settings.finance_updated', $tenant, $before, $named($settings['finance']));
+        app(AuditLogger::class)->logChanges('settings.finance_updated', $tenant, $before + ['takes_cash' => $tookCash], $named($settings['finance']) + ['takes_cash' => $settings['takes_cash']]);
 
         return back()->with('success', 'حُفظت الإعدادات المالية. تُطبَّق على العمليات الجديدة.');
     }

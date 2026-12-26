@@ -4,7 +4,7 @@ import { CheckCircle2, CreditCard, FileText, Lock, Store, XCircle } from 'lucide
 import SiteLayout, { type SiteInfo } from '@/Layouts/SiteLayout';
 import { phrase } from '@/Components/Site/ui';
 import { Button } from '@/Components/ui';
-import { useCurrency } from '@/hooks/useShared';
+import { useCurrency, useTakesCash } from '@/hooks/useShared';
 import { date, money } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 
@@ -43,6 +43,7 @@ export function InvoiceTotals({ invoice, currency }: { invoice: PublicInvoice; c
 /** `start_url`: where the pay button posts — a payment link's own address (v2), or the invoice's. */
 export default function Pay({ site, seo, invoice, token, start_url, onlinePayments, closed = null }: { site: SiteInfo; seo: { title: string }; invoice: PublicInvoice; token: string; start_url?: string; onlinePayments: boolean; closed?: string | null }) {
     const currency = useCurrency();
+    const takesCash = useTakesCash();
     const t = useT();
     const [busy, setBusy] = useState(false);
     const open = ['issued', 'partially_paid'].includes(invoice.status) && Number(invoice.balance) > 0;
@@ -97,7 +98,7 @@ export default function Pay({ site, seo, invoice, token, start_url, onlinePaymen
                             )}
                             {open && !closed && !onlinePayments && (
                                 <p className="flex items-start gap-3 rounded-2xl bg-amber-50 p-4 text-sm text-amber-800">
-                                    <Store className="mt-0.5 size-5 shrink-0" /> {t('الدفع الإلكتروني غير متاح حاليًا. يمكنك السداد في استقبال النادي نقدًا أو بالبطاقة أو بالتحويل البنكي.')}
+                                    <Store className="mt-0.5 size-5 shrink-0" /> {t(takesCash ? 'الدفع الإلكتروني غير متاح حاليًا. يمكنك السداد في استقبال النادي نقدًا أو بالبطاقة أو بالتحويل البنكي.' : 'الدفع الإلكتروني غير متاح حاليًا. يمكنك السداد في استقبال النادي بالبطاقة أو بالتحويل البنكي.')}
                                 </p>
                             )}
                         </div>

@@ -8,6 +8,7 @@ use App\Core\Notifications\StaffNotifier;
 use App\Core\Support\BusinessRuleException;
 use App\Core\Support\Money;
 use App\Core\Support\NumberSequence;
+use App\Core\Tenancy\TenantContext;
 use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Services\AccountFunds;
 use App\Modules\Accounting\Services\AccountingPeriods;
@@ -601,11 +602,18 @@ final class PaymentService
     private function accountFor(string $method, ?int $chosen): Account
     {
         $chart = app(ChartOfAccounts::class);
+        $takesCash = app(TenantContext::class)->require()->takesCash();
+        if ($method === 'cash' && ! $takesCash) {
+            throw new BusinessRuleException('payment.no_cash', 'النادي لا يتعامل بالنقد. اختر طريقة دفع أخرى.', 'method');
+        }
         if ($chosen === null) {
-            return $chart->moneyFor($method);
+            $account = $chart->moneyFor($method);
+
+            // «أخرى» lands in the cash box by default: in a club without one, in the bank.
+            return ! $takesCash && $account->kind === 'cash' ? $chart->account('bank') : $account;
         }
         $account = Account::money()->postable()->find($chosen);
-        if (! $account || ! in_array($account->kind, Payment::METHOD_ACCOUNT_KINDS[$method] ?? [], true)) {
+        if (! $account || (! $takesCash && $account->kind === 'cash') || ! in_array($account->kind, Payment::METHOD_ACCOUNT_KINDS[$method] ?? [], true)) {
             throw new BusinessRuleException('payment.account', 'الحساب المختار لا يناسب طريقة الدفع.', 'account_id');
         }
 

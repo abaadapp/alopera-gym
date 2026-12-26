@@ -150,6 +150,15 @@ final class PaperTypes
     /** The invoice's payment instructions until the club writes its own (printed in English on an English invoice). */
     public const PAYMENT_NOTE = 'يُدفع المبلغ في استقبال النادي نقدًا أو بالبطاقة، أو بالتحويل البنكي مع ذكر رقم الفاتورة.';
 
+    /** The same, printed in its place while the club takes no cash. */
+    public const PAYMENT_NOTE_NO_CASH = 'يُدفع المبلغ في استقبال النادي بالبطاقة، أو بالتحويل البنكي مع ذكر رقم الفاتورة.';
+
+    /** The payment note as this club prints it: its own words as written, the default without cash when it takes none. */
+    public static function paymentNote(?string $note, bool $takesCash): string
+    {
+        return ! $takesCash && $note === self::PAYMENT_NOTE ? self::PAYMENT_NOTE_NO_CASH : (string) $note;
+    }
+
     /** A known paper whose module (sales, inventory) is switched on for this installation. */
     public static function exists(string $type): bool
     {

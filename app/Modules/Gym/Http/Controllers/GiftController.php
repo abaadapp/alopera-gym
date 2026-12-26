@@ -71,7 +71,7 @@ final class GiftController extends Controller
             'plans' => $user->can('gifts.create') ? $this->giftablePlans() : [],
             // Training and nutrition packages open to gifting (package gifts, 2026-12-02).
             'packages' => $user->can('gifts.create') ? $this->giftablePackages() : [],
-            'methods' => $user->can('payments.record') ? self::METHODS : [],
+            'methods' => $user->can('payments.record') ? $user->tenant->paymentMethods(self::METHODS) : [],
             // The club's window, for the policy the desk tells the buyer before payment.
             'redeemDays' => $this->gifts->redeemDays(),
             'filters' => $request->only('filter', 'q', 'per_page'),
@@ -154,7 +154,7 @@ final class GiftController extends Controller
             'events' => AuditLog::where('tenant_id', $gift->tenant_id)->where('subject_type', $gift->getMorphClass())->where('subject_id', $gift->id)
                 ->where('event', 'like', 'gift.%')->latest('id')->limit(30)->get(['id', 'event', 'actor_name', 'created_at'])
                 ->map(fn (AuditLog $a) => ['id' => $a->id, 'event' => $a->event, 'by' => $a->actor_name, 'at' => $a->created_at?->toIso8601String()]),
-            'methods' => $user->can('payments.record') && $user->can('gifts.create') && $gift->status === GiftMembership::PENDING ? self::METHODS : [],
+            'methods' => $user->can('payments.record') && $user->can('gifts.create') && $gift->status === GiftMembership::PENDING ? $user->tenant->paymentMethods(self::METHODS) : [],
             'delivery_panel' => $this->whatsappPanel($gift, $user),
             'redeem' => [
                 'min' => today()->toDateString(),

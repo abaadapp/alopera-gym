@@ -8,6 +8,7 @@ use App\Core\Papers\PaperIssuer;
 use App\Core\Papers\PaperLabels;
 use App\Core\Papers\PaperTypes;
 use App\Core\Support\Money;
+use App\Core\Tenancy\TenantContext;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Modules\Finance\Models\Invoice;
@@ -131,7 +132,7 @@ final class InvoicePaper extends PaperBuilder
         }
         // Where and how to pay, while something may still be owed on it (the editor's draft included).
         if (in_array($invoice->status, [Invoice::ISSUED, Invoice::PARTIALLY_PAID], true) && filled($tpl['payment_note'] ?? null)) {
-            $panels[] = ['caption' => 'تعليمات الدفع', 'text' => $w((string) $tpl['payment_note'])];
+            $panels[] = ['caption' => 'تعليمات الدفع', 'text' => $w(PaperTypes::paymentNote($tpl['payment_note'], app(TenantContext::class)->require()->takesCash()))];
         }
         if (in_array($invoice->status, [Invoice::ISSUED, Invoice::PARTIALLY_PAID], true) && ($bank = self::bank($tenant, $w))) {
             $panels[] = $bank;
@@ -240,7 +241,7 @@ final class InvoicePaper extends PaperBuilder
             'panels' => array_values(array_filter([
                 ($tpl['show_payments'] ?? false) ? ['caption' => 'المدفوعات', 'rows' => [['label' => $w('نقدًا'), 'sub' => $start->format('Y-m-d').' · R-000311', 'value' => F::amount(40)]]] : null,
                 ($tpl['show_notes'] ?? true) ? ['caption' => 'ملاحظات', 'text' => 'يُرجى سداد المتبقي قبل تاريخ الاستحقاق.'] : null,
-                filled($tpl['payment_note'] ?? null) ? ['caption' => 'تعليمات الدفع', 'text' => $w((string) $tpl['payment_note'])] : null,
+                filled($tpl['payment_note'] ?? null) ? ['caption' => 'تعليمات الدفع', 'text' => $w(PaperTypes::paymentNote($tpl['payment_note'], app(TenantContext::class)->require()->takesCash()))] : null,
                 self::bank($tenant, $w),
             ])),
             'signatures' => ($tpl['show_signature'] ?? false) ? ['المحاسب', 'المستلم'] : [],
