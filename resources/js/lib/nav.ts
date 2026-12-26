@@ -131,15 +131,15 @@ export const NAV: NavGroup[] = [
                 icon: Wallet,
                 tabs: [
                     { label: 'الملخص المالي', route: 'club.finance.summary', permission: 'accounting.view', clubWide: true },
+                    { label: 'الإيرادات', route: 'club.finance.revenue', permission: 'accounting.view', clubWide: true },
                     { label: 'المدفوعات والتحصيل', route: 'club.payments.index', permission: 'invoices.view', match: 'club.payments.*' },
                     { label: 'روابط الدفع', route: 'club.payment-links.index', permission: 'payments.links', match: 'club.payment-links.*' },
                     { label: 'المستحقات', route: 'club.dues', permission: 'dues.view' },
                     { label: 'المصروفات', route: 'club.expenses.index', permission: 'expenses.manage', match: 'club.expenses.*' },
                     // The bills paid on a schedule (2026-12-11): an alert before each and «دُفع», never recorded by itself.
                     { label: 'المصاريف الثابتة', route: 'club.recurring-expenses.index', permission: 'expenses.manage', match: 'club.recurring-expenses.*' },
-                    { label: 'ورديات الصندوق', route: 'club.cash-shifts.index', permission: ['cash_shifts.view', 'cash_shifts.manage'], match: 'club.cash-shifts.*' },
-                    // Her own shift at the drawer (cash_shifts.own, 2026-12-09): the cashier, reception, the manager.
-                    { label: 'ورديتي في الصندوق', route: 'club.my-cash-shift', permission: 'cash_shifts.own', match: 'club.cash-shifts.show' },
+                    // The cash drawer's shifts have no tab (owner, 2026-12-26: the club keeps no drawer and takes no cash);
+                    // their pages and records remain.
                     // The fixed assets register (2026-12-11).
                     { label: 'الأصول الثابتة', route: 'club.fixed-assets.index', permission: 'assets.view', match: 'club.fixed-assets.*' },
                     { label: 'الحسابات البنكية', route: 'club.finance.banks', permission: 'accounting.view', clubWide: true },

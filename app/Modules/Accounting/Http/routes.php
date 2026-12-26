@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('finance')->name('finance.')->whereNumber(['account', 'entry'])->middleware('club.finance')->group(function () {
     Route::middleware('can:accounting.view')->group(function () {
         Route::get('/', [FinanceController::class, 'summary'])->name('summary');
+        Route::get('/revenue', [FinanceController::class, 'revenue'])->name('revenue');
         Route::get('/movement', [FinanceController::class, 'movement'])->name('movement');
         Route::get('/statements', [FinanceController::class, 'statements'])->name('statements');
         Route::get('/statements/export', [FinanceController::class, 'export'])->name('statements.export');
