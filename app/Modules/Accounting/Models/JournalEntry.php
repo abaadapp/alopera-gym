@@ -35,6 +35,7 @@ class JournalEntry extends Model
         'cash_shift' => 'فرق إقفال وردية',
         'cash_shift_movement' => 'نقل نقد من الدرج أو إليه',
         'gift' => 'هدية اشتراك',
+        'device_deposit' => 'إيداع جهاز',
     ];
 
     protected function casts(): array

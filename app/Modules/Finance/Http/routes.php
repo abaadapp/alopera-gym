@@ -8,6 +8,7 @@ use App\Modules\Finance\Http\Controllers\FixedAssetController;
 use App\Modules\Finance\Http\Controllers\InvoiceController;
 use App\Modules\Finance\Http\Controllers\PaymentController;
 use App\Modules\Finance\Http\Controllers\RecurringExpenseController;
+use App\Modules\Finance\Http\Controllers\RevenueDeviceController;
 use App\Modules\Payments\Http\Controllers\PaymentReviewController;
 use Illuminate\Support\Facades\Route;
 
@@ -72,6 +73,20 @@ Route::middleware(['can:assets.manage', 'throttle:60,1'])->group(function () {
     Route::post('/fixed-assets/{fixedAsset}', [FixedAssetController::class, 'update'])->whereNumber('fixedAsset')->name('fixed-assets.update');
     Route::post('/fixed-assets/{fixedAsset}/retire', [FixedAssetController::class, 'retire'])->whereNumber('fixedAsset')->name('fixed-assets.retire');
     Route::post('/fixed-assets/{fixedAsset}/maintenances', [FixedAssetController::class, 'storeMaintenance'])->whereNumber('fixedAsset')->name('fixed-assets.maintenances.store');
+});
+
+// «الأجهزة» (2026-12-26): what the bank paid in for each machine. The desk checks (.check) and is sent neither the
+// balance nor any other line; the statement, the machines and undoing a check are .manage.
+Route::middleware('can:revenue_devices.check')->group(function () {
+    Route::get('/revenue-devices', [RevenueDeviceController::class, 'index'])->name('revenue-devices.index');
+    Route::post('/revenue-devices/deposits/{deposit}/check', [RevenueDeviceController::class, 'check'])->whereNumber('deposit')->middleware('throttle:60,1')->name('revenue-devices.check');
+});
+Route::middleware(['can:revenue_devices.manage', 'throttle:30,1'])->group(function () {
+    Route::post('/revenue-devices', [RevenueDeviceController::class, 'store'])->name('revenue-devices.store');
+    Route::post('/revenue-devices/statement', [RevenueDeviceController::class, 'statement'])->name('revenue-devices.statement');
+    Route::put('/revenue-devices/{device}', [RevenueDeviceController::class, 'update'])->whereNumber('device')->name('revenue-devices.update');
+    Route::post('/revenue-devices/deposits/{deposit}/ignore', [RevenueDeviceController::class, 'ignore'])->whereNumber('deposit')->name('revenue-devices.ignore');
+    Route::post('/revenue-devices/deposits/{deposit}/reopen', [RevenueDeviceController::class, 'reopen'])->whereNumber('deposit')->name('revenue-devices.reopen');
 });
 
 Route::middleware('can:expenses.manage')->group(function () {

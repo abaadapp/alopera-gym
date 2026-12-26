@@ -52,6 +52,9 @@ final class ChartOfAccounts
         'gift_liability' => ['2105', 'هدايا اشتراكات غير مستخدمة (إيراد مؤجل)', 'liability', 'credit', 'liabilities', false, null],
         // What is left of a gift that closed unused: its window passed, or finance refunded only part of it.
         'revenue_gift_breakage' => ['4105', 'إيرادات هدايا منتهية', 'revenue', 'credit', 'revenues', false, null],
+        // What the machines sell by themselves (the fridge, the coffee machine), and what the bank keeps of card money.
+        'revenue_devices' => ['4106', 'إيرادات الأجهزة', 'revenue', 'credit', 'revenues', false, null],
+        'bank_fees' => ['5297', 'عمولات البنك وأجهزة الدفع', 'expense', 'debit', 'operating_expenses', false, null],
         // A cash drawer counted short (debit) or over (credit) when its shift closes.
         'cash_over_short' => ['5298', 'فروقات الصندوق', 'expense', 'debit', 'operating_expenses', false, null],
         'cost_of_goods' => ['53', 'تكلفة البضاعة', 'expense', 'debit', 'expenses', true, null],

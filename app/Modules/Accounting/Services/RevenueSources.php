@@ -26,6 +26,7 @@ final class RevenueSources
         'partial' => 'مدفوعة جزئيًا',
         'unpaid' => 'لم تُدفع بعد',
         'void' => 'فاتورة ملغاة أو مردودة',
+        'device' => 'قارئ الجهاز',
         'none' => 'قيد بلا فاتورة',
     ];
 
@@ -47,7 +48,7 @@ final class RevenueSources
                 'description' => $r->description,
                 'type' => $r->account_name,
                 'amount' => Money::normalize($r->amount),
-                'customer' => $invoice?->customer_name,
+                'customer' => $invoice?->customer_name ?? $r->device_name,
                 'items' => $invoice ? $this->items($invoice, $r->system_key) : [],
                 'invoice' => $invoice ? ['id' => $invoice->id, 'number' => $invoice->number] : null,
                 'receipts' => $invoice ? $receipts->get($invoice->id, collect())->unique()->values()->all() : [],
@@ -92,13 +93,15 @@ final class RevenueSources
             ->leftJoin('users as u', 'u.id', '=', 'e.created_by')
             ->leftJoin('credit_notes as cn', fn ($j) => $j->on('cn.id', '=', 'e.source_id')->on('cn.tenant_id', '=', 'e.tenant_id')->where('e.source_type', 'credit_note'))
             ->leftJoin('gym_gift_memberships as g', fn ($j) => $j->on('g.id', '=', 'e.source_id')->on('g.tenant_id', '=', 'e.tenant_id')->where('e.source_type', 'gift'))
+            ->leftJoin('revenue_device_deposits as dd', fn ($j) => $j->on('dd.id', '=', 'e.source_id')->on('dd.tenant_id', '=', 'e.tenant_id')->where('e.source_type', 'device_deposit'))
+            ->leftJoin('revenue_devices as d', 'd.id', '=', 'dd.revenue_device_id')
             ->leftJoin('invoices as i', fn ($j) => $j->on('i.tenant_id', '=', 'e.tenant_id')
                 ->whereRaw("i.id = case e.source_type when 'invoice' then e.source_id when 'credit_note' then cn.invoice_id when 'gift' then g.invoice_id end"))
             ->where('a.type', 'revenue')
             ->selectRaw('gym_journal_lines.id as line_id, gym_journal_lines.credit - gym_journal_lines.debit as amount,
                 e.id as entry_id, e.number as entry_number, e.entry_date, e.description, u.name as author,
                 a.id as account_id, a.code as account_code, a.name as account_name, a.system_key,
-                i.id as invoice_id, i.status as invoice_status, i.number as invoice_number, i.customer_name')
+                i.id as invoice_id, i.status as invoice_status, i.number as invoice_number, i.customer_name, d.name as device_name')
             // What was applied to the invoice: its payments less what they left as credit, and credit moved to it.
             ->selectRaw("(select string_agg(distinct m.method, ',') from (
                 select p.method from payments p where p.invoice_id = i.id and p.kind = 'payment' and p.status = 'completed' and p.amount > p.credit_amount
@@ -106,6 +109,7 @@ final class RevenueSources
             ) m) as methods");
 
         $rows = DB::query()->fromSub($lines, 'l')->selectRaw("l.*, case
+            when device_name is not null then 'device'
             when invoice_id is null then 'none'
             when invoice_status = 'void' or (invoice_status = 'credited' and methods is null) then 'void'
             when methods is null then 'unpaid'
@@ -116,7 +120,7 @@ final class RevenueSources
         return DB::query()->fromSub($rows, 'r')
             ->when($filters['account_id'] ?? null, fn ($q, $id) => $q->where('account_id', $id))
             ->when($filters['paid_by'] ?? null, fn ($q, $key) => $q->where('paid_by', $key))
-            ->when($filters['q'] ?? null, fn ($q, $s) => $q->where(fn ($w) => $w->where('customer_name', 'ilike', "%{$s}%")
+            ->when($filters['q'] ?? null, fn ($q, $s) => $q->where(fn ($w) => $w->where('customer_name', 'ilike', "%{$s}%")->orWhere('device_name', 'ilike', "%{$s}%")
                 ->orWhere('invoice_number', 'ilike', "%{$s}%")->orWhere('entry_number', 'ilike', "%{$s}%")->orWhere('description', 'ilike', "%{$s}%")));
     }
 

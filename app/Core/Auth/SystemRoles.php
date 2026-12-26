@@ -58,6 +58,8 @@ final class SystemRoles
                     'payments.cancel', 'accounting.close', 'accounting.reopen', 'cash_shifts.manage', 'cash_shifts.view',
                     // Paymob money that did not match its invoice: the owner's to review, or whom the owner names.
                     'payments.review',
+                    // The bank statement and the machines' revenue: the owner's, or whom the owner names (2026-12-26).
+                    'revenue_devices.manage',
                 ])),
                 'home' => 'club.dashboard',
             ],
@@ -78,6 +80,8 @@ final class SystemRoles
                     // Whoever holds the drawer opens and closes her own cash shift and sees its summary (owner's decision,
                     // 2026-12-09); every shift and the cash closing report stay cash_shifts.view / .manage.
                     'cash_shifts.own',
+                    // What each machine brought in, checked without seeing the bank account (owner's request, 2026-12-26).
+                    'revenue_devices.check',
                     // The chats assigned to reception, answered; templates to a member from the profile.
                     'whatsapp.view_assigned', 'whatsapp.reply', 'whatsapp.send',
                     // The website's contact messages reach the desk (owner's decision, 2026-12-09); the site stays the owner's.
