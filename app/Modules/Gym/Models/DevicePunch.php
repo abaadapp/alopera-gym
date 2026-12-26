@@ -18,7 +18,7 @@ class DevicePunch extends Model
     public const OUTCOMES = [
         'member' => 'دخول مشترك',
         'staff' => 'حضور أو انصراف موظف',
-        'staff_door' => 'دخول أو خروج موظف — ليس حضورًا (الحضور بالإصبع)',
+        'staff_door' => 'دخول أو خروج موظف أو المالكة — ليس حضورًا',
         'unlinked' => 'رقم غير مربوط بأحد',
         'not_for_staff' => 'موظف على جهاز غير مخصص للموظفين',
         'before_listing' => 'قبل إضافة الجهاز للنظام',
