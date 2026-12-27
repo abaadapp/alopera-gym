@@ -29,7 +29,6 @@ use App\Modules\Gym\Models\MembershipCheckout;
 use App\Modules\Gym\Models\MembershipEvent;
 use App\Modules\Gym\Models\MembershipPlan;
 use App\Modules\Gym\Models\MembershipRequest;
-use App\Modules\Gym\Models\PtPackage;
 use App\Modules\Gym\Models\PtSubscription;
 use App\Modules\Gym\Models\Trainer;
 use App\Modules\Gym\Services\LoyaltyService;
@@ -286,8 +285,8 @@ class MemberController extends Controller
                     'package' => $s->package?->name, 'trainer' => $s->trainer?->name, 'expires_on' => $s->expires_on?->toDateString(),
                     'starts_on' => $s->starts_on?->toDateString(), 'service' => $s->package?->service ?? 'training', 'whatsapp_group' => (bool) $s->package?->whatsapp_group]),
             'plans' => MembershipPlan::active()->with('programs:id')->orderBy('sort')->get()->map(fn ($p) => GymPresenter::plan($p)),
-            // The sale form's packages (training and nutrition): for whoever sells them.
-            'ptPackages' => $user->can('pt.sell') ? PtPackage::where('is_active', true)->get(['id', 'name', 'sessions_count', 'price', 'service', 'trainer_id']) : [],
+            // The sale forms' packages (training and nutrition): for whoever sells them.
+            'ptPackages' => GymPresenter::salePackages($user),
             'trainers' => Trainer::where('is_active', true)->orderBy('sort')->orderBy('name')->get(['id', 'name', 'role']),
             // An invoice's templates are sent from «إرسال الفاتورة» (the invoice's own values), not from this list.
             'templates' => $user->can('whatsapp.send') ? MessageTemplate::where('status', 'approved')->where('is_active', true)->get(['key', 'name', 'body', 'variables'])

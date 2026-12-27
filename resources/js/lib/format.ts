@@ -133,6 +133,9 @@ export const memberCount = (n: number | null | undefined) => arabicCount(n, { on
 /** «حجز واحد»، «حجزان»، «3 حجوزات»، «11 حجزًا»، «100 حجز». */
 export const bookingCount = (n: number | null | undefined) => arabicCount(n, { one: 'حجز واحد', two: 'حجزان', few: 'حجوزات', many: 'حجزًا', hundred: 'حجز' });
 
+/** «جلسة واحدة»، «جلستان»، «8 جلسات»، «12 جلسة». */
+export const packageSessions = (n: number | null | undefined) => arabicCount(n, { one: 'جلسة واحدة', two: 'جلستان', few: 'جلسات', many: 'جلسة' });
+
 /** «إضافة واحدة»، «إضافتان»، «3 إضافات»، «11 إضافة». */
 export function addonCount(value: number): string {
     if (currentLocale() === 'en') return `${number(value)} ${value === 1 ? 'add-on' : 'add-ons'}`;

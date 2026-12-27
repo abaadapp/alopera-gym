@@ -74,11 +74,12 @@ class PtController extends Controller
             'payment_reference' => ['nullable', 'string', 'max:120'],
             'client_key' => SubmittedOnce::RULE,
         ], ['payment_method.required' => 'اختاري طريقة الدفع.']);
+        $package = PtPackage::findOrFail($data['pt_package_id']);
         // One form, one sale: paid on the spot, a double click must not sell (and charge) twice.
-        $invoiceId = SubmittedOnce::run($data['client_key'] ?? null, 'pt-sale:'.$member->id, fn () => app(PaidSales::class)->pt($member, PtPackage::findOrFail($data['pt_package_id']),
+        $invoiceId = SubmittedOnce::run($data['client_key'] ?? null, 'pt-sale:'.$member->id, fn () => app(PaidSales::class)->pt($member, $package,
             isset($data['trainer_id']) ? Trainer::find($data['trainer_id']) : null, ['method' => $data['payment_method'], 'reference' => $data['payment_reference'] ?? null])->invoice_id);
 
-        return redirect()->route('club.invoices.show', $invoiceId)->with('success', 'تم بيع التدريب الشخصي ودفعه وتفعيله.');
+        return redirect()->route('club.invoices.show', $invoiceId)->with('success', $package->serviceKind() === 'nutrition' ? 'تم بيع باقة التغذية ودفعها وتفعيلها.' : 'تم بيع التدريب الشخصي ودفعه وتفعيله.');
     }
 
     public function schedule(Request $request, PtSubscription $subscription): RedirectResponse

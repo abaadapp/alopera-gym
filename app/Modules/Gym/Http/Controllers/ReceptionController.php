@@ -11,6 +11,7 @@ use App\Modules\Gym\Models\ClassSession;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Models\MembershipPlan;
+use App\Modules\Gym\Models\Trainer;
 use App\Modules\Payments\Services\OnlinePaymentService;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -48,6 +49,9 @@ class ReceptionController extends Controller
                 ->latest('id')->limit(10)->get(['id', 'full_name', 'phone', 'created_at'])
                 ->map(fn (Member $m) => ['member_id' => $m->id, 'member' => $m->full_name, 'phone' => $m->phone, 'at' => $m->created_at->toDateString()]),
             'plans' => MembershipPlan::active()->orderBy('sort')->get()->map(fn ($p) => GymPresenter::plan($p)),
+            // Sold from the same window, with who follows them: for whoever sells packages.
+            'ptPackages' => GymPresenter::salePackages(auth()->user()),
+            'trainers' => auth()->user()?->can('pt.sell') ? Trainer::where('is_active', true)->orderBy('sort')->orderBy('name')->get(['id', 'name', 'role']) : [],
             'stats' => [
                 'checkins' => BranchContext::scope(CheckIn::query())->where('result', 'allowed')->where('checked_in_at', '>=', today())->count(),
                 'denied' => BranchContext::scope(CheckIn::query())->where('result', 'denied')->where('checked_in_at', '>=', today())->count(),
