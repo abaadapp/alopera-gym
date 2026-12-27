@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\TenantIntegration;
 use App\Modules\Finance\Models\Invoice;
@@ -100,6 +101,50 @@ class PaidSalesTest extends TestCase
         $this->asTenant($club, function () {
             $this->assertNotSame(PtSubscription::PENDING, PtSubscription::sole()->status);
             $this->assertSame(Invoice::PAID, Invoice::sole()->status);
+        });
+    }
+
+    public function test_the_sale_windows_offer_every_package_on_sale_to_who_may_sell_them(): void
+    {
+        $club = $this->club();
+        $club->forceFill(['settings' => array_merge($club->settings ?? [], ['vat_rate' => 5])])->save();
+        $member = $this->member($club);
+        $this->asTenant($club, function () {
+            PtPackage::create(['name' => 'تدريب 8', 'service' => 'training', 'sessions_count' => 8, 'price' => 80, 'sort' => 2]);
+            PtPackage::create(['name' => 'التغذية العامة', 'service' => 'nutrition', 'sessions_count' => 0, 'validity_days' => 30, 'price' => 2, 'sort' => 1, 'is_public' => false]);
+            PtPackage::create(['name' => 'موقوفة', 'service' => 'nutrition', 'sessions_count' => 0, 'price' => 5, 'is_active' => false]);
+        });
+
+        $owner = $this->owner($club);
+        foreach ([route('club.members.show', $member), route('club.reception')] as $page) {
+            $this->actingAs($owner)->get($page)->assertOk()->assertInertia(fn (AssertableInertia $p) => $p
+                ->has('ptPackages', 2)->has('trainers')
+                ->where('ptPackages.0.name', 'التغذية العامة')->where('ptPackages.0.service', 'nutrition')
+                ->where('ptPackages.0.price', '2.000')->where('ptPackages.0.due', '2.100')
+                ->where('ptPackages.1.name', 'تدريب 8')->where('ptPackages.1.service', 'training'));
+        }
+
+        // Sells memberships, not packages: the windows stay as they were.
+        $role = $this->asTenant($club, fn () => Role::create(['key' => 'plans-only', 'name' => 'اشتراكات فقط', 'permissions' => ['members.view', 'memberships.sell', 'checkin.perform']]));
+        $seller = $this->staff($club, $role->key);
+        $this->actingAs($seller)->get(route('club.reception'))->assertOk()->assertInertia(fn (AssertableInertia $p) => $p->has('ptPackages', 0)->has('trainers', 0));
+        $this->actingAs($seller)->get(route('club.members.show', $member))->assertOk()->assertInertia(fn (AssertableInertia $p) => $p->has('ptPackages', 0));
+    }
+
+    public function test_a_nutrition_package_is_sold_by_card_for_what_its_window_shows(): void
+    {
+        $club = $this->club();
+        $club->forceFill(['settings' => array_merge($club->settings ?? [], ['vat_rate' => 5])])->save();
+        $this->fundAccounts($club);
+        $member = $this->member($club);
+        $package = $this->asTenant($club, fn () => PtPackage::create(['name' => 'التغذية العامة', 'service' => 'nutrition', 'sessions_count' => 0, 'validity_days' => 30, 'price' => 2]));
+
+        $this->actingAs($this->owner($club))->post(route('club.pt.store', $member), ['pt_package_id' => $package->id, 'trainer_id' => '', 'payment_method' => 'card'])
+            ->assertSessionHasNoErrors()->assertSessionHas('success', 'تم بيع باقة التغذية ودفعها وتفعيلها.');
+
+        $this->asTenant($club, function () {
+            $this->assertSame('active', PtSubscription::sole()->status);
+            $this->assertSame([Invoice::PAID, '2.100'], [Invoice::sole()->status, Invoice::sole()->total]);
         });
     }
 

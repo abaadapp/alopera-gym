@@ -2,14 +2,17 @@
 
 namespace App\Modules\Gym\Http;
 
+use App\Core\Support\Money;
 use App\Core\Support\Phone;
 use App\Core\Support\SiteLanguage;
+use App\Core\Tenancy\TenantContext;
 use App\Models\User;
 use App\Modules\Gym\Models\ClassSession;
 use App\Modules\Gym\Models\GiftMembership;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Models\MembershipPlan;
+use App\Modules\Gym\Models\PtPackage;
 use App\Modules\Gym\Services\GiftWhatsApp;
 use App\Modules\Gym\Services\MembershipService;
 use App\Modules\Website\Support\GiftLinks;
@@ -95,6 +98,28 @@ final class GymPresenter
         ];
 
         return $money ? $row : array_diff_key($row, array_flip(self::MEMBERSHIP_MONEY));
+    }
+
+    /**
+     * The nutrition and training packages offered beside the plans where memberships are sold (the subscriber's file,
+     * reception): only to whoever sells them (pt.sell). «due» is what the sale collects: VAT goes on top when the
+     * invoice is issued (InvoiceService: round(taxable × rate / 100) in thousandths).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function salePackages(?User $user): array
+    {
+        if (! $user?->can('pt.sell')) {
+            return [];
+        }
+        $rate = (float) app(TenantContext::class)->require()->setting('vat_rate', 0);
+
+        return PtPackage::where('is_active', true)->orderBy('sort')->orderBy('price')->orderBy('id')->get()
+            ->map(fn (PtPackage $p) => $p->only('id', 'name', 'sessions_count', 'price', 'trainer_id') + [
+                'service' => $p->serviceKind(),
+                'validity_label' => $p->validityLabel(),
+                'due' => Money::add($p->price, Money::fromMinor((int) round(Money::toMinor($p->price) * $rate / 100))),
+            ])->values()->all();
     }
 
     /** @return array<string, mixed> */

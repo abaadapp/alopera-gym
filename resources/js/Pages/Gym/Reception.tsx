@@ -1,5 +1,6 @@
 import { Link, router, useForm } from '@inertiajs/react';
 import PaymentPicker, { paymentNote, type SaleMethod } from '@/Components/Gym/PaymentPicker';
+import { PackageChoices, PackageSaleFields, PackageTotal, usePackageSale, type SalePackage } from '@/Components/Gym/PackageSale';
 import { QuoteBox, useQuote } from '@/Components/Gym/Quote';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
@@ -13,6 +14,7 @@ import { useCan, useCurrency, useTakesCash } from '@/hooks/useShared';
 import { useLiveReload } from '@/hooks/useLiveReload';
 import { date, money, number, time, whatsappUrl, dayCount } from '@/lib/format';
 import { typesOnGlass } from '@/lib/touch';
+import type { TeamOption } from '@/lib/team';
 import { checkinReason, label, membershipStatus } from '@/lib/labels';
 import { pendingTransferWarning, type PendingTransfer } from '@/lib/invoice-words';
 
@@ -49,6 +51,9 @@ interface Props {
     /** Website sign-ups of the last 30 days that chose to pay here and were sold nothing yet (WEB-01). */
     websiteSignups: { member_id: number; member: string; phone: string; at: string }[];
     plans: PlanItem[];
+    /** The nutrition and training packages, and who follows them: empty for whoever lacks pt.sell. */
+    ptPackages: SalePackage[];
+    trainers: TeamOption[];
     /** collected: null for whoever lacks reports.financial (the server leaves it out). */
     stats: { checkins: number; denied: number; collected: number | null };
 }
@@ -78,7 +83,7 @@ async function checkIn(body: { member_id?: number; qr?: string }): Promise<Decis
     return { error: (data && (data.message as string)) || 'تعذّر تسجيل الدخول' };
 }
 
-export default function Reception({ todaySessions, recentCheckins, expiringToday, pendingPayments, websiteSignups, plans, stats, onlinePayments }: Props) {
+export default function Reception({ todaySessions, recentCheckins, expiringToday, pendingPayments, websiteSignups, plans, ptPackages, trainers, stats, onlinePayments }: Props) {
     // Entries from the gate device and other desks appear by themselves, with today's counts.
     useLiveReload(['recentCheckins', 'stats'], 5000);
     const can = useCan();
@@ -331,21 +336,28 @@ export default function Reception({ todaySessions, recentCheckins, expiringToday
                 </div>
             </div>
 
-            {selected && <QuickSellModal open={sellOpen} onClose={() => setSellOpen(false)} member={selected} plans={plans} onlinePayments={onlinePayments} />}
+            {selected && <QuickSellModal open={sellOpen} onClose={() => setSellOpen(false)} member={selected} plans={plans} packages={ptPackages} trainers={trainers} onlinePayments={onlinePayments} />}
             {selected && <QuickBookModal open={bookOpen} onClose={() => setBookOpen(false)} memberId={selected.id} sessions={todaySessions} />}
             <QuickPayModal invoice={payFor} onClose={() => setPayFor(null)} />
         </ClubLayout>
     );
 }
 
-function QuickSellModal({ open, onClose, member, plans, onlinePayments }: { open: boolean; onClose: () => void; member: MemberHit; plans: PlanItem[]; onlinePayments: boolean }) {
+function QuickSellModal({ open, onClose, member, plans, packages, trainers, onlinePayments }: { open: boolean; onClose: () => void; member: MemberHit; plans: PlanItem[]; packages: SalePackage[]; trainers: TeamOption[]; onlinePayments: boolean }) {
     const currency = useCurrency();
     const form = useForm({ membership_plan_id: '', mode: member.membership ? 'renewal' : 'new', coupon_code: '', payment_method: '' as SaleMethod | '', payment_reference: '', client_key: clientKey() });
     // What the sale will record — signup fee, coupon, VAT — before the money is taken, as on the subscriber's file.
     const { quote, loading } = useQuote({ member_id: member.id, membership_plan_id: form.data.membership_plan_id, coupon_code: form.data.coupon_code }, open);
 
+    // A nutrition or training package chosen instead of a plan: sold by its own form.
+    const sale = usePackageSale(member.id, packages);
+
     const submit = (e: FormEvent) => {
         e.preventDefault();
+        if (sale.chosen) {
+            sale.submit(onClose);
+            return;
+        }
         form.post(route('club.memberships.store', member.id), { onSuccess: onClose });
     };
 
@@ -354,32 +366,45 @@ function QuickSellModal({ open, onClose, member, plans, onlinePayments }: { open
             open={open}
             onClose={onClose}
             title={`${member.membership ? 'تجديد' : 'بيع اشتراك'} — ${member.full_name}`}
-            footer={<><Button variant="outline" onClick={onClose}>إلغاء</Button><Button onClick={submit} loading={form.processing} disabled={!form.data.membership_plan_id || !form.data.payment_method}>{form.data.payment_method === 'link' ? 'إنشاء رابط الدفع' : 'تسجيل الدفع والتفعيل'}</Button></>}
+            footer={<><Button variant="outline" onClick={onClose}>إلغاء</Button><Button onClick={submit} loading={form.processing || sale.form.processing} disabled={sale.chosen ? !sale.ready : !form.data.membership_plan_id || !form.data.payment_method}>{!sale.chosen && form.data.payment_method === 'link' ? 'إنشاء رابط الدفع' : 'تسجيل الدفع والتفعيل'}</Button></>}
         >
             <form onSubmit={submit} className="space-y-4">
-                <div className="grid gap-2 sm:grid-cols-2">
-                    {plans.map((p) => (
-                        <ChoiceCard key={p.id} selected={form.data.membership_plan_id === String(p.id)} onClick={() => form.setData('membership_plan_id', String(p.id))}>
-                            <span className="block text-sm font-medium">{p.name}</span>
-                            <span className="block text-xs text-muted">{p.type_label} · {p.duration_label}</span>
-                            <span className="mt-1 block text-sm font-semibold num">{money(p.price, currency)}</span>
-                        </ChoiceCard>
-                    ))}
+                <div>
+                    {packages.length > 0 && <p className="mb-2 text-sm font-medium">اشتراكات النادي</p>}
+                    <div className="grid gap-2 sm:grid-cols-2">
+                        {plans.map((p) => (
+                            <ChoiceCard key={p.id} selected={form.data.membership_plan_id === String(p.id)} onClick={() => { sale.clear(); form.setData('membership_plan_id', String(p.id)); }}>
+                                <span className="block text-sm font-medium">{p.name}</span>
+                                <span className="block text-xs text-muted">{p.type_label} · {p.duration_label}</span>
+                                <span className="mt-1 block text-sm font-semibold num">{money(p.price, currency)}</span>
+                            </ChoiceCard>
+                        ))}
+                    </div>
                 </div>
                 {form.errors.membership_plan_id && <p className="text-xs text-red-600">{form.errors.membership_plan_id}</p>}
-                <Field label="كود الخصم" error={form.errors.coupon_code}>
-                    <Input dir="ltr" value={form.data.coupon_code} onChange={(e) => form.setData('coupon_code', e.target.value.toUpperCase())} />
-                </Field>
-                <QuoteBox quote={quote} loading={loading} />
-                <PaymentPicker
-                    method={form.data.payment_method}
-                    reference={form.data.payment_reference}
-                    onMethod={(m) => form.setData('payment_method', m)}
-                    onReference={(v) => form.setData('payment_reference', v)}
-                    errors={form.errors}
-                    allowLink={onlinePayments}
-                />
-                <p className="text-xs text-muted">{member.membership ? 'يبدأ التجديد بعد انتهاء الاشتراك الحالي، فلا يخسر المشترك أي يوم.' : 'يبدأ الاشتراك اليوم.'} {paymentNote(form.data.payment_method)}</p>
+                <PackageChoices sale={sale} onChoose={() => form.setData('membership_plan_id', '')} />
+                {sale.chosen ? (
+                    <>
+                        <PackageTotal sale={sale} />
+                        <PackageSaleFields sale={sale} trainers={trainers} />
+                    </>
+                ) : (
+                    <>
+                        <Field label="كود الخصم" error={form.errors.coupon_code}>
+                            <Input dir="ltr" value={form.data.coupon_code} onChange={(e) => form.setData('coupon_code', e.target.value.toUpperCase())} />
+                        </Field>
+                        <QuoteBox quote={quote} loading={loading} />
+                        <PaymentPicker
+                            method={form.data.payment_method}
+                            reference={form.data.payment_reference}
+                            onMethod={(m) => form.setData('payment_method', m)}
+                            onReference={(v) => form.setData('payment_reference', v)}
+                            errors={form.errors}
+                            allowLink={onlinePayments}
+                        />
+                    </>
+                )}
+                <p className="text-xs text-muted">{sale.chosen ? paymentNote(sale.form.data.payment_method) : <>{member.membership ? 'يبدأ التجديد بعد انتهاء الاشتراك الحالي، فلا يخسر المشترك أي يوم.' : 'يبدأ الاشتراك اليوم.'} {paymentNote(form.data.payment_method)}</>}</p>
             </form>
         </Modal>
     );
