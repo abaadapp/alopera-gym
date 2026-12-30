@@ -43,6 +43,8 @@ final class GiftController extends Controller
     /** The desk's methods; a bank transfer is recorded pending, and the gift waits for finance to confirm it. */
     private const METHODS = ['cash', 'card', 'bank_transfer', 'other'];
 
+    private const CONSENT = 'تأكد من الرقم ومن موافقة المستلمة، ثم أشّر على الإقرار: تُرسل الهدية إليها فور الدفع.';
+
     public function __construct(private readonly GiftService $gifts, private readonly GiftLinks $links) {}
 
     public function index(Request $request): Response
@@ -94,13 +96,14 @@ final class GiftController extends Controller
             // its card. The recipient's WhatsApp language and the giver's wish to stay unnamed to her, as the buyer says at the desk.
             'message_language' => ['nullable', 'in:'.implode(',', array_keys(GiftMembership::LANGUAGES))],
             'is_anonymous' => ['boolean'],
-            // The giver checked the number with staff and says the recipient agrees: sent once paid, without her message.
-            'recipient_consent' => ['boolean'],
+            // The giver checked the number with staff and says the recipient agrees: the gift is sent once paid, so none is
+            // issued without it (left unticked, it waited for a message from her nobody knew to ask for).
+            'recipient_consent' => ['accepted'],
             // «لاحقًا» issues the gift with its invoice open; it becomes usable once the invoice is paid in full.
             'payment_method' => ['required', 'in:later,'.implode(',', self::METHODS)],
             'payment_reference' => ['nullable', 'string', 'max:120', 'required_if:payment_method,card'],
             'client_key' => SubmittedOnce::RULE,
-        ]);
+        ], ['recipient_consent.accepted' => self::CONSENT]);
         abort_if($data['payment_method'] !== 'later' && ! $request->user()->can('payments.record'), 403);
         $package = filled($data['pt_package_id'] ?? null) ? PtPackage::findOrFail($data['pt_package_id']) : null;
         if ($package && ($data['kind'] ?? null) !== $package->serviceKind()) {
@@ -122,8 +125,7 @@ final class GiftController extends Controller
 
         return redirect()->route('club.gifts.show', $gift)->with('success', match (true) {
             $gift->status === GiftMembership::PAID && $gift->whatsapp_message_id !== null => 'صدرت الهدية '.$gift->number.' وهي مدفوعة، وجُهّزت رسالتها إلى واتساب المستلمة.',
-            $gift->status === GiftMembership::PAID && $gift->consentRecorded() => 'صدرت الهدية '.$gift->number.' وهي مدفوعة، ولم تُرسل رسالتها بعد: السبب في «واتساب المستلمة».',
-            $gift->status === GiftMembership::PAID => 'صدرت الهدية '.$gift->number.' وهي مدفوعة. تُرسل إلى واتساب المستلمة بعد أن تؤكد رقمها.',
+            $gift->status === GiftMembership::PAID => 'صدرت الهدية '.$gift->number.' وهي مدفوعة، ولم تُرسل رسالتها بعد: السبب في «واتساب المستلمة».',
             $data['payment_method'] === 'bank_transfer' => 'صدرت الهدية '.$gift->number.'. التحويل ينتظر تأكيد المالية، وتصبح الهدية صالحة بعده.',
             default => 'صدرت الهدية '.$gift->number.' بانتظار الدفع، وتصبح صالحة بعد سداد فاتورتها كاملة.',
         });
@@ -238,23 +240,24 @@ final class GiftController extends Controller
         return back()->with('success', 'صدر رمز تأكيد جديد لرقم المستلمة، والرمز السابق لم يعد يعمل.');
     }
 
-    /** Correct the recipient's number: confirmed again, and a new link when the old one may have gone out. */
+    /** Correct the recipient's number, its owner's agreement said again: a paid gift goes to it now, with a new link when the old one may have gone out. */
     public function changeRecipient(Request $request, GiftMembership $gift): RedirectResponse
     {
         $data = $request->validate([
             'recipient_phone' => ['required', 'string', Phone::mobileRule('أدخل رقم واتساب صحيحًا للمستلمة، مثل 9XXXXXXX أو ‎+968 9XXX XXXX.')],
-        ], [], ['recipient_phone' => 'رقم واتساب المستلمة']);
+            'recipient_consent' => ['accepted'],
+        ], ['recipient_consent.accepted' => self::CONSENT], ['recipient_phone' => 'رقم واتساب المستلمة']);
         $exposed = $gift->paid_at !== null || $gift->whatsapp_message_id !== null;
-        app(GiftWhatsApp::class)->changeRecipient($gift, $data['recipient_phone']);
+        $gift = app(GiftWhatsApp::class)->changeRecipient($gift, $data['recipient_phone'], consent: true);
 
-        return back()->with('success', 'غُيّر رقم المستلمة. يؤكده الرقم الجديد برسالة منه قبل إرسال الهدية'.($exposed ? '، وأُصدر للهدية رابط جديد أوقف القديم.' : '.'));
+        return back()->with('success', 'غُيّر رقم المستلمة'.($gift->whatsapp_message_id !== null ? '، وجُهّزت رسالة الهدية إليه' : '، وتُرسل إليه الهدية بعد اكتمال الدفع').($exposed ? '، وأُصدر للهدية رابط جديد أوقف القديم.' : '.'));
     }
 
     /** Send the gift's message again (none went, or the last failed); twice at once is still one. */
     public function resend(Request $request, GiftMembership $gift): RedirectResponse
     {
-        $data = $request->validate(['client_key' => SubmittedOnce::RULE]);
-        SubmittedOnce::run($data['client_key'] ?? null, 'gift-resend', fn () => app(GiftWhatsApp::class)->resend($gift));
+        $data = $request->validate(['client_key' => SubmittedOnce::RULE, 'recipient_consent' => ['boolean']]);
+        SubmittedOnce::run($data['client_key'] ?? null, 'gift-resend', fn () => app(GiftWhatsApp::class)->resend($gift, (bool) ($data['recipient_consent'] ?? false)));
 
         return back()->with('success', 'جُهّزت رسالة الهدية '.$gift->number.' للإرسال إلى واتساب المستلمة.');
     }
@@ -278,7 +281,7 @@ final class GiftController extends Controller
         return [
             'verification' => $verification,
             'delivery' => $delivery,
-            'can_new_code' => $user->can('gifts.create') && $open && ! $gift->phoneVerified() && $verification['state'] !== 'unavailable',
+            'can_new_code' => $user->can('gifts.create') && $open && ! $gift->phoneVerified() && in_array($verification['state'], ['waiting', 'expired'], true),
             'can_change' => $user->can('gifts.manage') && $open,
             'can_resend' => $user->can('gifts.manage') && $delivery['can_send'],
         ];

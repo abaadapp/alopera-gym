@@ -73,7 +73,7 @@ class GiftLanguageAnonymityTest extends TestCase
 
     private function buyer(array $overrides = []): array
     {
-        return $overrides + ['giver_name' => self::REAL_NAME, 'giver_phone' => '91234567', 'recipient_name' => 'Noor', 'recipient_phone' => '95551234', 'accept_terms' => '1'];
+        return $overrides + ['giver_name' => self::REAL_NAME, 'giver_phone' => '91234567', 'recipient_name' => 'Noor', 'recipient_phone' => '95551234', 'recipient_consent' => '1', 'accept_terms' => '1'];
     }
 
     /** The website's gift as the form sends it, from the Arabic page or the English one. */
@@ -93,10 +93,10 @@ class GiftLanguageAnonymityTest extends TestCase
         return $this->asTenant($club, fn () => app(GiftService::class)->issue($plan, $data + ['giver_name' => self::REAL_NAME, 'recipient_name' => 'Noor', 'recipient_phone' => '95551234'], 'staff'));
     }
 
-    /** Her number confirmed by her own message, then paid in full at the desk: the moment the gift may go. */
+    /** Her number confirmed by her own message (unless the giver already said she agrees), then paid in full at the desk: the moment the gift may go. */
     private function confirmAndPay(Tenant $club, GiftMembership $gift): GiftMembership
     {
-        $this->recipientConfirms($club, $gift)->assertOk();
+        $gift->consentRecorded() || $this->recipientConfirms($club, $gift)->assertOk();
         $this->asTenant($club, fn () => app(PaymentService::class)->record($gift->invoice, $gift->invoice->balance(), 'cash'));
 
         return $this->asTenant($club, fn () => $gift->fresh());
@@ -115,8 +115,10 @@ class GiftLanguageAnonymityTest extends TestCase
         $arabic = $this->buyOnSite($club, $plan, ['message_language' => 'ar'], englishPage: true);
         $this->assertSame(['en', 'ar'], [$english->message_language, $arabic->message_language]);
 
-        $english = $this->confirmAndPay($club, $english);
-        $arabic = $this->confirmAndPay($club, $arabic);
+        // As gifts from before the giver was asked (2026-12-30): each recipient confirms by her own message.
+        $this->asTenant($club, fn () => GiftMembership::query()->update(['recipient_consent_at' => null]));
+        $english = $this->confirmAndPay($club, $english->fresh());
+        $arabic = $this->confirmAndPay($club, $arabic->fresh());
         // Paid: the language is still the giver's, nothing after the sale changes it.
         $this->assertSame(['en', 'ar'], [$english->message_language, $arabic->message_language]);
 
@@ -326,7 +328,7 @@ class GiftLanguageAnonymityTest extends TestCase
         $plan = $this->goldPlan($club);
         $this->actingAs($this->owner($club))->post(route('club.gifts.store'), [
             'membership_plan_id' => $plan->id, 'giver_name' => self::REAL_NAME, 'recipient_name' => 'Noor', 'recipient_phone' => '95551234',
-            'message_language' => 'en', 'is_anonymous' => true, 'payment_method' => 'later',
+            'message_language' => 'en', 'is_anonymous' => true, 'recipient_consent' => true, 'payment_method' => 'later',
             // The desk's form has no message any more: one sent anyway is not kept.
             'message' => 'Happy birthday from me',
         ])->assertSessionHasNoErrors();
@@ -336,7 +338,7 @@ class GiftLanguageAnonymityTest extends TestCase
         });
         // Not said at the desk: Arabic, the name shown, as every gift so far.
         $this->post(route('club.gifts.store'), [
-            'membership_plan_id' => $plan->id, 'giver_name' => 'Sara', 'recipient_name' => 'Noor', 'recipient_phone' => '95551234', 'payment_method' => 'later',
+            'membership_plan_id' => $plan->id, 'giver_name' => 'Sara', 'recipient_name' => 'Noor', 'recipient_phone' => '95551234', 'recipient_consent' => true, 'payment_method' => 'later',
         ])->assertSessionHasNoErrors();
         $this->asTenant($club, fn () => $this->assertSame(['ar', false], [GiftMembership::latest('id')->first()->message_language, GiftMembership::latest('id')->first()->is_anonymous]));
     }

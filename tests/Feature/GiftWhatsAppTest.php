@@ -41,8 +41,8 @@ use Tests\Concerns\SendsGiftWhatsApp;
 use Tests\TestCase;
 
 /**
- * #192: the gift sent to the recipient's WhatsApp. Her number is required, confirmed only by her own message from it
- * (a send WhatsApp accepts proves nothing), the website's gift is paid only after that, and the gift's message goes
+ * #192: the gift sent to the recipient's WhatsApp. Her number is required, and the giver says it is right and that she
+ * agrees (owner's decision, 2026-12-30); only her own message from it counts as her confirmation. The gift's message goes
  * once, after the payment is confirmed, through the club's own number. Its delivery follows WhatsApp's status
  * webhooks; a failure leaves the gift paid, tells staff and can be corrected and sent again, never twice. The
  * development `log` driver sends nothing: no HTTP leaves the tests.
@@ -114,7 +114,7 @@ class GiftWhatsAppTest extends TestCase
     private function buyer(array $overrides = []): array
     {
         return $overrides + ['giver_name' => 'Sara Giver', 'giver_phone' => '91234567', 'recipient_name' => 'Noor', 'recipient_phone' => '95551234',
-            'message' => 'Happy birthday!', 'accept_terms' => '1'];
+            'message' => 'Happy birthday!', 'recipient_consent' => '1', 'accept_terms' => '1'];
     }
 
     public function test_an_invalid_number_is_refused_on_the_site_at_the_desk_and_in_the_service(): void
@@ -348,63 +348,54 @@ class GiftWhatsAppTest extends TestCase
         $this->assertCount(2, $this->giftMessages($club));
         $this->asTenant($club, fn () => $this->assertSame(['gift:'.$gift->id.':1', 'gift:'.$gift->id.':2'], Message::where('template_key', 'gift_received')->orderBy('id')->pluck('dedupe_key')->all()));
 
-        // The number was wrong: corrected, confirmed again by the new number, and the old link no longer opens.
+        // The number was wrong: corrected with its owner's agreement said again, the gift goes there at once and the old
+        // link no longer opens.
         $oldToken = $this->asTenant($club, fn () => $gift->fresh()->linkToken());
-        $this->actingAs($manager)->post(route('club.gifts.recipient', $gift), ['recipient_phone' => '+968 9666 1111'])->assertSessionHasNoErrors();
-        $gift = $this->asTenant($club, fn () => $gift->fresh());
-        $this->assertSame(['96896661111', false], [$gift->recipient_phone, $gift->phoneVerified()]);
-        $this->get(route('site.gift.show', ['club' => $club->slug, 'token' => $oldToken]))->assertNotFound();
-        $this->asTenant($club, fn () => $this->assertSame(['waiting', false], [app(GiftWhatsApp::class)->delivery($gift)['state'], app(GiftWhatsApp::class)->delivery($gift)['can_send']]));
-        $this->asTenant($club, fn () => $this->assertSame(1, AuditLog::where('event', 'gift.recipient_changed')->count()));
-
-        // The old number's code-holder cannot confirm the new one; the new number can, and the gift goes there at once.
-        $this->recipientConfirms($club, $gift, from: self::RECIPIENT)->assertOk();
+        $this->actingAs($manager)->post(route('club.gifts.recipient', $gift), ['recipient_phone' => '+968 9666 1111'])->assertSessionHasErrors('recipient_consent');
         $this->assertCount(2, $this->giftMessages($club));
-        $this->recipientConfirms($club, $gift)->assertOk();
+        $this->actingAs($manager)->post(route('club.gifts.recipient', $gift), ['recipient_phone' => '+968 9666 1111', 'recipient_consent' => true])->assertSessionHasNoErrors();
+        $gift = $this->asTenant($club, fn () => $gift->fresh());
+        $this->assertSame(['96896661111', false, true], [$gift->recipient_phone, $gift->phoneVerified(), $gift->consentRecorded()]);
+        $this->get(route('site.gift.show', ['club' => $club->slug, 'token' => $oldToken]))->assertNotFound();
+        $this->asTenant($club, fn () => $this->assertSame(1, AuditLog::where('event', 'gift.recipient_changed')->count()));
         $messages = $this->giftMessages($club);
         $this->assertCount(3, $messages);
         $this->assertSame('96896661111', $messages->last()->to_phone);
-        $this->assertStringContainsString($this->asTenant($club, fn () => $gift->fresh()->linkToken()), $messages->last()->template_params[2]);
+        $this->assertStringContainsString($this->asTenant($club, fn () => $gift->linkToken()), $messages->last()->template_params[2]);
     }
 
-    public function test_a_website_gift_is_paid_only_after_the_confirmation_and_sent_once_after_the_signed_webhook(): void
+    public function test_a_website_gift_is_paid_after_the_form_and_sent_once_by_the_signed_webhook_with_no_message_from_her(): void
     {
         $club = $this->club();
         $this->configurePaymob($club);
         $this->connectWhatsApp($club);
         $plan = $this->plan($club, ['price' => 30]);
 
+        // Without the giver's word that the number is right and its owner agrees, no gift.
+        $this->post(route('site.gift.store', ['club' => $club->slug, 'plan' => $plan->id]), $this->buyer(['recipient_consent' => '']))->assertSessionHasErrors('recipient_consent');
+        $this->asTenant($club, fn () => $this->assertSame(0, GiftMembership::count()));
+
         $this->post(route('site.gift.store', ['club' => $club->slug, 'plan' => $plan->id]), $this->buyer(['recipient_phone' => '95550000']))->assertRedirectContains('/verify');
         $gift = $this->asTenant($club, fn () => GiftMembership::sole());
         $token = $this->asTenant($club, fn () => $gift->linkToken());
+        $this->assertNull($gift->recipient_consent_by, 'the giver said it, not staff');
 
-        // The buyer checks the number and corrects it before it is confirmed; the page shows how she confirms it.
+        // The buyer checks the number and may correct it, saying the same of the new one; the payment is open throughout.
         $this->get(route('site.gift.verify', ['club' => $club->slug, 'token' => $token]))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
-            ->component('Site/GiftVerify', false)->where('recipient_phone', '96895550000')->where('verification.state', 'waiting')
-            ->where('verification.link', fn ($l) => str_starts_with((string) $l, 'https://api.whatsapp.com/send?phone='.self::CLUB_WHATSAPP))->where('can_pay', false));
-        $this->post(route('site.gift.phone', ['club' => $club->slug, 'token' => $token]), ['recipient_phone' => '81234567'])->assertSessionHasErrors('recipient_phone');
-        $this->post(route('site.gift.phone', ['club' => $club->slug, 'token' => $token]), ['recipient_phone' => '95551234'])->assertRedirectContains('/verify');
+            ->component('Site/GiftVerify', false)->where('recipient_phone', '96895550000')->where('verification.state', 'recorded')
+            ->where('verification.link', null)->where('can_pay', true));
+        $phone = route('site.gift.phone', ['club' => $club->slug, 'token' => $token]);
+        $this->post($phone, ['recipient_phone' => '95551234'])->assertSessionHasErrors('recipient_consent');
+        $this->post($phone, ['recipient_phone' => '95551234', 'recipient_consent' => '1'])->assertRedirectContains('/verify');
         $gift = $this->asTenant($club, fn () => $gift->fresh());
-        $this->assertSame(self::RECIPIENT, $gift->recipient_phone);
+        $this->assertSame([self::RECIPIENT, true], [$gift->recipient_phone, $gift->consentRecorded()]);
 
-        // No checkout before the confirmation, from the gift's page or the invoice's own pay link.
-        $this->post(route('site.gift.pay', ['club' => $club->slug, 'token' => $token]))->assertRedirectContains('/verify');
-        try {
-            $this->asTenant($club, fn () => app(OnlinePaymentService::class)->start($gift->invoice, 'website'));
-            $this->fail('a checkout opened for a gift whose number is not confirmed');
-        } catch (BusinessRuleException $e) {
-            $this->assertSame('gift.phone_unverified', $e->rule);
-        }
-        $this->asTenant($club, fn () => $this->assertSame(0, PaymentIntent::count()));
         // Someone else with the link gets the card, not the buyer's page.
         $this->flushSession();
         $this->get(route('site.gift.verify', ['club' => $club->slug, 'token' => $token]))->assertRedirect(route('site.gift.show', ['club' => $club->slug, 'token' => $token]));
         $this->post(route('site.gift.pay', ['club' => $club->slug, 'token' => $token]))->assertNotFound();
         $this->withSession(['gifts.bought' => [$gift->id]]);
 
-        $this->recipientConfirms($club, $gift)->assertOk();
-        $this->get(route('site.gift.verify', ['club' => $club->slug, 'token' => $token]))->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('verification.state', 'verified')->where('verification.code', null)->where('can_pay', true));
         $this->post(route('site.gift.pay', ['club' => $club->slug, 'token' => $token]))->assertRedirectContains('unifiedcheckout');
         $intent = $this->asTenant($club, fn () => PaymentIntent::sole());
 
@@ -750,7 +741,6 @@ class GiftWhatsAppTest extends TestCase
         // Online: the gateway says the payment failed.
         $this->post(route('site.gift.store', ['club' => $club->slug, 'plan' => $this->plan($club, ['price' => 30])->id]), $this->buyer(['recipient_phone' => '95559999']));
         $site = $this->asTenant($club, fn () => GiftMembership::where('source', 'site')->sole());
-        $this->recipientConfirms($club, $site)->assertOk();
         $this->post(route('site.gift.pay', ['club' => $club->slug, 'token' => $this->asTenant($club, fn () => $site->linkToken())]))->assertRedirectContains('unifiedcheckout');
         $this->paidBy($this->asTenant($club, fn () => PaymentIntent::sole()), 30000, success: false)->assertOk();
         $this->asTenant($club, fn () => $this->assertSame(GiftMembership::PENDING, $site->fresh()->status));
@@ -767,11 +757,6 @@ class GiftWhatsAppTest extends TestCase
         $gift = $this->asTenant($club, fn () => GiftMembership::sole());
         $token = $this->asTenant($club, fn () => $gift->linkToken());
 
-        // English confirmation page: the message she sends is in English too.
-        $this->get('/c/'.$club->slug.'/en/gift/'.$token.'/verify')->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('locale', 'en')->where('verification.text', fn ($t) => str_starts_with((string) $t, 'I agree to receive messages from')));
-
-        $this->recipientConfirms($club, $gift)->assertOk();
         $this->post(route('site.gift.pay', ['club' => $club->slug, 'token' => $token]));
         $this->paidBy($this->asTenant($club, fn () => PaymentIntent::sole()), 30000)->assertOk();
 
@@ -795,7 +780,7 @@ class GiftWhatsAppTest extends TestCase
     {
         $plan = $this->plan($club, ['price' => 30, 'name' => 'Gold']);
         $this->actingAs($this->owner($club))->post(route('club.gifts.store'), $data + ['membership_plan_id' => $plan->id, 'giver_name' => 'Sara',
-            'recipient_name' => 'Noor', 'recipient_phone' => '95551234', 'payment_method' => 'cash'])->assertSessionHasNoErrors();
+            'recipient_name' => 'Noor', 'recipient_phone' => '95551234', 'recipient_consent' => true, 'payment_method' => 'cash'])->assertSessionHasNoErrors();
 
         return $this->asTenant($club, fn () => GiftMembership::latest('id')->first());
     }
@@ -805,8 +790,9 @@ class GiftWhatsAppTest extends TestCase
         $club = $this->club();
         $this->connectWhatsApp($club);
 
-        $this->issueAtDesk($club);
-        $this->assertCount(0, $this->giftMessages($club), 'not recorded: it still waits for her message');
+        $this->actingAs($this->owner($club))->post(route('club.gifts.store'), ['membership_plan_id' => $this->plan($club)->id, 'giver_name' => 'Sara',
+            'recipient_name' => 'Noor', 'recipient_phone' => '95551234', 'payment_method' => 'cash'])->assertSessionHasErrors('recipient_consent');
+        $this->asTenant($club, fn () => $this->assertSame(0, GiftMembership::count(), 'none is issued that would wait unsaid'));
 
         $gift = $this->issueAtDesk($club, ['recipient_consent' => true, 'payment_method' => 'later']);
         $this->assertCount(0, $this->giftMessages($club), 'never before the payment');
@@ -857,19 +843,50 @@ class GiftWhatsAppTest extends TestCase
         $this->assertCount(1, $this->giftMessages($club));
     }
 
-    public function test_a_website_gift_cannot_carry_recorded_consent(): void
+    public function test_a_paid_gift_that_waited_for_her_agreement_is_sent_once_staff_say_it(): void
+    {
+        $club = $this->club();
+        $this->connectWhatsApp($club);
+        $gift = $this->deskGift($club); // issued before the form asked for it
+        $manager = $this->owner($club);
+        $this->assertCount(0, $this->giftMessages($club));
+        $this->actingAs($manager)->get(route('club.gifts.show', $gift))->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('delivery_panel.can_resend', true)->where('delivery_panel.delivery.needs_consent', true));
+
+        $this->post(route('club.gifts.resend', $gift))->assertSessionHasErrors();
+        $this->assertCount(0, $this->giftMessages($club));
+        $this->post(route('club.gifts.resend', $gift), ['recipient_consent' => true])->assertSessionHasNoErrors();
+        $this->assertSame(self::RECIPIENT, $this->giftMessages($club)->sole()->to_phone);
+        $this->asTenant($club, function () use ($gift, $manager) {
+            $this->assertSame($manager->id, $gift->fresh()->recipient_consent_by);
+            $this->assertSame(1, AuditLog::where('event', 'gift.recipient_consent')->count());
+        });
+    }
+
+    public function test_a_website_gift_to_a_member_who_stopped_the_clubs_messages_is_not_paid_before_her_own_message(): void
     {
         $club = $this->club();
         $this->configurePaymob($club);
         $this->connectWhatsApp($club);
-        $plan = $this->plan($club);
-        $this->post(route('site.gift.store', ['club' => $club->slug, 'plan' => $plan->id]), $this->buyer(['recipient_consent' => '1']))->assertSessionHasNoErrors();
+        $member = $this->member($club, ['phone' => self::RECIPIENT]);
+        $this->asTenant($club, fn () => $member->forceFill(['whatsapp_opt_in' => false])->save());
+        $this->post(route('site.gift.store', ['club' => $club->slug, 'plan' => $this->plan($club, ['price' => 30])->id]), $this->buyer())->assertSessionHasNoErrors();
+        $gift = $this->asTenant($club, fn () => GiftMembership::sole());
+        $token = $this->asTenant($club, fn () => $gift->linkToken());
 
-        $this->asTenant($club, function () use ($plan) {
-            $this->assertNull(GiftMembership::sole()->recipient_consent_at);
-            $gift = app(GiftService::class)->issue($plan, ['giver_name' => 'A', 'recipient_name' => 'B', 'recipient_phone' => '95551234', 'recipient_consent' => true], 'site');
-            $this->assertNull($gift->recipient_consent_at);
-        });
+        $this->get('/c/'.$club->slug.'/en/gift/'.$token.'/verify')->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('can_pay', false)->where('verification.state', 'waiting')->where('verification.text', fn ($t) => str_starts_with((string) $t, 'I agree to receive messages from')));
+        // No checkout from the gift's page or the invoice's own pay link.
+        $this->post(route('site.gift.pay', ['club' => $club->slug, 'token' => $token]))->assertRedirectContains('/verify');
+        try {
+            $this->asTenant($club, fn () => app(OnlinePaymentService::class)->start($gift->invoice, 'website'));
+            $this->fail('a checkout opened for a gift that could not be sent');
+        } catch (BusinessRuleException $e) {
+            $this->assertSame('gift.phone_unverified', $e->rule);
+        }
+
+        $this->recipientConfirms($club, $gift)->assertOk();
+        $this->post(route('site.gift.pay', ['club' => $club->slug, 'token' => $token]))->assertRedirectContains('unifiedcheckout');
     }
 
     /** Meta's answer to the gift's last message: withheld, with its code. */

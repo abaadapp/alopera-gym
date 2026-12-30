@@ -59,8 +59,8 @@ final class GiftService
      * The giver picks the language of the recipient's WhatsApp message (ar|en, Arabic when not said) and may hide their
      * name from her (is_anonymous): the invoice and the panel keep the real name either way.
      *
-     * At the desk, staff may record that the giver checked the number and that the recipient agrees (recipient_consent):
-     * the gift is then sent once paid, without her message. Not read for a gift of the website.
+     * The giver checked the number and says the recipient agrees to be written to (recipient_consent, required by the
+     * desk's form and the website's): the gift is then sent once paid, without her message.
      *
      * @param  array{giver_name: string, giver_phone?: string|null, giver_email?: string|null, recipient_name: string, recipient_phone: string, message?: string|null, message_language?: string|null, is_anonymous?: bool|null, recipient_consent?: bool|null, branch_id?: int|null}  $data
      */
@@ -80,7 +80,7 @@ final class GiftService
             throw new BusinessRuleException('gift.recipient_phone', 'أدخل رقم واتساب صحيحًا للمستلمة.', 'recipient_phone');
         }
 
-        $consent = $source !== 'site' && (bool) ($data['recipient_consent'] ?? false);
+        $consent = (bool) ($data['recipient_consent'] ?? false);
 
         return DB::transaction(function () use ($item, $package, $data, $source, $recipientPhone, $consent) {
             $token = Str::random(48);

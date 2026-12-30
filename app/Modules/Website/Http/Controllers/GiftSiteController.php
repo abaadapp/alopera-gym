@@ -53,6 +53,8 @@ class GiftSiteController extends Controller
     /** Gifts this browser bought (session), so only the buyer sees «أكملي الدفع» on a gift still waiting. */
     private const BOUGHT = 'gifts.bought';
 
+    private const CONSENT = 'أكّد أن الرقم صحيح وأن المستلمة موافقة على استلام رسالة من النادي.';
+
     public function __construct(private readonly GiftService $gifts, private readonly GiftLinks $links) {}
 
     /** Only a plan the site shows (active and public) and the club offers as a gift; anything else is not found. */
@@ -117,7 +119,7 @@ class GiftSiteController extends Controller
             'package' => $package ? $this->sitePackage($package) : null,
             'summary' => ['price' => $preview->subtotal, 'tax' => $preview->tax_total, 'tax_rate' => (float) $preview->tax_rate, 'total' => $preview->total],
             'onlinePayments' => $online->available(),
-            // The recipient confirms her WhatsApp number before the gift is paid; said up front when that cannot be done.
+            // The gift is sent to her WhatsApp; said up front when that cannot be done.
             'whatsapp' => $this->whatsappState(),
             'terms' => $this->terms(),
             // The message's language starts as the page's; the giver may pick the other one.
@@ -142,13 +144,15 @@ class GiftSiteController extends Controller
             // hide the giver from her.
             'message_language' => ['nullable', 'in:'.implode(',', array_keys(GiftMembership::LANGUAGES))],
             'is_anonymous' => ['boolean'],
+            // The giver checked the number and says its owner agrees to a message from the club: sent once paid.
+            'recipient_consent' => ['accepted'],
             'accept_terms' => ['accepted'],
             'website' => ['prohibited'], // honeypot
-        ]);
+        ], ['recipient_consent.accepted' => SiteLanguage::word(self::CONSENT)]);
         if (! $online->available()) {
             throw ValidationException::withMessages(['error' => SiteLanguage::word('الدفع الإلكتروني غير متاح حاليًا. يمكن شراء الهدية من استقبال النادي.')]);
         }
-        // The website's path confirms the number before payment: without the club's WhatsApp it cannot, so no gift.
+        // The gift goes to her WhatsApp: without the club's own it cannot, so no gift.
         if ($refusal = app(GiftWhatsApp::class)->verificationRefusal()) {
             throw ValidationException::withMessages(['error' => SiteLanguage::word('تأكيد رقم واتساب المستلمة غير متاح حاليًا، فلا يمكن شراء الهدية من الموقع الآن. يمكن شراؤها من استقبال النادي.')]);
         }
@@ -161,17 +165,18 @@ class GiftSiteController extends Controller
             'recipient_phone' => $data['recipient_phone'],
             'message_language' => $data['message_language'] ?? (SiteLanguage::messageLanguage()),
             'is_anonymous' => (bool) ($data['is_anonymous'] ?? false),
+            'recipient_consent' => true,
         ], 'site'));
         $request->session()->push(self::BOUGHT, $gift->id);
 
-        // Next: the recipient confirms her number from WhatsApp; only then is the gift paid.
+        // Next: the number shown back to check it, and the payment.
         return redirect()->route('site.gift.verify', ['token' => $gift->linkToken()]);
     }
 
     /**
-     * «تأكيد رقم المستلمة»: the buyer's own page between the form and the payment. The number as typed (to check it),
-     * the message the recipient sends from it to the club's number, its state (refreshed by the page), and once
-     * confirmed, the payment. Only for the browser that bought it; anyone else sees the card.
+     * «مراجعة الهدية»: the buyer's own page between the form and the payment. The number as typed (to check it, and
+     * correct it) and the payment. Only where the recipient's own message is still needed (GiftWhatsApp::recipientRefusal:
+     * she stopped the club's messages, or nobody said she agrees) it shows that message and waits for it. Only for the browser that bought it; anyone else sees the card.
      */
     public function verify(Request $request, string $token, OnlinePaymentService $online): Response|RedirectResponse
     {
@@ -187,10 +192,10 @@ class GiftSiteController extends Controller
             'recipient_phone' => $gift->recipient_phone,
             'verification' => (fn (array $v) => ['refusal_text' => $v['refusal_text'] !== null ? SiteLanguage::word($v['refusal_text']) : null] + $v)($whatsapp->verification($gift, SiteLanguage::messageLanguage() === 'en')),
             'total' => $gift->invoice?->balance(),
-            'can_pay' => $gift->phoneVerified() && $online->available() && (bool) $gift->invoice?->isOpen(),
+            'can_pay' => $whatsapp->recipientRefusal($gift) === null && $online->available() && (bool) $gift->invoice?->isOpen(),
             'online_payments' => $online->available(),
             'terms' => $this->terms(),
-        ], __('تأكيد رقم المستلمة'));
+        ], __('مراجعة الهدية والدفع'));
     }
 
     /** A new code (the old one stops), while the number waits for its confirmation. */
@@ -210,12 +215,13 @@ class GiftSiteController extends Controller
         $gift = $this->buyersPendingGift($request, $token);
         $data = $request->validate([
             'recipient_phone' => ['required', 'string', Phone::mobileRule(SiteLanguage::word('أدخل رقم واتساب صحيحًا للمستلمة، مثل 9XXXXXXX أو ‎+968 9XXX XXXX.'))],
-        ]);
+            'recipient_consent' => ['accepted'],
+        ], ['recipient_consent.accepted' => SiteLanguage::word(self::CONSENT)]);
         if ($gift->phoneVerified()) {
             throw ValidationException::withMessages(['recipient_phone' => SiteLanguage::word('تم تأكيد الرقم ولا يُغيَّر من هنا. تواصل مع النادي لتغييره.')]);
         }
         try {
-            $gift = app(GiftWhatsApp::class)->changeRecipient($gift, $data['recipient_phone']);
+            $gift = app(GiftWhatsApp::class)->changeRecipient($gift, $data['recipient_phone'], consent: true);
         } catch (BusinessRuleException $e) {
             throw ValidationException::withMessages(['recipient_phone' => SiteLanguage::word($e->getMessage())]);
         }
@@ -223,7 +229,7 @@ class GiftSiteController extends Controller
         return redirect()->route('site.gift.verify', ['token' => $gift->linkToken()]);
     }
 
-    /** Pay for the gift, once its number is confirmed (OnlinePaymentService refuses it before, whatever the page). */
+    /** Pay for the gift, once it can be sent to its recipient (OnlinePaymentService refuses it before, whatever the page). */
     public function pay(Request $request, string $token, OnlinePaymentService $online): HttpResponse|RedirectResponse
     {
         $gift = $this->buyersPendingGift($request, $token);
@@ -244,7 +250,7 @@ class GiftSiteController extends Controller
     {
         $state = app(GiftWhatsApp::class)->delivery($gift)['state'];
         $note = match ($state) {
-            'not_due' => $gift->phoneVerified() ? null : 'تؤكد المستلمة رقمها برسالة منها، ثم يتم الدفع، فتُرسل الهدية.',
+            'not_due' => app(GiftWhatsApp::class)->recipientRefusal($gift) === null ? null : 'تؤكد المستلمة رقمها برسالة منها، ثم يتم الدفع، فتُرسل الهدية.',
             'waiting' => 'لم تُرسل بعد؛ يمكنك مشاركة رابط الهدية بنفسك.',
             'failed' => 'تعذّر إرسال الهدية إلى واتساب المستلمة. شارك رابط الهدية بنفسك أو تواصل مع النادي.',
             'uncertain' => 'لم يصل ما يؤكد وصول رسالة الهدية أو عدمه. اسأل المستلمة، أو شارك رابط الهدية بنفسك.',
@@ -288,9 +294,9 @@ class GiftSiteController extends Controller
             'whatsapp' => $redeemable ? $this->links->whatsapp($gift, SiteLanguage::messageLanguage() === 'en') : null,
             'claim_url' => $redeemable ? route('site.gift.claim', ['token' => $token]) : null,
             // The buyer, back before the webhook or after leaving the checkout: finish paying on the invoice's pay page,
-            // or first confirm the recipient's number (the website's gift is paid only after that).
+            // or first the page of the recipient's number, when her own message is needed.
             'pay_url' => $buyer && $gift->status === GiftMembership::PENDING && $gift->invoice?->isOpen() && $online->available()
-                ? ($gift->phoneVerified() ? route('site.pay.show', ['token' => $gift->invoice->public_token]) : route('site.gift.verify', ['token' => $token])) : null,
+                ? (app(GiftWhatsApp::class)->recipientRefusal($gift) === null ? route('site.pay.show', ['token' => $gift->invoice->public_token]) : route('site.gift.verify', ['token' => $token])) : null,
             'is_buyer' => $buyer,
             // The buyer's own view of where the gift's WhatsApp message is; nobody else holding the link sees it.
             'delivery' => $buyer ? $this->buyerDelivery($gift) : null,

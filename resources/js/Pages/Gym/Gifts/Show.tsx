@@ -5,7 +5,7 @@ import { Ban, Banknote, CalendarDays, CheckCircle2, Clock, Copy, CreditCard, Gif
 import ClubLayout from '@/Layouts/ClubLayout';
 import { DocumentMeta } from '@/Components/Papers/PaperPanel';
 import { clientKey } from '@/Components/Inventory/parts';
-import { BackLink, Badge, Button, Card, ChoiceCard, ConfirmAction, Field, Input, MemberPicker, Modal, Notice, PageHeader, Select, type MemberHit } from '@/Components/ui';
+import { BackLink, Badge, Button, Card, Checkbox, ChoiceCard, ConfirmAction, Field, Input, MemberPicker, Modal, Notice, PageHeader, Select, type MemberHit } from '@/Components/ui';
 import { useCan, useCurrency } from '@/hooks/useShared';
 import { date, isoDate, money, phone, time } from '@/lib/format';
 import { GIFT_DELIVERY_TONE, GIFT_EVENTS, GIFT_PAYMENT, giftCancelReason, giftForAnotherNumber, giftSource, redeemErrorStep, redeemGeneralErrors, type GiftRow, type GiftWhatsAppPanel, type RedeemStep } from '@/lib/gifts';
@@ -268,7 +268,7 @@ export default function GiftShow({ gift, link, whatsapp, pay_link, pending_trans
 function RecipientWhatsApp({ gift, panel }: { gift: GiftDetail; panel: GiftWhatsAppPanel }) {
     const [changeOpen, setChangeOpen] = useState(false);
     const { verification: v, delivery: d } = panel;
-    const verifyLabel = { verified: 'مؤكَّد برسالة منها', recorded: 'مسجَّل عند الإصدار', waiting: 'بانتظار تأكيدها', expired: 'انتهى رمز التأكيد', unavailable: 'التأكيد غير متاح' }[v.state];
+    const verifyLabel = { verified: 'مؤكَّد برسالة منها', recorded: 'أكّده المُهدي', waiting: 'لم تُسجَّل موافقتها', expired: 'انتهى رمز التأكيد', unavailable: 'التأكيد غير متاح' }[v.state];
     const verifyTone = v.state === 'verified' || v.state === 'recorded' ? 'green' : v.state === 'unavailable' ? 'red' : 'amber';
 
     return (
@@ -299,7 +299,7 @@ function RecipientWhatsApp({ gift, panel }: { gift: GiftDetail; panel: GiftWhats
 
             {v.state === 'waiting' && v.link && (
                 <div className="mt-3 space-y-2 rounded-lg bg-[#f9fafb] p-3 text-[12px] leading-5">
-                    <p className="text-[#4b5563]">تؤكد المستلمة رقمها بإرسال هذه الرسالة من واتساب رقمها إلى رقم النادي (لا تذكر الهدية ولا سعرها):</p>
+                    <p className="text-[#4b5563]">أو تؤكد المستلمة رقمها بإرسال هذه الرسالة من واتساب رقمها إلى رقم النادي (لا تذكر الهدية ولا سعرها):</p>
                     <p className="font-medium text-ink">{v.text}</p>
                     <div className="flex flex-wrap gap-2">
                         <Button size="sm" variant="outline" onClick={() => copy(v.link!)} icon={<Copy />}>نسخ رابط التأكيد</Button>
@@ -308,7 +308,7 @@ function RecipientWhatsApp({ gift, panel }: { gift: GiftDetail; panel: GiftWhats
                     {v.expires_at && <p className="text-[#9ca3af]">الرمز صالح حتى <span className="num">{when(v.expires_at)}</span>.</p>}
                 </div>
             )}
-            <p className="mt-3 text-[11px] leading-5 text-[#9ca3af]">صحة شكل الرقم لا تعني وجود حساب واتساب؛ يتأكد ذلك برسالة من الرقم نفسه فقط. {v.state === 'recorded' ? 'سُجّل عند الإصدار أن المُهدي تأكد من الرقم وأن المستلمة موافقة، فتُرسل الهدية بعد اكتمال الدفع.' : 'تُرسل الهدية بعد اكتمال الدفع وتأكيد الرقم.'}</p>
+            <p className="mt-3 text-[11px] leading-5 text-[#9ca3af]">صحة شكل الرقم لا تعني وجود حساب واتساب؛ يتأكد ذلك برسالة من الرقم نفسه فقط. {v.state === 'recorded' ? 'أكّد المُهدي الرقم وموافقة المستلمة، فتُرسل الهدية فور اكتمال الدفع.' : 'تُرسل الهدية بعد اكتمال الدفع.'}</p>
 
             {(panel.can_new_code || panel.can_change || panel.can_resend) && (
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -316,7 +316,9 @@ function RecipientWhatsApp({ gift, panel }: { gift: GiftDetail; panel: GiftWhats
                         <ConfirmAction url={route('club.gifts.resend', gift.id)} title={d.state === 'failed' || d.state === 'uncertain' ? 'إعادة إرسال الهدية' : 'إرسال الهدية'}
                             message={d.state === 'uncertain'
                                 ? 'قد تكون الرسالة السابقة وصلت المستلمة: لم يصل من واتساب ما يؤكد ذلك أو ينفيه. أعدها فقط بعد أن تتأكد منها أنها لم تصلها، وإلا وصلتها مرتين.'
+                                : d.needs_consent ? 'بالإرسال تُقرّ أن المُهدي تأكد من الرقم وأن المستلمة موافقة على استلام رسالة من النادي. يُسجَّل الإقرار باسمك.'
                                 : 'تُجهَّز رسالة الهدية مرة واحدة إلى رقم المستلمة. لا تُعاد ما دامت الرسالة السابقة في الطريق.'}
+                            data={d.needs_consent ? { recipient_consent: true } : undefined}
                             confirmLabel={d.state === 'uncertain' ? 'تأكدت؛ أعد الإرسال' : 'إرسال'} tone="primary" size="sm" icon={<RefreshCw />}>
                             {d.state === 'failed' || d.state === 'uncertain' ? 'إعادة الإرسال' : 'إرسال الآن'}
                         </ConfirmAction>
@@ -336,7 +338,7 @@ function RecipientWhatsApp({ gift, panel }: { gift: GiftDetail; panel: GiftWhats
 }
 
 function ChangeRecipientModal({ open, onClose, gift }: { open: boolean; onClose: () => void; gift: GiftDetail }) {
-    const form = useForm({ recipient_phone: '' });
+    const form = useForm({ recipient_phone: '', recipient_consent: false });
     const submit = (e: FormEvent) => {
         e.preventDefault();
         form.post(route('club.gifts.recipient', gift.id), { preserveScroll: true, onSuccess: () => { form.reset(); onClose(); } });
@@ -350,17 +352,19 @@ function ChangeRecipientModal({ open, onClose, gift }: { open: boolean; onClose:
             footer={
                 <>
                     <Button variant="outline" onClick={onClose}>إلغاء</Button>
-                    <Button type="submit" form="change-recipient" loading={form.processing}>حفظ الرقم</Button>
+                    <Button type="submit" form="change-recipient" loading={form.processing} disabled={!form.data.recipient_consent}>حفظ الرقم</Button>
                 </>
             }
         >
             <form id="change-recipient" onSubmit={submit} className="space-y-4">
                 <Notice tone="amber">
-                    يُلغى تأكيد الرقم الحالي، ويؤكد الرقم الجديد برسالة منه قبل الإرسال.
+                    تُرسل الهدية إلى الرقم الجديد فور الحفظ إن كانت مدفوعة، وإلا فبعد اكتمال الدفع.
                     {(gift.paid_at || gift.delivery.state !== 'not_due') && <> ولأن رابط الهدية ربما وصل إلى الرقم السابق، يُصدر رابط جديد ويتوقف القديم.</>}
                 </Notice>
                 <Field label="الرقم الجديد" error={form.errors.recipient_phone} required hint="رقم عماني مثل 9XXXXXXX، أو رقم دولي يبدأ بـ +">
                     <Input dir="ltr" type="tel" value={form.data.recipient_phone} onChange={(e) => form.setData('recipient_phone', e.target.value)} placeholder="9XXXXXXX" maxLength={32} autoFocus />
+                    <Checkbox className="mt-2" label="تأكد المُهدي من الرقم، والمستلمة موافقة على استلام رسالة من النادي" checked={form.data.recipient_consent} onChange={(e) => form.setData('recipient_consent', e.target.checked)} />
+                    {form.errors.recipient_consent && <p className="mt-1 text-xs text-red-600">{form.errors.recipient_consent}</p>}
                 </Field>
             </form>
         </Modal>

@@ -61,7 +61,7 @@ export const AUDIT_EVENTS: Record<string, string> = {
     'notes.created': 'إضافة ملاحظة للفريق', 'notes.updated': 'تعديل ملاحظة للفريق', 'notes.status': 'تغيير حالة ملاحظة للفريق', 'notes.deleted': 'حذف ملاحظة للفريق',
     'loyalty.adjusted': 'تعديل نقاط الولاء', 'loyalty.redeemed': 'استبدال نقاط الولاء', 'loyalty.settings_changed': 'تعديل إعدادات الولاء',
     'gift.created': 'إنشاء هدية', 'gift.paid': 'دفع هدية', 'gift.unpaid': 'إعادة هدية لانتظار الدفع', 'gift.redeemed': 'استلام هدية', 'gift.cancelled': 'إلغاء هدية', 'gift.expired': 'انتهاء هدية',
-    'gift.refunded': 'رد مبلغ هدية', 'gift.link_rotated': 'تغيير رابط هدية', 'gift.recipient_changed': 'تغيير مستلمة الهدية', 'gift.phone_verified': 'تأكيد هاتف مستلمة الهدية',
+    'gift.refunded': 'رد مبلغ هدية', 'gift.link_rotated': 'تغيير رابط هدية', 'gift.recipient_changed': 'تغيير مستلمة الهدية', 'gift.recipient_consent': 'تسجيل موافقة مستلمة الهدية', 'gift.phone_verified': 'تأكيد هاتف مستلمة الهدية',
     'gift.phone_verify_refused': 'رفض تأكيد هاتف الهدية', 'gift.whatsapp_queued': 'إرسال الهدية بواتساب', 'gift.whatsapp_resent': 'إعادة إرسال الهدية بواتساب',
     'gift.whatsapp_failed': 'فشل إرسال الهدية بواتساب', 'gift.whatsapp_uncertain': 'إرسال الهدية بواتساب غير مؤكد',
     'document.renewed': 'تجديد مستند', 'document.deleted': 'حذف مستند',
