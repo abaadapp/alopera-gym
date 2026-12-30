@@ -179,7 +179,7 @@ function IssueGiftModal({ open, onClose, plans, packages, methods, redeemDays }:
             footer={
                 <>
                     <Button variant="outline" onClick={onClose}>إلغاء</Button>
-                    <Button type="submit" form="issue-gift" loading={form.processing} disabled={!chosen}>إصدار الهدية</Button>
+                    <Button type="submit" form="issue-gift" loading={form.processing} disabled={!chosen || !form.data.recipient_consent}>إصدار الهدية</Button>
                 </>
             }
         >
@@ -242,9 +242,10 @@ function IssueGiftModal({ open, onClose, plans, packages, methods, redeemDays }:
                     <Field label="هاتف المُهدي" error={err.giver_phone}>
                         <Input dir="ltr" type="tel" value={form.data.giver_phone} onChange={(e) => form.setData('giver_phone', e.target.value)} placeholder="9XXXXXXX" />
                     </Field>
-                    <Field label="رقم واتساب المستلمة" required error={err.recipient_phone} hint={`${form.data.recipient_consent ? 'تُرسل الهدية إلى واتساب هذا الرقم فور اكتمال الدفع.' : 'تُرسل الهدية إلى واتساب هذا الرقم بعد اكتمال الدفع وبعد أن تؤكده المستلمة برسالة منه.'} لا يُستلم من الرابط إلا بحساب هذا الرقم.`}>
+                    <Field label="رقم واتساب المستلمة" required error={err.recipient_phone} hint="تُرسل الهدية إلى واتساب هذا الرقم فور اكتمال الدفع. لا يُستلم من الرابط إلا بحساب هذا الرقم.">
                         <Input dir="ltr" type="tel" value={form.data.recipient_phone} onChange={(e) => form.setData('recipient_phone', e.target.value)} placeholder="9XXXXXXX" maxLength={32} required />
                         <Checkbox className="mt-2" label="تأكد المُهدي من الرقم، والمستلمة موافقة على استلام رسالة من النادي" checked={form.data.recipient_consent} onChange={(e) => form.setData('recipient_consent', e.target.checked)} />
+                        {err.recipient_consent && <p className="mt-1 text-xs text-red-600">{err.recipient_consent}</p>}
                     </Field>
                     <Field label="بريد المُهدي" error={err.giver_email}>
                         <Input dir="ltr" type="email" value={form.data.giver_email} onChange={(e) => form.setData('giver_email', e.target.value)} />

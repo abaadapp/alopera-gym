@@ -301,12 +301,12 @@ class GiftMembership extends Model implements BranchOwned
     }
 
     /**
-     * Issued at the desk with staff recording that the giver checked the number and that the recipient agrees to be
-     * written to (owner's decision, 2026-12-24). Never a gift bought on the website: its number needs her own message.
+     * The giver said, on buying it (to staff at the desk, or on the website herself), that the number is right and that
+     * the recipient agrees to be written to: every gift since 2026-12-30 (owner's decision), so it goes once paid.
      */
     public function consentRecorded(): bool
     {
-        return $this->source === 'staff' && $this->recipient_consent_at !== null;
+        return $this->recipient_consent_at !== null;
     }
 
     public function whatsappMessage(): BelongsTo

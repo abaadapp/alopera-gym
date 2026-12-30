@@ -86,7 +86,7 @@ export interface GiftWhatsAppPanel {
         refusal: string | null;
         refusal_text: string | null;
     };
-    delivery: { state: GiftDeliveryState; label: string; at: string | null; reason: string | null; can_send: boolean; attempts: number };
+    delivery: { state: GiftDeliveryState; label: string; at: string | null; reason: string | null; can_send: boolean; needs_consent: boolean; attempts: number };
     can_new_code: boolean;
     can_change: boolean;
     can_resend: boolean;
@@ -145,6 +145,7 @@ export const GIFT_EVENTS: Record<string, string> = {
     'gift.phone_verified': 'أكدت المستلمة رقم واتساب برسالة منه',
     'gift.phone_verify_refused': 'وصل رمز تأكيد لم يُقبل (من رقم آخر أو بعد انتهائه)',
     'gift.recipient_changed': 'غُيّر رقم واتساب المستلمة',
+    'gift.recipient_consent': 'سُجّلت موافقة المستلمة على استلام الرسالة',
     'gift.whatsapp_queued': 'جُهّزت رسالة الهدية للإرسال عبر واتساب',
     'gift.whatsapp_resent': 'أُعيد إرسال رسالة الهدية',
     'gift.whatsapp_failed': 'فشل إرسال رسالة الهدية',

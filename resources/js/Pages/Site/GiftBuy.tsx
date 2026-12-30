@@ -34,7 +34,7 @@ interface Props {
     /** The total as the gift's invoice will be issued: the plan's price and its tax, nothing else. */
     summary: { price: string; tax: string; tax_rate: number; total: string };
     onlinePayments: boolean;
-    /** The recipient confirms her WhatsApp number before payment: not possible while the club's WhatsApp is not connected. */
+    /** The gift is sent to her WhatsApp: not possible while the club's WhatsApp is not connected. */
     whatsapp: { available: boolean; refusal: string | null };
     terms: GiftTermsData;
     /** The recipient's WhatsApp language to start with: the page's. The giver may pick the other one. */
@@ -59,6 +59,20 @@ export function GiftField({ label, error, hint, required, children, className }:
     );
 }
 
+/** The giver's word that the number is right and its owner agrees to the club's message: asked with every number typed. */
+export function GiftConsent({ checked, onChange, error, className }: { checked: boolean; onChange: (v: boolean) => void; error?: string; className?: string }) {
+    const t = useT();
+    return (
+        <label className={cn('flex cursor-pointer items-start gap-3 text-[15px] leading-6', className)}>
+            <input type="checkbox" name="recipient_consent" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-[#C9A042]" aria-invalid={!!error} required />
+            <span className="flex flex-col">
+                <span className="font-semibold">{t('الرقم صحيح، والمستلمة موافقة على أن يصلها من النادي رسالة على واتساب.')}</span>
+                {error && <span className="text-sm text-[#A33A22]">{error}</span>}
+            </span>
+        </label>
+    );
+}
+
 export function GiftAlert({ children }: { children: ReactNode }) {
     return (
         <div role="alert" className="flex items-start gap-3 rounded-2xl border border-[#A33A22]/30 bg-[#FBEDEA] px-4 py-3 text-[15px] leading-7 text-[#7A2A18]">
@@ -72,7 +86,7 @@ export function GiftAlert({ children }: { children: ReactNode }) {
  * «إهداء هذه الباقة»: the giver's details (and whether to hide their name from the recipient), the recipient's name and
  * WhatsApp number (required: the gift is sent there), the language of her WhatsApp message (the giver's choice, not the
  * page's), the gift's conditions, its expiry and no-refund policy to agree to, and the total. No free-text message. Next comes the
- * recipient's confirmation of her number (GiftVerify), then the gateway. No account is needed. The gift is usable —
+ * review of the number and the payment (GiftVerify), then the gateway. No account is needed. The gift is usable —
  * and sent — only once the gateway's signed confirmation paid it.
  */
 export default function GiftBuy({ site, seo, plan, package: pkg = null, summary, onlinePayments, whatsapp, terms, message_language }: Props) {
@@ -87,6 +101,7 @@ export default function GiftBuy({ site, seo, plan, package: pkg = null, summary,
         recipient_phone: '',
         message_language,
         is_anonymous: false,
+        recipient_consent: false,
         accept_terms: false,
         website: '',
     });
@@ -132,8 +147,8 @@ export default function GiftBuy({ site, seo, plan, package: pkg = null, summary,
                         <span className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--site-accent)]"><Gift className="size-4" /> {t('إهداء باقة')}</span>
                         <h1 className="m-0 text-[clamp(26px,6vw,36px)] leading-tight font-bold">{t('إهداء :plan', { plan: itemName })}</h1>
                         <p className="m-0 text-[15px] text-[#5E5648]">{pkg
-                            ? t('تؤكد المستلمة رقم واتسابها برسالة منها، ثم يتم الدفع، ونرسل لها الهدية على واتساب بعد تأكيد الدفع، وتبدأ الباقة يوم تستلمها.')
-                            : t('تؤكد المستلمة رقم واتسابها برسالة منها، ثم يتم الدفع، ونرسل لها الهدية على واتساب بعد تأكيد الدفع، وتختار يوم بدء اشتراكها.')}</p>
+                            ? t('بعد تأكيد الدفع نرسل الهدية مباشرة إلى واتساب المستلمة، وتبدأ الباقة يوم تستلمها.')
+                            : t('بعد تأكيد الدفع نرسل الهدية مباشرة إلى واتساب المستلمة، وتختار يوم بدء اشتراكها.')}</p>
                     </header>
 
                     {/* The package, as it will be given: its sessions, their length and how long it runs once taken. */}
@@ -206,7 +221,7 @@ export default function GiftBuy({ site, seo, plan, package: pkg = null, summary,
                             className="sm:col-span-2"
                             error={errors.recipient_phone}
                             hint={
-                                form.data.recipient_phone.trim() === '' ? t('نرسل الهدية إلى واتساب هذا الرقم. قبل الدفع تؤكد المستلمة الرقم برسالة منها.')
+                                form.data.recipient_phone.trim() === '' ? t('نرسل الهدية إلى واتساب هذا الرقم فور تأكيد الدفع.')
                                     : shapeOk ? phrase(t('سنرسل إلى: :number. تأكد أنه رقم واتساب المستلمة.'), { number: <bdi dir="ltr" className="font-semibold num">{displayPhone(typed)}</bdi> })
                                     : t('اكتب رقمًا عمانيًا يبدأ بـ 9 أو 7 (8 أرقام)، أو رقمًا دوليًا يبدأ بـ +.')
                             }
@@ -216,6 +231,7 @@ export default function GiftBuy({ site, seo, plan, package: pkg = null, summary,
                                 <input className={cn(giftInput, 'text-start')} type="tel" inputMode="tel" dir="ltr" value={form.data.recipient_phone} onChange={(e) => form.setData('recipient_phone', e.target.value)} maxLength={32} autoComplete="off" placeholder="9XXXXXXX" required aria-invalid={!!errors.recipient_phone || (form.data.recipient_phone.trim() !== '' && !shapeOk)} aria-label={t('رقم واتساب المستلمة')} />
                             </span>
                         </GiftField>
+                        <GiftConsent checked={form.data.recipient_consent} onChange={(v) => form.setData('recipient_consent', v)} error={errors.recipient_consent} className="sm:col-span-2" />
                         <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0 sm:col-span-2" aria-describedby="gift-language-hint">
                             <legend className="mb-1.5 p-0 text-sm font-semibold">{t('لغة رسالة الإهداء')}</legend>
                             <div role="radiogroup" aria-label={t('لغة رسالة الإهداء')} className="grid grid-cols-2 gap-2">
@@ -287,7 +303,7 @@ export default function GiftBuy({ site, seo, plan, package: pkg = null, summary,
                         disabled={!ready || form.processing}
                         className="inline-flex h-[54px] items-center justify-center gap-2 rounded-full bg-[var(--site-gold)] px-6 text-base font-bold text-[var(--site-ink)] transition-colors hover:bg-[#DDB85C] disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                        {form.processing ? t('جارٍ الإرسال…') : t('متابعة: تأكيد رقم المستلمة')}
+                        {form.processing ? t('جارٍ الإرسال…') : t('متابعة إلى المراجعة والدفع')}
                         {!form.processing && <Lock className="size-4" />}
                     </button>
                     <p className="m-0 flex items-center justify-center gap-1.5 text-center text-[13px] text-[#7A7060]"><Lock className="size-3.5" /> {t('الدفع عبر بوابة دفع آمنة، ولا نحفظ بيانات البطاقة.')}</p>

@@ -82,7 +82,7 @@ class PackageGiftTest extends TestCase
         // Type, package, giver, recipient (required number), hide the name, pay at the desk.
         $this->actingAs($owner)->post(route('club.gifts.store'), [
             'kind' => 'training', 'pt_package_id' => $package->id, 'giver_name' => 'Sara', 'recipient_name' => 'Noor',
-            'recipient_phone' => '95551234', 'message_language' => 'ar', 'is_anonymous' => false, 'payment_method' => 'cash',
+            'recipient_phone' => '95551234', 'message_language' => 'ar', 'is_anonymous' => false, 'recipient_consent' => true, 'payment_method' => 'cash',
         ])->assertSessionHasNoErrors()->assertRedirect();
         $gift = $this->asTenant($club, fn () => GiftMembership::sole());
         $this->assertSame([GiftMembership::PAID, 'training', $package->id, null], [$gift->status, $gift->kind, $gift->pt_package_id, $gift->membership_plan_id]);
@@ -161,14 +161,14 @@ class PackageGiftTest extends TestCase
             ->where('package.name', 'Nutrition plan')->where('package.kind_label', 'Nutrition package'));
 
         $this->post(route('site.gift.package.store', ['club' => $club->slug, 'package' => $package->id]), [
-            'giver_name' => 'Sara', 'giver_phone' => '91234567', 'recipient_name' => 'Noor', 'recipient_phone' => '95551234', 'accept_terms' => '1',
+            'giver_name' => 'Sara', 'giver_phone' => '91234567', 'recipient_name' => 'Noor', 'recipient_phone' => '95551234', 'recipient_consent' => '1', 'accept_terms' => '1',
         ])->assertSessionHasNoErrors()->assertRedirect();
         $gift = $this->asTenant($club, fn () => GiftMembership::sole());
         $this->assertSame(['nutrition', 'site', GiftMembership::PENDING], [$gift->kind, $gift->source, $gift->status]);
 
-        $this->recipientConfirms($club, $gift)->assertOk();
         $gift = $this->pay($club, $gift);
         $this->assertSame(GiftMembership::PAID, $gift->status);
+        app()->setLocale('ar'); // the English page above left its language on the links made here
 
         // The card: what is given, its sessions and validity; the claim, then the portal without a date to choose.
         $token = $this->asTenant($club, fn () => $gift->linkToken());
@@ -212,7 +212,7 @@ class PackageGiftTest extends TestCase
         });
         // The desk: a nutrition type with a training package is refused; the hidden one is giftable at the desk.
         $owner = $this->owner($club);
-        $this->actingAs($owner)->post(route('club.gifts.store'), ['kind' => 'nutrition', 'pt_package_id' => $hidden->id, 'giver_name' => 'A', 'recipient_name' => 'B', 'recipient_phone' => '95551234', 'payment_method' => 'later'])
+        $this->actingAs($owner)->post(route('club.gifts.store'), ['kind' => 'nutrition', 'pt_package_id' => $hidden->id, 'giver_name' => 'A', 'recipient_name' => 'B', 'recipient_phone' => '95551234', 'recipient_consent' => true, 'payment_method' => 'later'])
             ->assertSessionHasErrors('pt_package_id');
         $this->actingAs($owner)->get(route('club.gifts.index'))->assertInertia(fn (AssertableInertia $p) => $p->has('packages', 1)->where('packages.0.id', $hidden->id));
     }

@@ -122,7 +122,7 @@ describe('buying a gift: the policy before payment (#192)', () => {
         // The agreement is in the policy box, and the box comes before the total and the button.
         expect(policy.querySelector('input[type="checkbox"]')).toBeTruthy();
         const total = screen.getByText('الإجمالي');
-        const pay = screen.getByText('متابعة: تأكيد رقم المستلمة');
+        const pay = screen.getByText('متابعة إلى المراجعة والدفع');
         expect(policy.compareDocumentPosition(total) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(policy.compareDocumentPosition(pay) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
@@ -132,7 +132,10 @@ describe('buying a gift: the policy before payment (#192)', () => {
         const input = screen.getByText('رقم واتساب المستلمة').closest('label')?.querySelector('input');
         expect(input?.getAttribute('dir')).toBe('ltr');
         expect(input?.hasAttribute('required')).toBe(true);
-        expect(screen.getByText('نرسل الهدية إلى واتساب هذا الرقم. قبل الدفع تؤكد المستلمة الرقم برسالة منها.')).toBeTruthy();
+        expect(screen.getByText('نرسل الهدية إلى واتساب هذا الرقم فور تأكيد الدفع.')).toBeTruthy();
+        // The giver's word about the number is asked with it, unticked.
+        const consent = document.querySelector<HTMLInputElement>('input[name="recipient_consent"]');
+        expect([consent?.required, consent?.checked]).toEqual([true, false]);
         expect(screen.getByText('+968')).toBeTruthy();
     });
 
@@ -140,7 +143,7 @@ describe('buying a gift: the policy before payment (#192)', () => {
         render(<GiftBuy site={site} seo={{ title: 'إهداء' }} plan={plan} summary={{ price: '29.000', tax: '0.000', tax_rate: 0, total: '29.000' }} onlinePayments
             whatsapp={{ available: false, refusal: 'تأكيد رقم واتساب المستلمة غير متاح حاليًا، فلا يمكن شراء الهدية من الموقع الآن. يمكن شراؤها من استقبال النادي.' }} terms={terms} message_language="ar" />);
         expect(screen.getByText('تأكيد رقم واتساب المستلمة غير متاح حاليًا، فلا يمكن شراء الهدية من الموقع الآن. يمكن شراؤها من استقبال النادي.')).toBeTruthy();
-        expect((screen.getByText('متابعة: تأكيد رقم المستلمة').closest('button') as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByText('متابعة إلى المراجعة والدفع').closest('button') as HTMLButtonElement).disabled).toBe(true);
     });
 
     it('asks no free-text message, offers the message language (the page\'s first) and hiding the giver\'s name, off', () => {
@@ -184,10 +187,10 @@ describe('buying a gift: the policy before payment (#192)', () => {
             'لا تُردّ قيمة الهدية بعد انتهاء مهلتها أو بعد استلامها، ولا يُردّ جزء منها.',
             'أوافق على سياسة الهدية وشروطها و:terms',
             'رقم واتساب المستلمة',
-            'نرسل الهدية إلى واتساب هذا الرقم. قبل الدفع تؤكد المستلمة الرقم برسالة منها.',
+            'نرسل الهدية إلى واتساب هذا الرقم فور تأكيد الدفع.',
             'سنرسل إلى: :number. تأكد أنه رقم واتساب المستلمة.',
             'اكتب رقمًا عمانيًا يبدأ بـ 9 أو 7 (8 أرقام)، أو رقمًا دوليًا يبدأ بـ +.',
-            'متابعة: تأكيد رقم المستلمة',
+            'متابعة إلى المراجعة والدفع',
             'تأكيد رقم واتساب المستلمة غير متاح حاليًا، فلا يمكن شراء الهدية من الموقع الآن. يمكن شراؤها من استقبال النادي.',
             FOR_NUMBER,
             'استخدمي رقم الجوال الذي أدخله المُهدي.',
@@ -295,8 +298,22 @@ describe('the recipient\'s WhatsApp number (#192)', () => {
         expect(screen.queryByText('فتح واتساب وإرسال الرسالة')).toBeNull();
     });
 
+    it('with the giver\'s word given, shows the number to check and the payment, and asks nothing of the recipient', () => {
+        const { container } = page(verification({ state: 'recorded', code: null, text: null, link: null, expires_at: null }), true);
+        expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('مراجعة الهدية والدفع');
+        expect(container.textContent).toContain('+968 9555 1234');
+        expect(container.textContent).not.toContain('كيف تؤكد المستلمة رقمها');
+        expect(container.textContent).not.toContain('يظهر الدفع بعد تأكيد رقم المستلمة.');
+        expect((screen.getByText('ادفع', { exact: false, selector: 'button' }) as HTMLButtonElement).disabled).toBe(false);
+        // A corrected number is said again to be right, and its owner to agree.
+        fireEvent.click(screen.getByText('تعديل الرقم'));
+        expect(container.querySelector<HTMLInputElement>('input[name="recipient_consent"]')?.required).toBe(true);
+    });
+
     it('has the English of the confirmation page', () => {
-        for (const text of ['تأكيد رقم واتساب المستلمة', 'كيف تؤكد المستلمة رقمها', 'فتح واتساب وإرسال الرسالة', 'نسخ رابط التأكيد', 'إرسال رابط التأكيد للمستلمة', 'انسخ الرابط وأرسله للمستلمة:',
+        for (const text of ['مراجعة الهدية والدفع', 'الخطوة الأخيرة', 'متابعة إلى المراجعة والدفع', 'الرقم صحيح، والمستلمة موافقة على أن يصلها من النادي رسالة على واتساب.',
+            'هدية :plan إلى :name. راجع الرقم قبل الدفع: نرسل إليه الهدية مباشرة بعد تأكيد الدفع.', 'نرسل الهدية إلى واتساب هذا الرقم فور تأكيد الدفع.',
+            'تأكيد رقم واتساب المستلمة', 'كيف تؤكد المستلمة رقمها', 'فتح واتساب وإرسال الرسالة', 'نسخ رابط التأكيد', 'إرسال رابط التأكيد للمستلمة', 'انسخ الرابط وأرسله للمستلمة:',
             'لتأكيد رقمكِ، افتحي هذا الرابط وأرسلي الرسالة الجاهزة من واتساب:', 'بانتظار رسالة المستلمة…',
             'يظهر الدفع بعد تأكيد رقم المستلمة.', 'ادفع :amount وأهدِ الآن', 'تم تأكيد الرقم برسالة من المستلمة. بعد تأكيد الدفع نرسل لها الهدية على واتساب.',
             'صحة شكل الرقم لا تعني أن له حسابًا على واتساب: يتأكد ذلك فقط عندما تصلنا رسالة من الرقم نفسه.']) expect(hasEnglish(text), text).toBe(true);
@@ -344,6 +361,6 @@ describe('package gifts on the site and the portal', () => {
     it('has the English of every new phrase', () => {
         for (const text of ['تبدأ الباقة يوم تستلمها المستلمة، وتُحسب صلاحيتها منه.', ':n جلسات × :m دقيقة', 'صالحة :n يومًا من الاستلام', 'إهداء الباقة',
             'تبدأ الباقة اليوم عند تأكيد الاستلام، وتُحسب صلاحيتها من اليوم.', 'نوع الهدية', 'الجلسات والصلاحية', 'اليوم',
-            'تؤكد المستلمة رقم واتسابها برسالة منها، ثم يتم الدفع، ونرسل لها الهدية على واتساب بعد تأكيد الدفع، وتبدأ الباقة يوم تستلمها.']) expect(hasEnglish(text), text).toBe(true);
+            'بعد تأكيد الدفع نرسل الهدية مباشرة إلى واتساب المستلمة، وتبدأ الباقة يوم تستلمها.']) expect(hasEnglish(text), text).toBe(true);
     });
 });

@@ -45,7 +45,7 @@ describe('«هدايا الاشتراكات» in the panel (#192)', () => {
     });
 
     it('reads the history, the source and a voided invoice in words', () => {
-        expect(Object.keys(GIFT_EVENTS)).toHaveLength(15);
+        expect(Object.keys(GIFT_EVENTS)).toHaveLength(16);
         expect(GIFT_EVENTS['gift.unpaid']).toBe('أُلغيت دفعتها فعادت بانتظار الدفع');
         expect(GIFT_EVENTS['gift.link_rotated']).toBe('أُصدر لها رابط جديد');
         expect(giftCancelReason('invoice_voided')).toBe('أُلغيت فاتورتها');

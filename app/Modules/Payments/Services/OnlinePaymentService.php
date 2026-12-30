@@ -16,6 +16,7 @@ use App\Modules\Gym\Models\GiftMembership;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Models\MembershipCheckout;
 use App\Modules\Gym\Models\PtSubscription;
+use App\Modules\Gym\Services\GiftWhatsApp;
 use App\Modules\Gym\Services\MembershipCheckouts;
 use App\Modules\Inventory\Models\Sale;
 use App\Modules\Payments\Events\OnlinePaymentFailed;
@@ -159,10 +160,10 @@ final class OnlinePaymentService
             if (Payment::where('invoice_id', $invoice->id)->gatewayCreditLeft()->exists()) {
                 throw new BusinessRuleException('paymob.held', 'وصلنا تأكيد دفعة إلكترونية لهذه الفاتورة وهي قيد المراجعة لدى النادي؛ لا حاجة للدفع مرة أخرى.');
             }
-            // A gift bought on the website is paid only once its recipient confirmed her WhatsApp number with a message
-            // from it (#192), whichever page the checkout is asked from (the gift's page or the invoice's pay link).
+            // A gift bought on the website is paid only when it can then be sent: its giver said the recipient agrees, or
+            // she confirmed the number herself (a must for one who stopped the club's messages), whichever page asks.
             $gift = $invoice->type === 'gift' ? GiftMembership::where('invoice_id', $invoice->id)->first() : null;
-            if ($gift && $gift->source === 'site' && ! $gift->phoneVerified()) {
+            if ($gift && $gift->source === 'site' && app(GiftWhatsApp::class)->recipientRefusal($gift) !== null) {
                 throw new BusinessRuleException('gift.phone_unverified', 'أكّد رقم واتساب المستلمة أولًا، ثم ادفع قيمة الهدية.');
             }
             // An invoice with a payment link opens a page only through its current link, until its time (read under the

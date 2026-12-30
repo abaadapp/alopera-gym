@@ -56,7 +56,7 @@ class GiftSiteTest extends TestCase
     /** @return array<string, string> */
     private function buyer(array $overrides = []): array
     {
-        return $overrides + ['giver_name' => 'Sara Giver', 'giver_phone' => '91234567', 'recipient_name' => 'Noor', 'recipient_phone' => '95551234', 'message' => 'Happy birthday!', 'accept_terms' => '1'];
+        return $overrides + ['giver_name' => 'Sara Giver', 'giver_phone' => '91234567', 'recipient_name' => 'Noor', 'recipient_phone' => '95551234', 'message' => 'Happy birthday!', 'recipient_consent' => '1', 'accept_terms' => '1'];
     }
 
     private function paidGift(Tenant $club): GiftMembership
@@ -130,13 +130,11 @@ class GiftSiteTest extends TestCase
 
         $this->connectWhatsApp($club);
 
-        // The form leads to the recipient's confirmation, not to the gateway: no checkout before her number is confirmed.
+        // The form leads to the review of the number, not straight to the gateway.
         $this->post(route('site.gift.store', ['club' => $club->slug, 'plan' => $plan->id]), $this->buyer())->assertRedirectContains('/verify');
         $gift = $this->asTenant($club, fn () => GiftMembership::sole());
-        $this->post(route('site.gift.pay', ['club' => $club->slug, 'token' => $this->token($club, $gift)]))->assertRedirectContains('/verify');
         $this->asTenant($club, fn () => $this->assertSame(0, PaymentIntent::count()));
 
-        $this->recipientConfirms($club, $gift)->assertOk();
         $this->post(route('site.gift.pay', ['club' => $club->slug, 'token' => $this->token($club, $gift)]))->assertRedirectContains('unifiedcheckout');
 
         [$gift, $intent] = $this->asTenant($club, fn () => [GiftMembership::sole(), PaymentIntent::sole()]);
@@ -293,7 +291,6 @@ class GiftSiteTest extends TestCase
         $this->connectWhatsApp($club);
         $this->post(route('site.gift.store', ['club' => $club->slug, 'plan' => $plan->id]), $this->buyer());
         $gift = $this->asTenant($club, fn () => GiftMembership::sole());
-        $this->recipientConfirms($club, $gift)->assertOk();
         $this->post(route('site.gift.pay', ['club' => $club->slug, 'token' => $this->token($club, $gift)]));
         [$gift, $intent] = $this->asTenant($club, fn () => [GiftMembership::sole(), PaymentIntent::sole()]);
         // A desk payment on part of it keeps its invoice from being voided by the cancellation.

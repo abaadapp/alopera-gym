@@ -21,6 +21,7 @@ use App\Modules\Messaging\Services\WhatsAppService;
 use App\Modules\Website\Support\GiftLinks;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -29,12 +30,13 @@ use Illuminate\Support\Facades\DB;
  * Confirming the number. Neither Meta's Cloud API nor 360dialog offers an official way to ask whether a number has
  * WhatsApp, and a send WhatsApp accepts proves nothing either. So the number counts as confirmed only when the
  * recipient herself sends the club's number a message from it carrying the gift's code: a signed webhook, from that
- * very number (its wa_id), with a code of this gift that has not expired. The message she sends says she agrees to
- * receive the club's messages on the number — her consent, which Meta asks for before a business writes to someone —
- * and says nothing of a gift or a price. On the website the gift cannot be paid before that (the mandatory path); at
- * the desk it can, and the gift waits for the confirmation to be sent — unless staff recorded, on issuing it, that the
- * giver checked the number and that the recipient agrees (GiftMembership::consentRecorded, owner's decision 2026-12-24):
- * then it goes once paid, except to a member who herself stopped the club's messages.
+ * very number (its wa_id), with a code of this gift that has not expired.
+ *
+ * Who may be written to (owner's decision, 2026-12-30). A gift does not wait for that message: its giver says on buying
+ * it, at the desk or on the website, that the number is right and that the recipient agrees to a message from the club
+ * (GiftMembership::consentRecorded; Meta asks for the recipient's agreement before a business writes to someone), and
+ * it goes once paid. Her own message is needed only where nobody said so (a gift from before this) and for a member who
+ * herself stopped the club's messages; a website gift in either case is not paid before it.
  *
  * Sending. Once the gift is paid in full (InvoicePaid → ActivatePaidItems → GiftService::markPaid) and its number
  * confirmed, its message is queued and sent after the transaction commits, never before the payment and never from a
@@ -95,7 +97,7 @@ final class GiftWhatsApp
         'template_missing' => 'قالب رسالة الهدية (:lang) غير موجود في واتساب ← القوالب.',
         'template_not_approved' => 'قالب رسالة الهدية (:lang) لم يُعتمد بعد: أنشئه في Meta بهذه اللغة، ثم اجعله «معتمد» في واتساب ← القوالب. لا تُرسل الهدية بلغة أخرى.',
         'template_outdated' => 'قالب رسالة الهدية (:lang) من الإصدار السابق بمتغيرات أخرى، فلا يُرسل به. اجعله «مسودة» في واتساب ← القوالب ليأخذ النص الجديد، وأنشئ النص الجديد في Meta، ثم اعتمده.',
-        'not_verified' => 'بانتظار تأكيد رقم المستلمة برسالة منها.',
+        'not_verified' => 'لم تُسجَّل موافقة المستلمة على هذا الرقم. أرسلها من «إرسال الآن» بعد التأكد من الرقم وموافقتها، أو تؤكده برسالة منها.',
         'recipient_stopped' => 'المستلمة أوقفت رسائل النادي على هذا الرقم، فلا تُرسل لها الهدية إلا بعد أن تؤكد رقمها برسالة منها.',
         'paid_before_on' => 'دُفعت قبل تشغيل إرسال الهدايا، فلا تُرسل وحدها. تأكد أن الرابط لم يصل المستلمة بطريقة أخرى، ثم أرسلها من «إرسال الآن».',
     ];
@@ -332,11 +334,18 @@ final class GiftWhatsApp
         return $message;
     }
 
-    /** Staff's new attempt, only when there is nothing on its way: none yet, or the last one failed. */
-    public function resend(GiftMembership $gift): Message
+    /**
+     * Staff's new attempt, only when there is nothing on its way: none yet, or the last one failed. $consent: staff say
+     * now that the number is right and the recipient agrees, for a gift where nobody said so on buying it.
+     */
+    public function resend(GiftMembership $gift, bool $consent = false): Message
     {
-        return DB::transaction(function () use ($gift) {
+        return DB::transaction(function () use ($gift, $consent) {
             $gift = GiftMembership::whereKey($gift->id)->lockForUpdate()->firstOrFail();
+            if ($consent && $this->recipientRefusal($gift) === 'not_verified') {
+                $gift->forceFill(['recipient_consent_at' => now(), 'recipient_consent_by' => Auth::guard('web')->id()])->save();
+                $this->audit->log('gift.recipient_consent', $gift, ['number' => $gift->number, 'phone' => self::mask($gift->recipient_phone)]);
+            }
             $last = $gift->whatsapp_message_id ? Message::find($gift->whatsapp_message_id) : null;
             // Failed, or uncertain (it may have arrived: staff check with her first, the panel says so).
             if ($last && ! in_array($last->status, [Message::FAILED, Message::SKIPPED, Message::UNCERTAIN], true)) {
@@ -358,16 +367,17 @@ final class GiftWhatsApp
 
     /**
      * A corrected number (staff, or the buyer before paying): confirmed again from the start. A gift whose link may
-     * already have reached the old number (paid, or its message sent) gets a new link, and the old one stops.
+     * already have reached the old number (paid, or its message sent) gets a new link, and the old one stops. With the
+     * new number's agreement said ($consent), a paid gift goes to it at once.
      */
-    public function changeRecipient(GiftMembership $gift, string $phone): GiftMembership
+    public function changeRecipient(GiftMembership $gift, string $phone, bool $consent = false): GiftMembership
     {
         $phone = Phone::normalize($phone);
         if (! Phone::isMobile($phone)) {
             throw new BusinessRuleException('gift.recipient_phone', 'أدخل رقم واتساب صحيحًا للمستلمة.', 'recipient_phone');
         }
 
-        return DB::transaction(function () use ($gift, $phone) {
+        return DB::transaction(function () use ($gift, $phone, $consent) {
             $gift = GiftMembership::whereKey($gift->id)->lockForUpdate()->firstOrFail();
             if (! in_array($gift->status, [GiftMembership::PENDING, GiftMembership::PAID], true)) {
                 throw new BusinessRuleException('gift.recipient_closed', 'لا يُغيَّر رقم هدية استُخدمت أو أُلغيت.', 'recipient_phone');
@@ -381,17 +391,20 @@ final class GiftWhatsApp
                 'recipient_phone' => $phone,
                 'phone_verified_at' => null,
                 'phone_verified_message_id' => null,
-                // What staff recorded was about the old number.
-                'recipient_consent_at' => null,
-                'recipient_consent_by' => null,
+                // What was said before was about the old number.
+                'recipient_consent_at' => $consent ? now() : null,
+                'recipient_consent_by' => $consent ? Auth::guard('web')->id() : null,
                 'whatsapp_message_id' => null,
             ])->save();
-            $this->audit->log('gift.recipient_changed', $gift, ['number' => $gift->number, 'from' => self::mask($old), 'to' => self::mask($phone), 'new_link' => $exposed]);
+            $this->audit->log('gift.recipient_changed', $gift, ['number' => $gift->number, 'from' => self::mask($old), 'to' => self::mask($phone), 'new_link' => $exposed, 'recipient_consent' => $consent]);
             if ($exposed) {
                 app(GiftService::class)->rotateLink($gift);
             }
 
-            return $this->newCode($gift->fresh());
+            $gift = $this->newCode($gift->fresh());
+            $this->queue($gift);
+
+            return $gift->fresh();
         });
     }
 
@@ -405,7 +418,7 @@ final class GiftWhatsApp
         }
         $sent = 0;
         GiftMembership::where('status', GiftMembership::PAID)->whereNull('whatsapp_message_id')
-            ->where(fn ($q) => $q->whereNotNull('phone_verified_at')->orWhere(fn ($w) => $w->where('source', 'staff')->whereNotNull('recipient_consent_at')))
+            ->where(fn ($q) => $q->whereNotNull('phone_verified_at')->orWhereNotNull('recipient_consent_at'))
             ->where('paid_at', '>=', $since)
             ->where(fn ($q) => $q->whereNull('expires_on')->orWhere('expires_on', '>=', today()->toDateString()))
             ->eachById(function (GiftMembership $gift) use (&$sent) {
@@ -534,12 +547,16 @@ final class GiftWhatsApp
      * Where the gift's message is, for the panel: its state, when it was last tried, why it failed or waits, and
      * whether staff may send it (again).
      *
-     * @return array{state: string, label: string, at: string|null, reason: string|null, can_send: bool, attempts: int}
+     * @return array{state: string, label: string, at: string|null, reason: string|null, can_send: bool, needs_consent: bool, attempts: int}
      */
     public function delivery(GiftMembership $gift): array
     {
         $message = $gift->whatsapp_message_id ? Message::find($gift->whatsapp_message_id) : null;
-        $waitingFor = $this->recipientRefusal($gift) ?? $this->sendRefusal($gift->messageLanguage(), (bool) $gift->is_anonymous);
+        $recipient = $this->recipientRefusal($gift);
+        $club = $this->sendRefusal($gift->messageLanguage(), (bool) $gift->is_anonymous);
+        $waitingFor = $recipient ?? $club;
+        // Only the recipient's agreement is missing: staff may say it as they send (resend).
+        $needsConsent = $recipient === 'not_verified' && $club === null;
         $state = self::stateOf($gift, $message);
         $reason = match ($state) {
             'waiting' => match (true) {
@@ -558,7 +575,8 @@ final class GiftWhatsApp
             'label' => GiftMembership::DELIVERY_LABELS[$state] ?? $state,
             'at' => ($message?->sent_at ?? $message?->created_at)?->toIso8601String(),
             'reason' => $reason,
-            'can_send' => in_array($state, ['waiting', 'failed', 'uncertain'], true) && $gift->isRedeemable() && $waitingFor === null,
+            'can_send' => in_array($state, ['waiting', 'failed', 'uncertain'], true) && $gift->isRedeemable() && ($waitingFor === null || $needsConsent),
+            'needs_consent' => $needsConsent,
             'attempts' => (int) $gift->whatsapp_attempts,
         ];
     }
