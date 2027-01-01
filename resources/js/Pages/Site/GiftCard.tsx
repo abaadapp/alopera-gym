@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Head, Link } from '@inertiajs/react';
-import { Check, Copy, CreditCard, Gift, Info, MessageCircle } from 'lucide-react';
+import { Check, Clock, Copy, CreditCard, Gift, Info, MessageCircle } from 'lucide-react';
 import SiteLayout, { type SiteInfo } from '@/Layouts/SiteLayout';
 import { GiftArt, GiftForNumberNote, GiftTermsList, giftStatusText, type GiftCardData, type GiftTermsData } from '@/Components/Site/Gift';
 import { useT } from '@/lib/i18n';
@@ -28,13 +28,15 @@ interface Props {
  * The gift at its secret link (never indexed). It is shown usable only once the gateway's signed confirmation paid
  * it: the server decides, this page only shows what it says.
  */
-export default function GiftCard({ site, seo, gift, link, whatsapp, claim_url, pay_url, delivery, terms }: Props) {
+export default function GiftCard({ site, seo, gift, link, whatsapp, claim_url, pay_url, is_buyer, delivery, terms }: Props) {
     const t = useT();
     const [copied, setCopied] = useState(false);
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
     useEffect(() => () => clearTimeout(timer.current), []);
 
-    const note = giftStatusText(gift.status, t);
+    // Not paid: no gift card is drawn (it read as a gift already bought), only that it is not paid and how to pay it.
+    const unpaid = gift.status === 'pending';
+    const note = unpaid ? null : giftStatusText(gift.status, t);
 
     const copy = async () => {
         if (!link) return;
@@ -58,9 +60,19 @@ export default function GiftCard({ site, seo, gift, link, whatsapp, claim_url, p
             </Head>
             <div className="bg-[var(--site-surface)]">
                 <section className="mx-auto flex max-w-2xl flex-col gap-6 px-4 pt-8 pb-16 sm:px-6 sm:pt-14">
-                    <GiftArt gift={gift} />
-
-                    <GiftForNumberNote gift={gift} className="-mt-2 px-1" />
+                    {unpaid ? (
+                        <div role="status" className="flex flex-col items-center gap-3 rounded-[24px] border-2 border-amber-300 bg-amber-50 px-5 py-8 text-center">
+                            <Clock className="size-12 text-amber-600" />
+                            <h1 className="m-0 text-2xl font-bold">{t('لم يكتمل الدفع بعد')}</h1>
+                            <p className="m-0 text-[15px] leading-7">{t('هذه الهدية غير صالحة ولم تُرسل إلى المستلمة، لأن دفعها لم يكتمل.')}</p>
+                            {pay_url && <p className="m-0 text-[13px] leading-6 text-[#7A7060]">{t('إن دفعت للتو فقد يتأخر تأكيد البنك لحظات: حدّث الصفحة قبل أن تدفع مرة أخرى.')}</p>}
+                        </div>
+                    ) : (
+                        <>
+                            <GiftArt gift={gift} />
+                            <GiftForNumberNote gift={gift} className="-mt-2 px-1" />
+                        </>
+                    )}
 
                     {note && (
                         <div role="status" className="flex items-start gap-3 rounded-2xl bg-white px-5 py-4 text-[15px] leading-7 ring-1 ring-[rgba(26,22,18,0.08)]">
@@ -69,7 +81,7 @@ export default function GiftCard({ site, seo, gift, link, whatsapp, claim_url, p
                         </div>
                     )}
 
-                    {delivery && (
+                    {delivery && !unpaid && (
                         <div role="status" className={`flex items-start gap-3 rounded-2xl px-5 py-4 text-[15px] leading-7 ring-1 ${delivery.state === 'failed' ? 'bg-[#FBEDEA] text-[#7A2A18] ring-[#A33A22]/30' : 'bg-white ring-[rgba(26,22,18,0.08)]'}`}>
                             <MessageCircle className="mt-1 size-5 shrink-0 text-[#1F7A4D]" />
                             <div className="min-w-0">
@@ -81,7 +93,9 @@ export default function GiftCard({ site, seo, gift, link, whatsapp, claim_url, p
 
                     {(claim_url || pay_url || link || whatsapp) && (
                         <div className="flex flex-col gap-3">
-                            {claim_url && (
+                            {/* The recipient's step. To the giver's own browser it is only a line below: as the main button it read as
+                                the giver's next step. */}
+                            {claim_url && !is_buyer && (
                                 <Link href={claim_url} className="inline-flex h-[54px] items-center justify-center gap-2 rounded-full bg-[var(--site-gold)] px-6 text-base font-bold text-[var(--site-ink)] transition-colors hover:bg-[#DDB85C]">
                                     <Gift className="size-5" /> {t('استلمي هديتك')}
                                 </Link>
@@ -105,6 +119,9 @@ export default function GiftCard({ site, seo, gift, link, whatsapp, claim_url, p
                                         </a>
                                     )}
                                 </div>
+                            )}
+                            {claim_url && is_buyer && (
+                                <Link href={claim_url} className="order-last self-center text-[14px] font-semibold text-[var(--site-accent)] underline underline-offset-4">{t('أنا المستلمة وأريد استلام الهدية')}</Link>
                             )}
                             {link && (
                                 <p className="m-0 text-center text-[13px] text-[#7A7060]" aria-live="polite">
