@@ -102,7 +102,7 @@ export default function PaymentReturn({ site, seo, reference, status: initial, h
             return {
                 icon: <CheckCircle2 className="size-14 text-emerald-500" />,
                 title: t('تم الدفع بنجاح'),
-                text: gift ? t('استلمنا دفعتك. يمكنك الآن عرض بطاقة الهدية ومشاركتها.') : t('استلمنا دفعتك وتم تحديث فاتورتك. ستصلك رسالة تأكيد على واتساب.'),
+                text: gift ? t('استلمنا دفعتك، ونرسل الهدية إلى واتساب المستلمة. يمكنك أيضًا عرض بطاقة الهدية ومشاركتها.') : t('استلمنا دفعتك وتم تحديث فاتورتك. ستصلك رسالة تأكيد على واتساب.'),
                 tone: 'bg-emerald-50',
             };
         }
@@ -149,8 +149,9 @@ export default function PaymentReturn({ site, seo, reference, status: initial, h
                     </dl>
 
                     <div className="mt-6 flex flex-col gap-2">
-                        {/* The gift's card shows it usable only once the gateway's signed confirmation paid it: this return proves nothing. */}
-                        {gift && (
+                        {/* Only once the gateway's signed confirmation paid it: offered on a failed or waiting payment, the card read
+                            as a gift already bought. */}
+                        {gift && status === 'paid' && (
                             <Link href={route('site.gift.show', { token: gift })} className="inline-flex items-center justify-center gap-2 rounded-full bg-brand py-3 text-sm font-medium text-white hover:bg-brand-600">
                                 <Gift className="size-4" /> {t('عرض بطاقة الهدية')}
                             </Link>

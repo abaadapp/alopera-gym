@@ -26,6 +26,7 @@ import GiftBuy from '@/Pages/Site/GiftBuy';
 import GiftCard from '@/Pages/Site/GiftCard';
 import GiftClaim from '@/Pages/Site/GiftClaim';
 import GiftVerify, { type GiftVerification } from '@/Pages/Site/GiftVerify';
+import PaymentReturn from '@/Pages/Site/PaymentReturn';
 import GiftRedeem from '@/Pages/Portal/GiftRedeem';
 import { displayPhone, isWhatsAppNumber, normalizePhone, type GiftCardData } from '@/Components/Site/Gift';
 import { hasEnglish } from '@/lib/i18n';
@@ -335,6 +336,53 @@ describe('the buyer\'s view of the gift\'s WhatsApp message (#192)', () => {
     it('shows nothing about it to anyone else with the link', () => {
         const { container } = view(null);
         expect(container.textContent).not.toContain('رسالة الهدية على واتساب المستلمة');
+    });
+});
+
+describe('a gift not paid never looks bought', () => {
+    const show = (status: string, buyer: boolean) => render(
+        <GiftCard site={site} seo={{ title: 'هدية' }} gift={card(status)} token={'a'.repeat(48)} link={status === 'paid' ? 'https://club.om/gift/x' : null} whatsapp={null}
+            claim_url={status === 'paid' ? '/gift/x/claim' : null} pay_url={status === 'pending' && buyer ? '/pay/x' : null} is_buyer={buyer}
+            delivery={buyer ? { state: 'not_due', label: 'لم يحن موعدها', note: null } : null} terms={terms} />,
+    );
+    const back = (status: string) => render(<PaymentReturn site={site} seo={{ title: 'نتيجة الدفع' }} reference="PL-1" status={status} amount="25.000" currency="OMR" invoice={{ number: 'INV-1', token: 't' }} gift={'a'.repeat(48)} />);
+
+    it('draws no gift card before the payment: says it is not paid, and how to pay it', () => {
+        show('pending', true);
+        expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('لم يكتمل الدفع بعد');
+        expect(screen.queryByLabelText('بطاقة الهدية')).toBeNull();
+        expect(screen.queryByText('لم يحن موعدها')).toBeNull();
+        expect(screen.getByText('أكملي الدفع').closest('a')?.getAttribute('href')).toBe('/pay/x');
+        cleanup();
+        show('pending', false);
+        expect(screen.getByText('لم يكتمل الدفع بعد')).toBeTruthy();
+        expect(screen.queryByText('أكملي الدفع')).toBeNull();
+    });
+
+    it('offers the card after the gateway only once it is paid', () => {
+        for (const status of ['pending', 'failed', 'expired', 'review']) {
+            back(status);
+            expect(screen.queryByText('عرض بطاقة الهدية'), status).toBeNull();
+            cleanup();
+        }
+        back('failed');
+        expect(screen.getByText('المحاولة مرة أخرى')).toBeTruthy();
+        cleanup();
+        back('paid');
+        expect(screen.getByText('عرض بطاقة الهدية')).toBeTruthy();
+    });
+
+    it('gives the claim button to the recipient, and the giver only a line for it', () => {
+        show('paid', false);
+        expect(screen.getByText('استلمي هديتك')).toBeTruthy();
+        cleanup();
+        show('paid', true);
+        expect(screen.queryByText('استلمي هديتك')).toBeNull();
+        expect(screen.getByText('أنا المستلمة وأريد استلام الهدية').getAttribute('href')).toBe('/gift/x/claim');
+    });
+
+    it('has the English of its words', () => {
+        for (const text of ['استلمنا دفعتك، ونرسل الهدية إلى واتساب المستلمة. يمكنك أيضًا عرض بطاقة الهدية ومشاركتها.', 'لم يكتمل الدفع بعد', 'هذه الهدية غير صالحة ولم تُرسل إلى المستلمة، لأن دفعها لم يكتمل.', 'إن دفعت للتو فقد يتأخر تأكيد البنك لحظات: حدّث الصفحة قبل أن تدفع مرة أخرى.', 'أنا المستلمة وأريد استلام الهدية']) expect(hasEnglish(text), text).toBe(true);
     });
 });
 
