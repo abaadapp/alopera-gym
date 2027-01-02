@@ -18,12 +18,11 @@ use App\Modules\Gym\Models\PtPackage;
 use App\Modules\Gym\Models\PtSession;
 use App\Modules\Gym\Models\PtSubscription;
 use App\Modules\Gym\Models\Trainer;
-use App\Modules\Gym\Models\TrainerAvailability;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
-/** Personal training: packages sold, then sessions booked inside the trainer's availability. */
+/** Personal training: packages sold, then sessions booked with a trainer at any coming time she has no other appointment. */
 final class PtService
 {
     /** Where the booking locks sit among PostgreSQL's advisory locks: (TRAINER_LOCKS, trainer id), (MEMBER_LOCKS, member id). */
@@ -239,20 +238,12 @@ final class PtService
         });
     }
 
+    /**
+     * Refused only for another appointment of hers at that time (a session or a class). Her written hours are for the
+     * staff to read and restrict nothing (owner's decision, 2027-01-02).
+     */
     public function assertTrainerFree(int $trainerId, CarbonImmutable $start, CarbonImmutable $end, ?int $ignoreSessionId = null, bool $nutrition = false): void
     {
-        $windows = TrainerAvailability::where('trainer_id', $trainerId)->where('weekday', $start->dayOfWeek)->get();
-        $inside = $windows->contains(function (TrainerAvailability $w) use ($start, $end) {
-            $wStart = CarbonImmutable::parse($start->toDateString().' '.$w->starts_at);
-            $wEnd = CarbonImmutable::parse($start->toDateString().' '.$w->ends_at);
-
-            return $start->gte($wStart) && $end->lte($wEnd);
-        });
-
-        if (! $inside) {
-            $this->fail('pt.outside_availability', $nutrition ? 'الموعد خارج أوقات توفر الأخصائية.' : 'الموعد خارج أوقات توفر المدرب.');
-        }
-
         $ptClash = PtSession::where('trainer_id', $trainerId)->where('status', PtSession::SCHEDULED)
             ->when($ignoreSessionId, fn ($q) => $q->whereKeyNot($ignoreSessionId))
             ->where('starts_at', '<', $end)->where('ends_at', '>', $start)->exists();

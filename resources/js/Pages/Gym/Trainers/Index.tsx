@@ -220,7 +220,7 @@ export default function TrainersIndex({ trainers, users, branches, roles }: { tr
                             <div className="mt-3 rounded-xl bg-canvas p-3">
                                 <p className="mb-1.5 text-xs font-medium text-muted">أوقات التوفر</p>
                                 {t.availability.length === 0 ? (
-                                    <p className="text-xs text-muted">لم تُحدَّد — لا يمكن جدولة جلسات فردية له.</p>
+                                    <p className="text-xs text-muted">لم تُحدَّد.</p>
                                 ) : (
                                     <ul className="space-y-0.5 text-xs">
                                         {[...t.availability].sort((a, b) => WEEK_ORDER.indexOf(a.weekday) - WEEK_ORDER.indexOf(b.weekday) || a.starts_at.localeCompare(b.starts_at)).map((s, i) => (
@@ -359,7 +359,7 @@ export default function TrainersIndex({ trainers, users, branches, roles }: { tr
                     </>
                 }
             >
-                <p className="mb-3 text-sm text-muted">تُستخدم لجدولة الجلسات الفردية (PT): لا يُقبل موعد خارج هذه الأوقات.</p>
+                <p className="mb-3 text-sm text-muted">للعلم فقط: لا تمنع جدولة أي جلسة أو حصة خارجها.</p>
                 <div className="space-y-2">
                     {slotsForm.data.slots.length === 0 && <p className="rounded-xl bg-canvas p-4 text-center text-sm text-muted">لا توجد أوقات. أضف فترة.</p>}
                     {slotsForm.data.slots.map((s, i) => (
