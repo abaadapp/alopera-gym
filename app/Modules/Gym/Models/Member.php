@@ -110,6 +110,7 @@ class Member extends Authenticatable implements Billable
     /**
      * May the member's face and fingerprint be taken (تفعيل المشترك)? Only with a paid membership that has not ended:
      * active, frozen or scheduled, ending today or later in the club's day. Unpaid, expired and cancelled do not count.
+     * A paid personal training package counts as one (owner's decision, 2027-01-02).
      */
     public function hasPaidMembership(): bool
     {
@@ -120,11 +121,11 @@ class Member extends Authenticatable implements Billable
             ->whereIn('status', [Membership::ACTIVE, Membership::FROZEN, Membership::SCHEDULED])
             ->where(fn ($q) => $q->whereDate('ends_on', '>=', now($zone)->toDateString())
                 ->orWhere(fn ($q) => $q->where('status', Membership::SCHEDULED)->where('starts_on_activation', true)))
-            ->exists();
+            ->exists() || $this->ptSubscriptions()->countsAsMembership()->exists();
     }
 
     /** The owner's words for why a member without one may not be enrolled. */
-    public const NO_MEMBERSHIP_TO_ENROLL = 'لا يمكن تسجيل بصمة مشترك ليس عنده اشتراك مدفوع ساري. بِع له اشتراكًا أولًا.';
+    public const NO_MEMBERSHIP_TO_ENROLL = 'لا يمكن تسجيل بصمة مشترك ليس عنده اشتراك أو باقة تدريب شخصي مدفوعة وسارية. بِع له اشتراكًا أولًا.';
 
     /** «إيقاف مؤقت» on the door device: kept on it, let in no more until «إعادة التفعيل». */
     public function isDeviceSuspended(): bool
@@ -155,6 +156,12 @@ class Member extends Authenticatable implements Billable
             ['ends_on' => 'max', 'id' => 'max'],
             fn ($q) => $q->whereIn('gym_memberships.status', [Membership::ACTIVE, Membership::FROZEN]),
         );
+    }
+
+    /** The paid training package that counts as her membership, if any (PtSubscription::scopeCountsAsMembership). */
+    public function currentTraining(): HasOne
+    {
+        return $this->hasOne(PtSubscription::class)->ofMany(['id' => 'max'], fn ($q) => $q->countsAsMembership());
     }
 
     /** A sold membership not running yet (awaiting payment or a future start) — for display in lists. */

@@ -37,7 +37,7 @@ export default function Dashboard({ kpis, expiring, today_sessions, revenue_tren
             <DashboardTiles
                 preferences={tiles}
                 tiles={{
-                    active_members: { label: 'اشتراكات نشطة', node: <StatCard label="اشتراكات نشطة" value={number(kpis.active_members)} icon={<Users className="size-5" />} href={link('memberships.view', () => route('club.memberships.index', { filter: 'active' }))} /> },
+                    active_members: { label: 'اشتراكات نشطة', node: <StatCard label="اشتراكات نشطة" value={number(kpis.active_members)} icon={<Users className="size-5" />} href={link('members.view', () => route('club.members.index', { membership: 'active' }))} /> },
                     expiring_7_days: { label: 'تنتهي خلال 7 أيام', node: <StatCard label="تنتهي خلال 7 أيام" value={number(kpis.expiring_7_days)} tone="amber" icon={<CalendarClock className="size-5" />} href={link('memberships.view', () => route('club.memberships.index', { filter: 'expiring' }))} /> },
                     expired_members: { label: 'منتهية', node: <StatCard label="منتهية" value={number(kpis.expired_members)} tone="gray" icon={<CalendarX className="size-5" />} href={link('members.view', () => route('club.members.index', { membership: 'expired' }))} /> },
                     frozen_members: { label: 'مجمّدة', node: <StatCard label="مجمّدة" value={number(kpis.frozen_members)} tone="violet" icon={<Snowflake className="size-5" />} /> },

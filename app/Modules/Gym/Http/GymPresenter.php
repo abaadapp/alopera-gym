@@ -13,6 +13,7 @@ use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Models\MembershipPlan;
 use App\Modules\Gym\Models\PtPackage;
+use App\Modules\Gym\Models\PtSubscription;
 use App\Modules\Gym\Services\GiftWhatsApp;
 use App\Modules\Gym\Services\MembershipService;
 use App\Modules\Website\Support\GiftLinks;
@@ -55,7 +56,18 @@ final class GymPresenter
             'enrolled' => $m->isEnrolled(),
             'device_suspended' => $m->isDeviceSuspended(),
             'membership' => $current ? self::membership($current, $money) : null,
+            'training' => $m->relationLoaded('currentTraining') ? self::training($m->currentTraining) : null,
         ];
+    }
+
+    /**
+     * The training package that counts as her membership (Member::currentTraining), for the screens that show one.
+     *
+     * @return array{plan: string, ends_on: ?string, sessions_left: int}|null
+     */
+    public static function training(?PtSubscription $s): ?array
+    {
+        return $s ? ['plan' => (string) $s->package?->name, 'ends_on' => $s->expires_on?->toDateString(), 'sessions_left' => $s->sessionsRemaining()] : null;
     }
 
     /**

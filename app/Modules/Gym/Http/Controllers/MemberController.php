@@ -59,7 +59,7 @@ class MemberController extends Controller
     public function index(Request $request): Response
     {
         $money = GymPresenter::seesMembershipMoney($request->user());
-        $members = $this->listed($request, ['currentMembership', 'upcomingMembership'])
+        $members = $this->listed($request, ['currentMembership', 'upcomingMembership', 'currentTraining.package'])
             ->paginate(in_array($request->integer('per_page'), [25, 50, 100], true) ? $request->integer('per_page') : 25)->withQueryString()
             ->through(fn (Member $m) => GymPresenter::memberRow($m, $money));
 
@@ -78,10 +78,10 @@ class MemberController extends Controller
 
         return BranchContext::scope(Member::with($with))
             ->search($request->string('q')->toString())
-            ->when($status === 'active', fn ($q) => $q->whereHas('memberships', fn ($m) => $m->where('status', Membership::ACTIVE)))
+            ->when($status === 'active', fn ($q) => $q->where(fn ($q) => $q->whereHas('memberships', fn ($m) => $m->where('status', Membership::ACTIVE))->orWhereHas('ptSubscriptions', fn ($p) => $p->countsAsMembership())))
             ->when($status === 'frozen', fn ($q) => $q->whereHas('memberships', fn ($m) => $m->where('status', Membership::FROZEN)))
             ->when($status === 'expiring', fn ($q) => $q->whereHas('memberships', fn ($m) => $m->expiringWithin(7)))
-            ->when($status === 'expired', fn ($q) => $q->whereDoesntHave('memberships', fn ($m) => $m->whereIn('status', [Membership::ACTIVE, Membership::FROZEN, Membership::SCHEDULED, Membership::PENDING])))
+            ->when($status === 'expired', fn ($q) => $q->whereDoesntHave('memberships', fn ($m) => $m->whereIn('status', [Membership::ACTIVE, Membership::FROZEN, Membership::SCHEDULED, Membership::PENDING]))->whereDoesntHave('ptSubscriptions', fn ($p) => $p->countsAsMembership()))
             ->when($status === 'new', fn ($q) => $q->whereNull('enrolled_at'))
             ->when($status === 'pending', fn ($q) => $q->whereHas('memberships', fn ($m) => $m->where('status', Membership::PENDING)))
             ->when($request->string('status')->toString(), fn ($q, $s) => $q->where('status', $s))
@@ -139,7 +139,7 @@ class MemberController extends Controller
     public function search(Request $request): JsonResponse
     {
         $money = GymPresenter::seesMembershipMoney($request->user());
-        $results = Member::with(['currentMembership', 'upcomingMembership'])
+        $results = Member::with(['currentMembership', 'upcomingMembership', 'currentTraining.package'])
             ->withExists(['memberships as has_memberships' => fn ($q) => $q->whereNot('status', Membership::CANCELLED)])
             ->search($request->string('q')->toString())->limit(10)->get()
             ->map(fn (Member $m) => GymPresenter::memberRow($m, $money) + ['has_memberships' => (bool) $m->has_memberships]);
@@ -185,7 +185,7 @@ class MemberController extends Controller
     public function show(Request $request, Member $member, OnlinePaymentService $online): Response
     {
         $user = $request->user();
-        $member->load(['branch:id,name', 'currentMembership']);
+        $member->load(['branch:id,name', 'currentMembership', 'currentTraining.package']);
 
         $memberships = Membership::where('member_id', $member->id)->latest('id')->get();
         // The member's account is one across branches; a user tied to a branch sees another branch's invoices and
@@ -395,7 +395,7 @@ class MemberController extends Controller
     {
         // The list's own members for the filters on screen, every page of them, in its order; the id last, so that reading
         // in pieces of 500 neither repeats nor skips a member whose name (or date) another shares.
-        $query = $this->listed($request, ['currentMembership'])->orderBy('gym_members.id');
+        $query = $this->listed($request, ['currentMembership', 'currentTraining.package'])->orderBy('gym_members.id');
         $format = $request->string('format')->toString() === 'xlsx' ? 'xlsx' : 'csv';
         $count = (clone $query)->count();
         if ($format === 'xlsx' && ($refusal = ExcelLimit::check($count))) {
@@ -408,8 +408,9 @@ class MemberController extends Controller
         $rows = function () use ($query) {
             foreach ($query->lazy(500) as $m) {
                 $ms = $m->currentMembership;
+                $pt = $ms ? null : $m->currentTraining;
                 yield [$m->member_no, $m->full_name, $m->phone, $m->email, Member::STATUS_LABELS[$m->status] ?? $m->status, $m->joined_on?->toDateString(),
-                    $ms?->plan_snapshot['name'] ?? '', $ms ? (Membership::STATUS_LABELS[$ms->status] ?? $ms->status) : '', $ms?->ends_on?->toDateString() ?? '',
+                    $ms?->plan_snapshot['name'] ?? $pt?->package?->name ?? '', $ms ? (Membership::STATUS_LABELS[$ms->status] ?? $ms->status) : ($pt ? 'تدريب شخصي' : ''), ($ms?->ends_on ?? $pt?->expires_on)?->toDateString() ?? '',
                     $m->marketing_opt_in ? 'نعم' : 'لا', $m->last_check_in_at?->format('Y-m-d H:i')];
             }
         };

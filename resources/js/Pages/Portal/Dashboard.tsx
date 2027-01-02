@@ -46,6 +46,8 @@ interface Props {
     profile: { full_name: string; member_no: string; phone: string; email: string | null; qr_token: string | null; photo_url: string | null };
     current: MembershipData | null;
     next: MembershipData | null;
+    /** With no membership: her paid training package, which counts as one. */
+    training: { plan: string; ends_on: string | null; sessions_left: number } | null;
     upcoming: { id: number; session: SessionData }[];
     /** A membership bought online whose payment did not go through: nothing is sold until it is paid. */
     checkout: { plan: string | null; amount: string; currency: string } | null;
@@ -111,7 +113,7 @@ export function MembershipCard({ membership, compact = false }: { membership: Me
     );
 }
 
-export default function Dashboard({ site, seo, profile, current, next, upcoming, checkout, openInvoices, visits, onlinePayments }: Props) {
+export default function Dashboard({ site, seo, profile, current, next, training, upcoming, checkout, openInvoices, visits, onlinePayments }: Props) {
     const currency = useCurrency();
     const t = useT();
     const [paying, setPaying] = useState<number | null>(null);
@@ -132,6 +134,12 @@ export default function Dashboard({ site, seo, profile, current, next, upcoming,
                 <div className="space-y-6 lg:col-span-2">
                     {current ? (
                         <MembershipCard membership={current} />
+                    ) : training ? (
+                        <div className="rounded-[2rem] border border-brand-200 bg-white p-8 text-center">
+                            <Dumbbell className="mx-auto size-10 text-brand" />
+                            <p className="mt-3 font-display text-lg font-semibold">{training.plan}</p>
+                            <p className="mt-1 text-sm text-muted">{t('الجلسات المتبقية')}: <span className="num">{training.sessions_left}</span>{training.ends_on && <> · {date(training.ends_on)}</>}</p>
+                        </div>
                     ) : (
                         <div className="rounded-[2rem] border border-dashed border-brand-200 bg-white p-8 text-center">
                             <Dumbbell className="mx-auto size-10 text-brand-300" />
