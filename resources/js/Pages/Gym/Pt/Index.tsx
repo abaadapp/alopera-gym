@@ -187,7 +187,7 @@ export default function PtIndex({ subscriptions, upcoming, trainers, filters }: 
                     </p>
                 )}
                 <form id="pt-form" onSubmit={submit} className="space-y-4">
-                    <Field label="الموعد" error={form.errors.starts_at} hint="يجب أن يكون ضمن أوقات توفر المدرب ودون تعارض">
+                    <Field label="الموعد" error={form.errors.starts_at} hint="أي وقت قادم ليس للمدرب فيه موعد آخر">
                         <Input type="datetime-local" dir="ltr" value={form.data.starts_at} onChange={(e) => form.setData('starts_at', e.target.value)} required />
                     </Field>
                     <Field label="المدرب" error={form.errors.trainer_id}>
