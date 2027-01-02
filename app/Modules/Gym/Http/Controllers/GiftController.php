@@ -308,7 +308,7 @@ final class GiftController extends Controller
     /** The member search of the redeem dialog, for whoever may redeem (the members list may be closed to them). */
     public function members(Request $request): JsonResponse
     {
-        return response()->json(Member::with(['currentMembership', 'upcomingMembership'])->search($request->string('q')->toString())->limit(10)->get()
+        return response()->json(Member::with(['currentMembership', 'upcomingMembership', 'currentTraining.package'])->search($request->string('q')->toString())->limit(10)->get()
             ->map(fn (Member $m) => GymPresenter::memberRow($m, GymPresenter::seesMembershipMoney($request->user()))));
     }
 

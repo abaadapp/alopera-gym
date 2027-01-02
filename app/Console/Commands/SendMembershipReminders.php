@@ -62,6 +62,8 @@ class SendMembershipReminders extends ForEachTenant
                 ->whereDate('ends_on', $today->subDays($days))
                 ->whereNotExists(fn ($q) => $q->from('gym_memberships as n')->whereColumn('n.member_id', 'gym_memberships.member_id')
                     ->whereIn('n.status', [Membership::ACTIVE, Membership::SCHEDULED, Membership::FROZEN, Membership::PENDING]))
+                // Nor to one who is training here: her package counts as a membership (2027-01-02).
+                ->whereDoesntHave('member.ptSubscriptions', fn ($q) => $q->countsAsMembership())
                 ->each(function (Membership $m) use ($notifier, $days, &$sent) {
                     $notifier->membershipFollowup($m, $days);
                     $sent++;

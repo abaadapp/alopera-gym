@@ -15,7 +15,7 @@ import { useLiveReload } from '@/hooks/useLiveReload';
 import { date, money, number, time, whatsappUrl, dayCount } from '@/lib/format';
 import { typesOnGlass } from '@/lib/touch';
 import type { TeamOption } from '@/lib/team';
-import { checkinReason, label, membershipStatus } from '@/lib/labels';
+import { checkinReason, label, membershipStatus, trainingStatus } from '@/lib/labels';
 import { pendingTransferWarning, type PendingTransfer } from '@/lib/invoice-words';
 
 interface SessionItem {
@@ -63,7 +63,7 @@ interface Decision {
     reason: string;
     message: string;
     member: { id: number; name: string; member_no: string; photo_url: string | null } | null;
-    membership: { plan: string | null; ends_on: string; days_left: number; sessions_left: number | null } | null;
+    membership: { plan: string | null; ends_on: string | null; days_left: number | null; sessions_left: number | null } | null;
 }
 
 function xsrf(): string {
@@ -127,7 +127,7 @@ export default function Reception({ todaySessions, recentCheckins, expiringToday
     };
 
     const ms = selected?.membership ?? null;
-    const [msLabel, msTone] = ms ? label(membershipStatus, ms.status) : ['بدون اشتراك ساري', 'gray' as const];
+    const [msLabel, msTone] = ms ? label(membershipStatus, ms.status) : selected?.training ? trainingStatus : ['بدون اشتراك ساري', 'gray' as const];
     const selectedPending = selected ? pendingPayments.find((p) => p.member_id === selected.id) : undefined;
 
     return (
@@ -185,7 +185,7 @@ export default function Reception({ todaySessions, recentCheckins, expiringToday
                                 )}
                                 {decision?.membership && (
                                     <p className="text-xs text-muted">
-                                        {decision.membership.plan} · حتى {date(decision.membership.ends_on)} (<span className="num">{dayCount(decision.membership.days_left)}</span>)
+                                        {decision.membership.plan}{decision.membership.ends_on && <> · حتى {date(decision.membership.ends_on)}</>}{decision.membership.days_left !== null && <> (<span className="num">{dayCount(decision.membership.days_left)}</span>)</>}
                                         {decision.membership.sessions_left !== null && <> · <span className="num">{decision.membership.sessions_left}</span> حصة</>}
                                     </p>
                                 )}
@@ -206,6 +206,7 @@ export default function Reception({ todaySessions, recentCheckins, expiringToday
                                     <div className="mt-1.5 flex flex-wrap items-center gap-2">
                                         <Badge tone={msTone}>{msLabel}</Badge>
                                         {ms && <span className="text-sm">{ms.plan} · حتى {date(ms.ends_on)} (<span className="num">{dayCount(ms.days_left)}</span>)</span>}
+                                        {!ms && selected.training && <span className="text-sm">{selected.training.plan} · متبقي <span className="num">{selected.training.sessions_left}</span> جلسة</span>}
                                         {selected.status === 'blocked' && <Badge tone="red">الحساب موقوف</Badge>}
                                     </div>
                                 </div>

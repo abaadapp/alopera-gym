@@ -71,6 +71,8 @@ class PortalController extends Controller
             'profile' => $member->only('full_name', 'member_no', 'phone', 'email') + ['qr_token' => $member->status === Member::ACTIVE ? $member->qr_token : null, 'photo_url' => $member->photoThumbUrl()],
             'current' => $current ? $this->membership($current) : null,
             'next' => $next ? $this->membership($next) : null,
+            // With no membership, her paid training package is what she holds (2027-01-02).
+            'training' => $current ? null : GymPresenter::training($member->currentTraining()->with('package')->first()),
             'upcoming' => Booking::with(['session.program:id,name,name_en,color', 'session.trainer:id,name,name_en'])->where('member_id', $member->id)
                 ->where('status', Booking::BOOKED)->whereHas('session', fn ($q) => $q->where('ends_at', '>', now()))
                 ->get()->sortBy(fn ($b) => $b->session->starts_at)->values()->take(5)

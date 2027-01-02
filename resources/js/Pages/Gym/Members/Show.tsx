@@ -15,7 +15,7 @@ import SendInvoiceWhatsApp from '@/Components/Messaging/SendInvoiceWhatsApp';
 import { Dropdown, DropdownItem, DropdownSeparator } from '@/Components/ui/Dropdown';
 import { useCan, useCurrency, useTakesCash } from '@/hooks/useShared';
 import { bookingCount, date, money, whatsappUrl, dayCount, isoDate, time, timesCount } from '@/lib/format';
-import { bookingStatus, checkinReason, invoiceStatus, invoiceType, label, memberStatus, membershipKind, membershipStatus, messageStatus, paymentMethod, paymentStatus } from '@/lib/labels';
+import { bookingStatus, checkinReason, invoiceStatus, invoiceType, label, memberStatus, membershipKind, membershipStatus, messageStatus, paymentMethod, paymentStatus, trainingStatus } from '@/lib/labels';
 import type { Option } from '@/types';
 import { roleForService, teamFor, type TeamOption } from '@/lib/team';
 import { SOURCES } from './Form';
@@ -105,6 +105,7 @@ interface MemberDetail {
     joined_on: string | null;
     last_check_in_at: string | null;
     membership: MembershipItem | null;
+    training: { plan: string; ends_on: string | null; sessions_left: number } | null;
     gender: string | null;
     national_id: string | null;
     nationality: string | null;
@@ -214,7 +215,9 @@ export default function MemberShow(props: Props) {
     // The controller may not eager-load currentMembership; derive it from the list as a fallback.
     // A membership waiting for her first day (2026-12-10) is what she holds until she comes.
     const current = member.membership ?? memberships.find((m) => m.status === 'active' || m.status === 'frozen') ?? memberships.find((m) => m.waiting) ?? null;
-    const [statusLabel, statusTone] = current ? (memberships.find((m) => m.id === current.id)?.waiting ? ['تنتظر أول حضور', 'violet' as const] : label(membershipStatus, current.status)) : ['بدون اشتراك ساري', 'gray' as const];
+    // With no membership, a paid training package counts as one (owner's decision, 2027-01-02).
+    const training = current ? null : member.training;
+    const [statusLabel, statusTone] = current ? (memberships.find((m) => m.id === current.id)?.waiting ? ['تنتظر أول حضور', 'violet' as const] : label(membershipStatus, current.status)) : training ? trainingStatus : ['بدون اشتراك ساري', 'gray' as const];
     const [personLabel, personTone] = label(memberStatus, member.status);
     const hasPending = memberships.some((m) => m.status === 'pending');
 
@@ -289,13 +292,13 @@ export default function MemberShow(props: Props) {
             {props.paymentLink && <PaymentLinkCard link={props.paymentLink} member={member} />}
 
             <StatGrid className="mb-6">
-                <StatCard label="الاشتراك الحالي" value={current ? dayCount(current.days_left) : '—'} hint={current ? `${current.plan} · حتى ${date(current.ends_on)}` : hasPending ? 'طلب بانتظار الدفع' : 'لا اشتراك ساري'} icon={<CalendarPlus />} tone={current ? 'green' : 'gray'} />
+                <StatCard label="الاشتراك الحالي" value={current ? dayCount(current.days_left) : training ? 'تدريب شخصي' : '—'} hint={current ? `${current.plan} · حتى ${date(current.ends_on)}` : training ? `${training.plan}${training.ends_on ? ` · حتى ${date(training.ends_on)}` : ''}` : hasPending ? 'طلب بانتظار الدفع' : 'لا اشتراك ساري'} icon={<CalendarPlus />} tone={current ? 'green' : 'gray'} />
                 {member.balance !== undefined ? (
                     <StatCard label="الرصيد المستحق" value={money(member.balance, currency)} icon={<Wallet />} tone={Number(member.balance) > 0 ? 'red' : 'green'} />
                 ) : (
                     <StatCard label="الحالة" value={personLabel} icon={<UserRound />} tone={personTone === 'green' ? 'green' : 'gray'} />
                 )}
-                <StatCard label="الحصص المتبقية" value={current?.sessions_left ?? (current ? 'غير محدودة' : '—')} icon={<Repeat />} tone="blue" />
+                <StatCard label="الحصص المتبقية" value={current?.sessions_left ?? (current ? 'غير محدودة' : training?.sessions_left ?? '—')} icon={<Repeat />} tone="blue" />
                 <StatCard label="آخر دخول" value={member.last_check_in_at ?? '—'} icon={<Fingerprint />} tone="violet" />
             </StatGrid>
 

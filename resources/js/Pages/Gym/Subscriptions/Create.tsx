@@ -11,7 +11,7 @@ import { useCan, useCurrency } from '@/hooks/useShared';
 import { cn } from '@/lib/cn';
 import { date, money, whatsappUrl } from '@/lib/format';
 import { anyAnswered, anyYes, healthAnswers, healthErrors, healthPayload, type HealthAnswers, type HealthQuestion } from '@/lib/health';
-import { label, membershipStatus } from '@/lib/labels';
+import { label, membershipStatus, trainingStatus } from '@/lib/labels';
 import { planAccess } from '@/lib/plan-access';
 import { defaultMethod, defaultMode, looseErrors, normalizePhone, phoneReady, samePhone, stepForErrors, submitLabel, WIZARD_STEPS } from '@/lib/subscription-wizard';
 
@@ -508,7 +508,7 @@ function StepBar({ step, onGo }: { step: number; onGo: (n: number) => void }) {
 
 /** The subscriber picked: name, number, phone and where her membership stands; «تغيير» searches again. */
 function SubscriberCard({ m, onClear }: { m: Subscriber; onClear: () => void }) {
-    const [statusLabel, tone] = m.membership ? label(membershipStatus, m.membership.status) : ['بدون اشتراك', 'gray' as const];
+    const [statusLabel, tone] = m.membership ? label(membershipStatus, m.membership.status) : m.training ? trainingStatus : ['بدون اشتراك', 'gray' as const];
     return (
         <div className="flex items-center gap-3 rounded-[12px] border border-ink bg-[#fafafa] p-3">
             {m.photo_url ? <img src={m.photo_url} alt="" className="size-11 rounded-full object-cover" /> : <span className="grid size-11 place-items-center rounded-full bg-brand-50 text-brand"><UserRound className="size-5" /></span>}

@@ -13,6 +13,7 @@ use App\Modules\Gym\Models\CheckIn;
 use App\Modules\Gym\Models\ClassSession;
 use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
+use App\Modules\Gym\Models\PtSubscription;
 use App\Modules\Gym\Models\StaffAttendance;
 use App\Modules\Gym\Services\MembershipService;
 use App\Modules\Payroll\Models\Employee;
@@ -67,12 +68,15 @@ final class AccessControlService
         };
         $active = $covering->first(fn (Membership $m) => $m->status === Membership::ACTIVE && $opens($m)) ?? $covering->first($opens);
 
-        if ($active) {
+        // No membership opens the door: a paid training package does, on any day (owner's decision, 2027-01-02).
+        $training = $active ? null : PtSubscription::with('package')->where('member_id', $member->id)->countsAsMembership($today)->orderBy('id')->first();
+
+        if ($active || $training) {
             if ($this->tenants->require()->setting('block_access_with_dues') && $this->hasOverdueDues($member)) {
                 return AccessDecision::deny('dues_outstanding', $member, $active);
             }
 
-            return AccessDecision::allow($member, $active);
+            return $active ? AccessDecision::allow($member, $active) : AccessDecision::allowTraining($member, $training);
         }
         if ($covering->isNotEmpty()) {
             return AccessDecision::deny('classes_without_booking', $member, $covering->first());

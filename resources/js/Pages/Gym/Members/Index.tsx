@@ -7,7 +7,7 @@ import ExportMenu from '@/Components/Reports/ExportMenu';
 import { useCan } from '@/hooks/useShared';
 import { postJson } from '@/lib/http';
 import { date, memberCount } from '@/lib/format';
-import { label, memberStatus, membershipStatus } from '@/lib/labels';
+import { label, memberStatus, membershipStatus, trainingStatus } from '@/lib/labels';
 import type { Paginated } from '@/types';
 
 export interface MemberRow {
@@ -24,6 +24,7 @@ export interface MemberRow {
     enrolled: boolean;
     device_suspended: boolean;
     membership: { status: string; plan: string; ends_on: string; days_left: number } | null;
+    training: { plan: string; ends_on: string | null; sessions_left: number } | null;
 }
 
 /** The list's filters the file follows (search, membership, the member's status and the order), never its page: the file holds every page. */
@@ -59,11 +60,11 @@ export default function MembersIndex({ members, filters }: { members: Paginated<
         </div>
     );
     const Membership = ({ m }: { m: MemberRow }) => {
-        const [text, tone] = m.membership ? label(membershipStatus, m.membership.status) : ['بدون اشتراك', 'gray' as const];
+        const [text, tone] = m.membership ? label(membershipStatus, m.membership.status) : m.training ? trainingStatus : ['بدون اشتراك', 'gray' as const];
         return (
             <div className="flex flex-wrap items-center gap-2">
                 <Badge tone={tone}>{text}</Badge>
-                {m.membership && <span className="text-xs text-muted">{m.membership.plan}</span>}
+                {(m.membership ?? m.training) && <span className="text-xs text-muted">{(m.membership ?? m.training)?.plan}</span>}
                 {!m.enrolled && <Badge tone="blue">جديد</Badge>}
                 {m.device_suspended && <Badge tone="red">موقوف على الجهاز</Badge>}
                 {m.status !== 'active' && <Badge tone={label(memberStatus, m.status)[1]}>{label(memberStatus, m.status)[0]}</Badge>}
@@ -75,7 +76,7 @@ export default function MembersIndex({ members, filters }: { members: Paginated<
         { key: 'name', header: 'المشترك', cell: (m) => <Who m={m} /> },
         { key: 'phone', header: 'الهاتف', cell: (m) => <span className="num" dir="ltr">{m.phone_display}</span> },
         { key: 'membership', header: 'الاشتراك الحالي', cell: (m) => <Membership m={m} /> },
-        { key: 'ends_on', header: 'تنتهي', cell: (m) => (m.membership ? date(m.membership.ends_on) : '—') },
+        { key: 'ends_on', header: 'تنتهي', cell: (m) => date((m.membership ?? m.training)?.ends_on) },
         { key: 'joined', header: 'الانضمام', cell: (m) => (m.joined_on ? date(m.joined_on) : '—') },
         { key: 'last_check_in', header: 'آخر دخول', cell: (m) => <span className="text-xs text-muted num">{m.last_check_in_at ?? '—'}</span> },
         ...(showNew && can('members.manage')

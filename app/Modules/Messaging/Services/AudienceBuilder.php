@@ -35,12 +35,14 @@ final class AudienceBuilder
             ->whereNull('marketing_opt_out_at');
 
         match ($audience['segment'] ?? 'all') {
-            'active' => $query->whereHas('memberships', fn ($q) => $q->where('status', Membership::ACTIVE)),
+            // A paid training package counts as a membership (owner's decision, 2027-01-02).
+            'active' => $query->where(fn ($q) => $q->whereHas('memberships', fn ($q) => $q->where('status', Membership::ACTIVE))->orWhereHas('ptSubscriptions', fn ($q) => $q->countsAsMembership())),
             'expiring' => $query->whereHas('memberships', fn ($q) => $q->where('status', Membership::ACTIVE)
                 ->whereBetween('ends_on', [$today, $today->copy()->addDays($days)])),
             'expired' => $query->whereHas('memberships', fn ($q) => $q->where('status', Membership::EXPIRED)
                 ->where('ends_on', '>=', $today->copy()->subDays($days)))
-                ->whereDoesntHave('memberships', fn ($q) => $q->whereIn('status', [Membership::ACTIVE, Membership::SCHEDULED, Membership::FROZEN])),
+                ->whereDoesntHave('memberships', fn ($q) => $q->whereIn('status', [Membership::ACTIVE, Membership::SCHEDULED, Membership::FROZEN]))
+                ->whereDoesntHave('ptSubscriptions', fn ($q) => $q->countsAsMembership()),
             'inactive' => $query->where(fn ($q) => $q->whereNull('last_check_in_at')->orWhere('last_check_in_at', '<', now()->subDays($days))),
             'new' => $query->where('joined_on', '>=', $today->copy()->subDays($days)),
             default => null,

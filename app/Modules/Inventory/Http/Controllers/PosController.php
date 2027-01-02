@@ -176,7 +176,7 @@ class PosController extends Controller
     /** What the cashier should know about the member chosen: their membership, an unpaid balance, a block or freeze. */
     public function member(Member $member): JsonResponse
     {
-        $member->load(['currentMembership', 'upcomingMembership']);
+        $member->load(['currentMembership', 'upcomingMembership', 'currentTraining.package']);
         $balance = Invoice::where('billable_type', $member->getMorphClass())->where('billable_id', $member->id)->open()->get()->reduce(fn ($sum, Invoice $i) => Money::add($sum, $i->balance()), '0');
 
         return response()->json(GymPresenter::memberRow($member) + ['balance' => Money::normalize($balance)]);

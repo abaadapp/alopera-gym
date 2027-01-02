@@ -530,6 +530,7 @@ function MemberNotes({ member, currency }: { member: MemberCard; currency: strin
     if (member.status === 'blocked') notes.push({ tone: 'rounded-xl border border-[#fecaca] bg-[#fef2f2] p-3 text-[12px] text-[#b91c1c]', text: 'حساب المشترك موقوف — لا يُباع له حتى يُعاد تفعيله.' });
     if (ms?.status === 'frozen') notes.push({ tone: 'rounded-xl border border-[#fde68a] bg-[#fffbeb] p-3 text-[12px] text-[#92400e]', text: `الاشتراك مجمّد (${ms.plan}).` });
     else if (ms) notes.push({ tone: 'rounded-xl bg-[#f5f3ff] px-3 py-2 text-[12px] font-medium text-[#6d28d9]', text: `${ms.plan} — حتى ${ms.ends_on} (${ms.days_left} يومًا متبقيًا)` });
+    else if (member.training) notes.push({ tone: 'rounded-xl bg-[#f5f3ff] px-3 py-2 text-[12px] font-medium text-[#6d28d9]', text: `${member.training.plan} — متبقي ${member.training.sessions_left} جلسة` });
     else notes.push({ tone: 'rounded-xl bg-gray-50 px-3 py-2 text-[12px] text-[#4b4b4b]', text: 'لا اشتراك ساري — الاشتراك من هنا يبدأ اليوم.' });
     if (Number(member.balance) > 0) notes.push({ tone: 'rounded-xl border border-[#fde68a] bg-[#fffbeb] p-3 text-[12px] text-[#92400e]', text: `عليه مبالغ غير مسددة: ${money(member.balance, currency)}` });
     return <div className="mt-3 space-y-2">{notes.map((n) => <p key={n.text} className={n.tone}>{n.text}</p>)}</div>;

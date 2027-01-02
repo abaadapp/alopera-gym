@@ -18,6 +18,7 @@ use App\Modules\Gym\Models\Member;
 use App\Modules\Gym\Models\Membership;
 use App\Modules\Gym\Models\MembershipEvent;
 use App\Modules\Gym\Models\PtSession;
+use App\Modules\Gym\Models\PtSubscription;
 use App\Modules\Gym\Models\Trainer;
 use App\Modules\Inventory\Models\Product;
 use App\Modules\Inventory\Models\Sale;
@@ -30,6 +31,19 @@ use Illuminate\Support\Facades\DB;
  */
 final class ReportService
 {
+    /**
+     * The members with an active membership or a paid training package, which counts as one (owner's decision,
+     * 2027-01-02), each once; a package is of the branch it was sold in, its invoice's.
+     */
+    private function activeMembers(?int $branch): int
+    {
+        $context = app(BranchContext::class);
+
+        return $context->narrow(Membership::where('status', Membership::ACTIVE), $branch)->select('member_id')
+            ->union(PtSubscription::countsAsMembership()->when($branch, fn ($q) => $q->whereHas('invoice', fn ($i) => $context->narrow($i, $branch)))->select('member_id'))
+            ->get()->count();
+    }
+
     /** @return array<string, mixed> */
     /**
      * The dashboard's figures, for one branch when $branch is given (see BranchContext::narrow()).
@@ -40,7 +54,7 @@ final class ReportService
         $today = CarbonImmutable::today();
         $monthStart = $today->startOfMonth();
 
-        $active = $b(Membership::where('status', Membership::ACTIVE))->distinct('member_id')->count('member_id');
+        $active = $this->activeMembers($branch);
         $frozen = $b(Membership::where('status', Membership::FROZEN))->distinct('member_id')->count('member_id');
         $expiringSoon = $b(Membership::with('member:id,full_name,phone,member_no'))
             ->expiringWithin(7, $today)
@@ -59,6 +73,7 @@ final class ReportService
 
         $expired = $b(Member::query())->whereHas('memberships', fn ($q) => $q->where('status', Membership::EXPIRED))
             ->whereDoesntHave('memberships', fn ($q) => $q->whereIn('status', [Membership::ACTIVE, Membership::FROZEN, Membership::SCHEDULED]))
+            ->whereDoesntHave('ptSubscriptions', fn ($q) => $q->countsAsMembership())
             ->count();
 
         $todaySessions = $b(ClassSession::with(['program:id,name,color', 'trainer:id,name']))
@@ -380,7 +395,7 @@ final class ReportService
             'name' => $b->name,
             'is_main' => $b->is_main,
             'is_active' => $b->is_active,
-            'active_members' => $context->narrow(Membership::where('status', Membership::ACTIVE), $b->id)->distinct('member_id')->count('member_id'),
+            'active_members' => $this->activeMembers($b->id),
             'comparison' => $this->compare($figures($b->id, $from, $to), $figures($b->id, $prevFrom, $prevTo)),
         ])->all();
     }

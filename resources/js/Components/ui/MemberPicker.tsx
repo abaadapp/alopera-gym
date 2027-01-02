@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Search, UserRound } from 'lucide-react';
 import { Badge } from './Card';
-import { label, membershipStatus } from '@/lib/labels';
+import { label, membershipStatus, trainingStatus } from '@/lib/labels';
+
+export interface TrainingHeld { plan: string; ends_on: string | null; sessions_left: number }
 
 export interface MemberHit {
     id: number;
@@ -12,6 +14,8 @@ export interface MemberHit {
     status: string;
     photo_url: string | null;
     membership: { status: string; plan: string; ends_on: string; days_left: number } | null;
+    /** Her paid training package, which counts as a membership (GymPresenter::training). */
+    training?: TrainingHeld | null;
 }
 
 /**
@@ -77,7 +81,7 @@ export default function MemberPicker({ onSelect, autoFocus, placeholder = 'اب�
                     {loading && hits.length === 0 && <p className="p-3 text-[12px] text-[#9ca3af]">جارٍ البحث…</p>}
                     {!loading && hits.length === 0 && searched === q && <p className="p-3 text-[12px] text-[#9ca3af]">لا توجد نتائج لـ «{q}».</p>}
                     {hits.map((m) => {
-                        const [statusLabel, tone] = m.membership ? label(membershipStatus, m.membership.status) : ['بدون اشتراك', 'gray' as const];
+                        const [statusLabel, tone] = m.membership ? label(membershipStatus, m.membership.status) : m.training ? trainingStatus : ['بدون اشتراك', 'gray' as const];
                         return (
                             <button
                                 key={m.id}

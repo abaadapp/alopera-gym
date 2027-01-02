@@ -2,6 +2,9 @@
 
 type Tone = 'green' | 'amber' | 'red' | 'gray' | 'blue' | 'brand' | 'violet';
 
+/** A member with no membership whose paid training package counts as one (owner's decision, 2027-01-02). */
+export const trainingStatus: [string, Tone] = ['تدريب شخصي', 'green'];
+
 export const membershipStatus: Record<string, [string, Tone]> = {
     pending: ['بانتظار الدفع', 'amber'],
     scheduled: ['مجدولة', 'blue'],
